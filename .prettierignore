@@ -1,0 +1,8 @@
+node_modules
+dist
+build
+coverage
+.verify
+.playwright-cli
+bun.lock
+package-lock.json

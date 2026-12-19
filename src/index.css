@@ -1,0 +1,557 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #ede5d8;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    color: #3a2f26;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Warm tactile ceramic/walnut surfaces */
+.casa-panel {
+  border: 2px solid #594638;
+  box-shadow:
+    0 5px 0 rgba(74, 56, 42, 0.28),
+    0 12px 26px rgba(58, 43, 32, 0.16),
+    inset 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+.casa-btn {
+  border: 2px solid #49382c;
+  box-shadow:
+    0 4px 0 #3f2f24,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.35);
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease,
+    background-color 140ms ease;
+}
+
+.casa-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #3f2f24,
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.casa-btn-sage {
+  background: linear-gradient(180deg, #5ea076 0%, #3d7a55 100%);
+  border: 2px solid #285238;
+  box-shadow:
+    0 4px 0 #244a32,
+    0 8px 18px rgba(45, 96, 65, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.42);
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease,
+    filter 140ms ease;
+}
+
+.casa-btn-sage:hover {
+  filter: brightness(1.04);
+}
+
+.casa-btn-sage:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #244a32,
+    0 3px 8px rgba(45, 96, 65, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.casa-btn-honey {
+  background: linear-gradient(180deg, #efd097 0%, #d49f4f 100%);
+  border: 2px solid #7f5926;
+  box-shadow:
+    0 4px 0 #704e20,
+    inset 0 2px 0 rgba(255, 255, 255, 0.58);
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease,
+    filter 140ms ease;
+}
+
+.casa-btn-honey:hover {
+  filter: brightness(1.03);
+}
+
+.casa-btn-honey:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #704e20,
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.casa-btn-cream {
+  background: linear-gradient(180deg, #fffcf6 0%, #f1e7d7 100%);
+  border: 2px solid #6b5645;
+  box-shadow:
+    0 4px 0 #5a4738,
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease,
+    filter 140ms ease;
+}
+
+.casa-btn-cream:hover {
+  filter: brightness(1.02);
+}
+
+.casa-btn-cream:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #5a4738,
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+@keyframes tilePop {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  42% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.12);
+    opacity: 0;
+  }
+}
+
+@keyframes tileLand {
+  0% {
+    transform: translateY(-28%) scale(0.92, 1.08);
+    opacity: 0.72;
+  }
+  65% {
+    transform: translateY(4%) scale(1.06, 0.93);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+    opacity: 1;
+  }
+}
+
+@keyframes invalidShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes boardShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-4px, 2px, 0);
+  }
+  40% {
+    transform: translate3d(4px, -2px, 0);
+  }
+  60% {
+    transform: translate3d(-3px, -2px, 0);
+  }
+  80% {
+    transform: translate3d(3px, 2px, 0);
+  }
+}
+
+@keyframes particleBurst {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx), var(--ty)) scale(0.18);
+    opacity: 0;
+  }
+}
+
+@keyframes floatScore {
+  0% {
+    transform: translate(-50%, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    transform: translate(-50%, -10px) scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -44px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes beamFlashX {
+  0% {
+    transform: translateY(-50%) scaleY(0.18);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(-50%) scaleY(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-50%) scaleY(0.08);
+    opacity: 0;
+  }
+}
+
+@keyframes beamFlashY {
+  0% {
+    transform: translateX(-50%) scaleX(0.18);
+    opacity: 0;
+  }
+  25% {
+    transform: translateX(-50%) scaleX(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-50%) scaleX(0.08);
+    opacity: 0;
+  }
+}
+
+@keyframes flyBlueprint {
+  0% {
+    transform: translate(0, 0) scale(1.05);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(calc(var(--fx) * 0.72), calc(var(--fy) * 0.72 - 36px)) scale(0.92);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--fx), var(--fy)) scale(0.32);
+    opacity: 0.2;
+  }
+}
+
+@keyframes hotspotPulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 0 rgba(71, 148, 105, 0.58);
+  }
+  65% {
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 11px rgba(71, 148, 105, 0);
+  }
+}
+
+@keyframes furniturePop {
+  0% {
+    transform: scale(0.66) translateY(8px);
+    opacity: 0.2;
+  }
+  58% {
+    transform: scale(1.05) translateY(-2px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes drawerSlideUp {
+  0% {
+    transform: translateY(100%);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes modalPop {
+  0% {
+    transform: scale(0.9) translateY(12px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-16px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(420px) rotate(520deg);
+    opacity: 0;
+  }
+}
+
+@keyframes urgentPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes hintGlow {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.055);
+    filter: brightness(1.12);
+  }
+}
+
+@keyframes rainbowSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes crateShimmer {
+  0% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes starFlash {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.42) rotate(12deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes starPop {
+  0% {
+    transform: scale(0) rotate(-32deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.22) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hammerPulse {
+  0%,
+  100% {
+    transform: translate(-50%, 0) scale(1);
+  }
+  50% {
+    transform: translate(-50%, 0) scale(1.05);
+  }
+}
+
+.anim-tile-pop {
+  animation: tilePop 185ms ease-in forwards;
+}
+
+.anim-tile-spawn {
+  animation: tileLand 240ms cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+
+.anim-invalid-shake {
+  animation: invalidShake 240ms ease-in-out;
+}
+
+.anim-board-shake {
+  animation: boardShake 300ms ease-in-out;
+}
+
+.anim-particle {
+  animation: particleBurst 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-float-score {
+  animation: floatScore 840ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.anim-beam-x {
+  animation: beamFlashX 300ms ease-out forwards;
+}
+
+.anim-beam-y {
+  animation: beamFlashY 300ms ease-out forwards;
+}
+
+.anim-fly-blueprint {
+  animation: flyBlueprint 760ms cubic-bezier(0.25, 0.9, 0.3, 1) forwards;
+}
+
+.anim-hotspot-pulse {
+  animation: hotspotPulse 1.85s ease-out infinite;
+}
+
+.anim-furniture-pop {
+  animation: furniturePop 440ms cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+.anim-drawer-up {
+  animation: drawerSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-modal-pop {
+  animation: modalPop 230ms cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+
+.anim-confetti {
+  animation: confettiFall var(--dur, 2.4s) linear var(--delay, 0s) infinite;
+}
+
+.anim-urgent {
+  animation: urgentPulse 0.9s ease-in-out infinite;
+}
+
+.anim-hint-glow {
+  animation: hintGlow 1.1s ease-in-out infinite;
+}
+
+.anim-rainbow-spin {
+  animation: rainbowSpin 5.5s linear infinite;
+}
+
+.anim-crate-shimmer {
+  animation: crateShimmer 1.8s ease-in-out infinite;
+}
+
+.anim-star-flash {
+  animation: starFlash 520ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.anim-star-pop {
+  animation: starPop 420ms cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.anim-hammer-pulse {
+  animation: hammerPulse 1s ease-in-out infinite;
+}
+
+@keyframes heroBreathe {
+  0%,
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.045) translate3d(-0.6%, -0.8%, 0);
+  }
+}
+
+@keyframes sunBeamDrift {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: translateX(-4%) rotate(18deg);
+  }
+  50% {
+    opacity: 0.42;
+    transform: translateX(4%) rotate(18deg);
+  }
+}
+
+@keyframes dustFloat {
+  0% {
+    transform: translate3d(0, 8px, 0) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(14px, -36px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.anim-hero-breathe {
+  animation: heroBreathe 18s ease-in-out infinite;
+}
+
+.anim-sun-beam {
+  animation: sunBeamDrift 9s ease-in-out infinite;
+}
+
+.anim-dust-float {
+  animation: dustFloat var(--dur, 7s) ease-in-out var(--delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-hotspot-pulse,
+  .anim-urgent,
+  .anim-hint-glow,
+  .anim-rainbow-spin,
+  .anim-crate-shimmer,
+  .anim-confetti,
+  .anim-hammer-pulse,
+  .anim-hero-breathe,
+  .anim-sun-beam,
+  .anim-dust-float {
+    animation: none;
+  }
+}

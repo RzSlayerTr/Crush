@@ -1,0 +1,722 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Globe,
+  Grid3x3,
+  Hammer,
+  Home,
+  Link2,
+  Map,
+  Play,
+  Plus,
+  RotateCcw,
+  Shield,
+  Shuffle,
+  Sparkles,
+  Star,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
+import { formatStr, getT } from '../game/i18n';
+import { BoosterInventory, HouseDef, Language, LevelDef } from '../game/types';
+import { FurnitureArt } from './FurnitureArt';
+
+const CONFETTI_COLORS = ['#479469', '#4A7BC7', '#DC9A2E', '#D1604D', '#8A63B0', '#398F8F'];
+
+function ConfettiOverlay() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+      {Array.from({ length: 28 }).map((_, i) => {
+        const left = `${(i * 37) % 100}%`;
+        const delay = `${((i * 0.17) % 1.4).toFixed(2)}s`;
+        const dur = `${(2.1 + ((i * 0.23) % 1.2)).toFixed(2)}s`;
+        const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+        return (
+          <span
+            key={i}
+            style={{
+              left,
+              top: '-16px',
+              backgroundColor: color,
+              ['--delay' as string]: delay,
+              ['--dur' as string]: dur,
+            }}
+            className="absolute w-2.5 h-3.5 rounded-[2px] anim-confetti"
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+interface PreLevelBriefModalProps {
+  lang: Language;
+  level: LevelDef;
+  bestScore: number;
+  earnedStars: number;
+  isReplay: boolean;
+  boosters: BoosterInventory;
+  onStart: () => void;
+  onClose: () => void;
+}
+
+export function PreLevelBriefModal({
+  lang,
+  level,
+  bestScore,
+  earnedStars,
+  isReplay,
+  boosters,
+  onStart,
+  onClose,
+}: PreLevelBriefModalProps) {
+  const t = getT(lang);
+  const room = getRoomById(level.roomId);
+  const hasChains = (level.chains?.length ?? 0) > 0;
+  const hasStones = (level.stones?.length ?? 0) > 0;
+  const hasHoles = (level.holes?.length ?? 0) > 0;
+  const hasConveyors = (level.conveyors?.length ?? 0) > 0;
+
+  return (
+    <div
+      data-testid="brief-modal-backdrop"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        data-testid="brief-modal"
+        aria-label={formatStr(t.levelLabel, { lvl: level.id })}
+        className="w-full max-w-[348px] rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between mb-2">
+          <span className="px-2.5 py-1 rounded-full bg-[#4A3A2D] text-[#FFFDF8] font-display text-xs font-extrabold tabular-nums">
+            {formatStr(t.levelLabel, { lvl: level.id })}
+          </span>
+          <button
+            type="button"
+            data-testid="brief-close-btn"
+            aria-label={t.cancel}
+            onClick={onClose}
+            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4C3C2F] flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26] leading-tight">
+          {getLevelTitle(level, lang)}
+        </h2>
+        <p className="text-xs font-semibold text-[#7A6756] mt-0.5">
+          {room.name[lang]} · {level.numColors} {t.colors} · {level.moves} {t.moves}
+        </p>
+
+        <div className="grid grid-cols-3 gap-1.5 my-3">
+          {[0, 1, 2].map((i) => {
+            const lit = earnedStars >= i + 1;
+            return (
+              <div
+                key={i}
+                className={`py-1.5 px-1 rounded-xl border-[2px] flex flex-col items-center ${
+                  lit ? 'bg-[#FCF2DC] border-[#D99F42]' : 'bg-[#F5EFE4] border-[#DED1BE]'
+                }`}
+              >
+                <Star
+                  className={`w-5 h-5 ${
+                    lit ? 'fill-[#E5AA3C] text-[#7F5414]' : 'fill-[#E2D8C9] text-[#B8A793]'
+                  }`}
+                />
+                <span className="text-[11px] font-display font-extrabold text-[#3A2F26] tabular-nums mt-0.5">
+                  {level.starThresholds[i]}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {bestScore > 0 && (
+          <p className="text-[11px] font-bold text-[#3D7A55] mb-2 tabular-nums">
+            {t.best}: {bestScore} {t.pts}
+          </p>
+        )}
+
+        <div className="rounded-2xl bg-[#F5EFE4] border-[2px] border-[#DED1BE] p-3 mb-3 text-left">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#7A6756] mb-2">
+            {t.targets}
+          </div>
+          <div className="flex items-center flex-wrap gap-2">
+            <div className="px-2.5 py-1.5 rounded-xl bg-[#EAF3EC] border-[1.5px] border-[#82AF90] text-[11px] font-extrabold text-[#2A5A3C] tabular-nums">
+              {t.target}: {level.starThresholds[0]} {t.pts}
+            </div>
+            {level.crates.map((c, idx) => {
+              const furn = getFurnitureById(c.furnitureId);
+              if (!furn) return null;
+              return (
+                <div
+                  key={`${c.furnitureId}-${idx}`}
+                  className="flex items-center gap-1.5 pr-2.5 pl-1 py-1 rounded-xl bg-[#FCF2DC] border-[1.5px] border-[#D49F4F]"
+                >
+                  <div className="w-7 h-7">
+                    <FurnitureArt kind={furn.kind} style={furn.styles[0]} />
+                  </div>
+                  <div className="leading-none">
+                    <div className="text-[10px] font-bold text-[#3A2F26]">
+                      {isReplay ? t.tokens : furn.name[lang]}
+                    </div>
+                    <div className="text-[9px] font-bold text-[#946218] tabular-nums">
+                      {c.hp}× {t.hitLabel}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-[#DED1BE] text-[10px] font-bold text-[#635141]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E8DEC9] text-[#4C3C2F]">
+              <Grid3x3 className="w-3 h-3" /> {t.shapes[level.shape]}
+            </span>
+            {hasConveyors && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#DEECEE] text-[#2F636B]">
+                <ArrowLeftRight className="w-3 h-3" /> {t.conveyor}
+              </span>
+            )}
+            {hasChains && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E8DEC9] text-[#4C3C2F]">
+                <Link2 className="w-3 h-3" /> {t.chains}
+              </span>
+            )}
+            {hasStones && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E8DEC9] text-[#4C3C2F]">
+                <Shield className="w-3 h-3" /> {t.stones}
+              </span>
+            )}
+            {hasHoles && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E8DEC9] text-[#4C3C2F]">
+                {t.cutout}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 mb-4">
+          <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
+            <Hammer className="w-3 h-3 text-[#A86F24]" /> {boosters.hammer}
+          </div>
+          <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
+            <Plus className="w-3 h-3 text-[#3D7A55]" />5 ({boosters.extraMoves})
+          </div>
+          <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
+            <Shuffle className="w-3 h-3 text-[#4A7BC7]" /> {boosters.shuffle}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-start="true"
+          data-testid="brief-play-btn"
+          onClick={onStart}
+          className="w-full h-12 px-5 rounded-[18px] text-[#FFFDF8] font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+        >
+          <Play className="w-4 h-4 fill-[#FFFDF8]" />
+          {isReplay ? t.replayLevel : t.startLevel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface LevelWinModalProps {
+  lang: Language;
+  level: LevelDef;
+  score: number;
+  starsEarned: number;
+  bestScore: number;
+  movesLeft: number;
+  tokensGained: number;
+  discoveredFurnitureIds: string[];
+  hasMoreLevels: boolean;
+  onDecorate: () => void;
+  onReplay: () => void;
+  onOpenMap: () => void;
+  onNextLevel: () => void;
+}
+
+export function LevelWinModal({
+  lang,
+  level,
+  score,
+  starsEarned,
+  bestScore,
+  movesLeft,
+  tokensGained,
+  discoveredFurnitureIds,
+  hasMoreLevels,
+  onDecorate,
+  onReplay,
+  onOpenMap,
+  onNextLevel,
+}: LevelWinModalProps) {
+  const t = getT(lang);
+  const [revealedStars, setRevealedStars] = useState(0);
+
+  useEffect(() => {
+    const timers: number[] = [];
+    for (let i = 1; i <= starsEarned; i++) {
+      timers.push(window.setTimeout(() => setRevealedStars(i), 200 * i));
+    }
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, [starsEarned]);
+
+  const uniqueFurniture = Array.from(new Set(discoveredFurnitureIds))
+    .map((id) => getFurnitureById(id))
+    .filter((f): f is NonNullable<ReturnType<typeof getFurnitureById>> => Boolean(f));
+
+  return (
+    <div
+      data-testid="win-modal-backdrop"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5"
+    >
+      <div
+        role="dialog"
+        data-testid="win-modal"
+        aria-label={formatStr(t.levelCleared, { lvl: level.id })}
+        className="relative overflow-hidden w-full max-w-[354px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
+      >
+        <ConfettiOverlay />
+        <div className="relative z-10">
+          <div className="flex items-center justify-center gap-2 mb-3">
+            {[1, 2, 3].map((n) => {
+              const show = revealedStars >= n;
+              return (
+                <div
+                  key={n}
+                  className={`${n === 2 ? '-translate-y-2 scale-110' : ''} ${
+                    show ? 'anim-star-pop' : ''
+                  }`}
+                >
+                  <Star
+                    className={`w-10 h-10 drop-shadow-sm ${
+                      show ? 'fill-[#E5AA3C] text-[#7F5414]' : 'fill-[#E3D9CB] text-[#B8A793]'
+                    }`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">
+            {starsEarned >= 3 ? t.perfectWin : formatStr(t.levelCleared, { lvl: level.id })}
+          </h2>
+          <p className="text-xs font-semibold text-[#75614F] mt-1">
+            {tokensGained > 0
+              ? formatStr(t.tokensEarned, { n: tokensGained })
+              : t.blueprintsUnlocked}
+          </p>
+
+          {/* Discovered furniture badges */}
+          {uniqueFurniture.length > 0 && (
+            <div className="flex items-center justify-center flex-wrap gap-2 mt-3">
+              {uniqueFurniture.map((furn) => (
+                <div
+                  key={furn.id}
+                  className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-2xl bg-[#FCF2DC] border-[1.5px] border-[#D49F4F] shadow-xs"
+                >
+                  <div className="w-7 h-7 shrink-0">
+                    <FurnitureArt kind={furn.kind} style={furn.styles[0]} />
+                  </div>
+                  <span className="text-[10px] font-display font-extrabold text-[#4D3414]">
+                    {furn.name[lang]}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center justify-center gap-4 py-3 my-4 rounded-2xl bg-[#F5EFE4] border-[2px] border-[#DED1BE]">
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+                {t.score}
+              </div>
+              <div className="font-display text-xl font-extrabold text-[#3A2F26] tabular-nums">
+                {score}
+              </div>
+            </div>
+            <div className="w-px h-8 bg-[#D5C6B2]" />
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+                {t.best}
+              </div>
+              <div className="font-display text-xl font-extrabold text-[#B57B20] tabular-nums">
+                {bestScore}
+              </div>
+            </div>
+            <div className="w-px h-8 bg-[#D5C6B2]" />
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+                {t.bonusMoves}
+              </div>
+              <div className="font-display text-xl font-extrabold text-[#3D7A55] tabular-nums">
+                +{movesLeft}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {hasMoreLevels && (
+              <button
+                type="button"
+                data-start="true"
+                data-testid="win-next-btn"
+                onClick={onNextLevel}
+                className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+              >
+                {t.nextLevel}
+                <ArrowRight className="w-4 h-4 stroke-[2.8]" />
+              </button>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="win-replay-btn"
+                onClick={onReplay}
+                className="h-11 px-3 rounded-[16px] text-[#3A2F26] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer casa-btn-cream"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {t.replay}
+              </button>
+              <button
+                type="button"
+                data-testid="win-home-btn"
+                onClick={onDecorate}
+                className="h-11 px-3 rounded-[16px] text-[#493012] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer casa-btn-honey"
+              >
+                <Home className="w-4 h-4" />
+                {t.myHome}
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="win-map-btn"
+              onClick={onOpenMap}
+              className="w-full h-9 px-3 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Map className="w-3.5 h-3.5" />
+              {t.levelsMap}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface OutOfMovesModalProps {
+  lang: Language;
+  level: LevelDef;
+  foundCount: number;
+  totalCount: number;
+  score: number;
+  extraMovesCount: number;
+  onUseExtraMoves: () => void;
+  onRetry: () => void;
+  onOpenMap: () => void;
+}
+
+export function OutOfMovesModal({
+  lang,
+  level,
+  foundCount,
+  totalCount,
+  score,
+  extraMovesCount,
+  onUseExtraMoves,
+  onRetry,
+  onOpenMap,
+}: OutOfMovesModalProps) {
+  const t = getT(lang);
+
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 p-5">
+      <div
+        role="dialog"
+        aria-label={t.outOfMoves}
+        className="w-full max-w-[336px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
+      >
+        <div className="mx-auto mb-3 w-14 h-14 rounded-2xl bg-[#CC5E4B] border-[2px] border-[#6B281E] text-white flex items-center justify-center shadow-[0_4px_0_#5E2219]">
+          <RotateCcw className="w-7 h-7" />
+        </div>
+        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">{t.outOfMoves}</h2>
+        <p className="text-xs font-semibold text-[#75614F] mt-1">
+          {formatStr(t.soClose, { lvl: level.id, score: level.starThresholds[0] })}
+        </p>
+
+        <div className="flex items-center justify-center gap-6 py-3 my-4 rounded-2xl bg-[#F5EFE4] border-[2px] border-[#DED1BE]">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+              {t.score}
+            </div>
+            <div className="font-display text-lg font-extrabold text-[#3A2F26] tabular-nums">
+              {score} / {level.starThresholds[0]}
+            </div>
+          </div>
+          <div className="w-px h-8 bg-[#D5C6B2]" />
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+              {t.crates}
+            </div>
+            <div className="font-display text-lg font-extrabold text-[#B57B20] tabular-nums">
+              {foundCount}/{totalCount}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {extraMovesCount > 0 && (
+            <button
+              type="button"
+              onClick={onUseExtraMoves}
+              className="w-full h-12 px-4 rounded-[18px] text-[#493012] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-honey"
+            >
+              <Sparkles className="w-4 h-4" />
+              {t.extraMoves} ({extraMovesCount})
+            </button>
+          )}
+          <button
+            type="button"
+            data-start="true"
+            onClick={onRetry}
+            className="w-full h-11 px-4 rounded-[16px] bg-[#4A3A2D] hover:bg-[#3A2D22] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn"
+          >
+            <RotateCcw className="w-4 h-4" />
+            {t.retryLevel}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMap}
+            className="w-full h-10 px-4 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-display font-bold text-xs cursor-pointer"
+          >
+            {t.backToMap}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface HouseCompleteModalProps {
+  lang: Language;
+  house: HouseDef;
+  isFinalHouse: boolean;
+  onNextHouse: () => void;
+  onStayInHouse: () => void;
+}
+
+export function HouseCompleteModal({
+  lang,
+  house,
+  isFinalHouse,
+  onNextHouse,
+  onStayInHouse,
+}: HouseCompleteModalProps) {
+  const t = getT(lang);
+
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5">
+      <div
+        role="dialog"
+        aria-label={t.houseComplete}
+        className="relative overflow-hidden w-full max-w-[348px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
+      >
+        <ConfettiOverlay />
+        <div className="relative z-10">
+          <div className="mx-auto mb-3 w-16 h-16 rounded-2xl bg-[#E5AA3C] border-[2px] border-[#754E14] text-white flex items-center justify-center shadow-[0_4px_0_#593A0C]">
+            <Trophy className="w-8 h-8" />
+          </div>
+          <h2 className="font-display text-2xl font-extrabold text-[#3A2F26] leading-tight">
+            {isFinalHouse ? t.masterDesigner : t.houseComplete}
+          </h2>
+          <p className="text-xs font-semibold text-[#75614F] mt-1.5">
+            {house.name[lang]} · +1 {t.hammer} · +1 {t.extraMoves}
+          </p>
+
+          <div className="flex flex-col gap-2.5 mt-5">
+            <button
+              type="button"
+              onClick={onNextHouse}
+              className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+            >
+              {isFinalHouse ? t.continueDesigning : t.nextHouse}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            {!isFinalHouse && (
+              <button
+                type="button"
+                onClick={onStayInHouse}
+                className="w-full h-10 px-4 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-bold text-xs cursor-pointer"
+              >
+                {t.admireHouse}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SettingsModalProps {
+  lang: Language;
+  muted: boolean;
+  highScore: number;
+  levelNumber: number;
+  blueprintTokens: number;
+  onToggleLanguage: () => void;
+  onToggleMute: () => void;
+  onGoMenu: () => void;
+  onResetProgress: () => void;
+  onClose: () => void;
+}
+
+export function SettingsModal({
+  lang,
+  muted,
+  highScore,
+  levelNumber,
+  blueprintTokens,
+  onToggleLanguage,
+  onToggleMute,
+  onGoMenu,
+  onResetProgress,
+  onClose,
+}: SettingsModalProps) {
+  const t = getT(lang);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  return (
+    <div
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 p-5"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-label={t.settings}
+        className="w-full max-w-[324px] rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-display text-xl font-extrabold text-[#3A2F26]">{t.settings}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.cancel}
+            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4C3C2F] flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+          <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE]">
+            <div className="text-[10px] font-bold text-[#7A6756]">{t.lvl}</div>
+            <div className="font-display font-extrabold text-base text-[#3A2F26] tabular-nums">
+              {levelNumber}
+            </div>
+          </div>
+          <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE]">
+            <div className="text-[10px] font-bold text-[#7A6756]">{t.best}</div>
+            <div className="font-display font-extrabold text-base text-[#B57B20] tabular-nums">
+              {highScore}
+            </div>
+          </div>
+          <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE]">
+            <div className="text-[10px] font-bold text-[#7A6756]">{t.tokens}</div>
+            <div className="font-display font-extrabold text-base text-[#3D7A55] tabular-nums">
+              {blueprintTokens}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="settings-lang-btn"
+          onClick={onToggleLanguage}
+          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-[#3D7A55]" />
+            {t.language}
+          </span>
+          <span className="font-display font-extrabold">
+            {lang === 'tr' ? 'Türkçe (TR)' : 'English (EN)'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleMute}
+          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2.5 cursor-pointer"
+        >
+          <span>{t.soundEffects}</span>
+          <span className="flex items-center gap-1.5 text-[#665444]">
+            {muted ? (
+              <VolumeX className="w-4 h-4 text-[#CC5E4B]" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#3D7A55]" />
+            )}
+            {muted ? 'OFF' : 'ON'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onGoMenu}
+          className="w-full h-11 px-4 rounded-[16px] bg-[#4A3A2D] hover:bg-[#3A2D22] text-[#FFFDF8] font-display font-extrabold text-sm mb-2.5 cursor-pointer casa-btn"
+        >
+          {t.mainMenu}
+        </button>
+
+        {!confirmReset ? (
+          <button
+            type="button"
+            onClick={() => setConfirmReset(true)}
+            className="w-full h-10 px-4 rounded-2xl border-[1.5px] border-[#DFB0A6] bg-[#FDF1EE] hover:bg-[#F9E3DD] text-[#9E3E2E] font-bold text-xs cursor-pointer"
+          >
+            {t.resetProgress}
+          </button>
+        ) : (
+          <div className="p-3 rounded-2xl bg-[#FDF1EE] border-[1.5px] border-[#DFB0A6]">
+            <p className="text-xs text-[#8A3224] font-bold text-center mb-2.5">
+              {t.resetConfirmText}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="h-9 rounded-xl bg-white border border-[#D4C3B0] text-[#524133] text-xs font-bold cursor-pointer"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-reset-btn"
+                onClick={() => {
+                  setConfirmReset(false);
+                  onResetProgress();
+                }}
+                className="h-9 rounded-xl bg-[#CC5E4B] hover:bg-[#B24B39] text-white text-xs font-bold cursor-pointer"
+              >
+                {t.resetAll}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
