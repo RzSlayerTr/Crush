@@ -1,5 +1,21 @@
 export type GemColor = 'sapphire' | 'ruby' | 'emerald' | 'amber' | 'amethyst' | 'teal';
 
+export type ElementType = 'fire' | 'water' | 'earth' | 'air' | 'ether';
+
+export type ElementalBoosterKind =
+  'fire_blast' | 'water_splash' | 'earth_quake' | 'tornado' | 'fusion_chest';
+
+export interface ElementalFusionResult {
+  kind: 'steam' | 'bloom' | 'firestorm' | 'cyclone' | 'magma' | 'nexus';
+  titleTr: string;
+  titleEn: string;
+  bonusPoints: number;
+  extraClearKeys: string[];
+  accentColor: string;
+  elementsInvolved: ElementType[];
+  isNexusChest: boolean;
+}
+
 export type SpecialType = 'none' | 'line_h' | 'line_v' | 'rainbow';
 
 export type Language = 'tr' | 'en';
@@ -122,6 +138,7 @@ export type FurnitureKind =
   | 'fiddle_tree';
 
 export type FurnitureAnchor = 'floor' | 'rug' | 'wall_left' | 'wall_right' | 'ceiling';
+export type SurfaceType = 'floor' | 'wall' | 'tabletop' | 'rug' | 'ceiling';
 
 export interface FurnitureSlotDef {
   /** Unique slot key inside its room (e.g., h1_liv_sofa) */
@@ -187,28 +204,36 @@ export interface HouseDef {
 export type AppScreen = 'title' | 'playing';
 export type ViewMode = 'puzzle' | 'home';
 export type GameOutcome = 'playing' | 'won' | 'lost';
+export type GameMode = 'normal' | 'time_attack';
 
 export interface BoosterInventory {
   hammer: number;
+  paintbrush: number;
   extraMoves: number;
   shuffle: number;
+}
+
+export interface ModeProgressState {
+  currentLevel: number;
+  maxUnlockedLevel: number;
+  completedLevels: number[];
+  bestScores: Record<number, number>;
+  stars: Record<number, number>;
 }
 
 export interface PersistedProgress {
   version: number;
   language: Language;
+  preferredMode: GameMode;
   currentHouseIndex: number;
   currentRoomId: string;
-  currentLevelIndex: number;
-  highestLevelUnlocked: number;
+  normal: ModeProgressState;
+  timeAttack: ModeProgressState;
   score: number;
   highScore: number;
   discoveredFurnitureIds: string[];
   placedStyles: Record<string, number>;
   completedHouseIds: string[];
-  completedLevelIds: number[];
-  levelStars: Record<number, number>;
-  levelBestScores: Record<number, number>;
   blueprintTokens: number;
   boosters: BoosterInventory;
   muted: boolean;

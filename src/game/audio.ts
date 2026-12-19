@@ -1,5 +1,5 @@
 /**
- * Procedural Web Audio synthesizer for CasaMatch.
+ * Procedural Web Audio synthesizer for Tile & Style.
  * Zero external audio assets — unlocks gracefully on first user gesture.
  */
 

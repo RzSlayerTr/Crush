@@ -5,25 +5,34 @@ export interface Translations {
   play: string;
   continuePlaying: string;
   levelsMap: string;
+  mapNav: string;
+  homeMenu: string;
   myHome: string;
+  shop: string;
   settings: string;
   puzzle: string;
   levels: string;
   moves: string;
   target: string;
   pts: string;
+  scoreUnit: string;
   lvl: string;
   crates: string;
   streak: string;
   hammer: string;
+  paintbrush: string;
   extraMoves: string;
+  extraTime: string;
   shuffle: string;
   tapToSmash: string;
+  tapToPaint: string;
   shuffling: string;
   boardHint: string;
+  boardHintTime: string;
   claimWinBtn: string;
   roomProgress: string;
   houseProgress: string;
+  gardenProgressLabel: string;
   lockedHouseMsg: string;
   tapHotspots: string;
   allStyledHint: string;
@@ -47,8 +56,10 @@ export interface Translations {
   score: string;
   best: string;
   bonusMoves: string;
+  bonusTimeLeft: string;
   nextLevel: string;
   outOfMoves: string;
+  timeUp: string;
   soClose: string;
   retryLevel: string;
   backToMap: string;
@@ -66,9 +77,11 @@ export interface Translations {
   resetAll: string;
   progressReset: string;
   noHammer: string;
+  noPaintbrush: string;
   noExtraMoves: string;
   noShuffle: string;
   extraMovesAdded: string;
+  extraTimeAdded: string;
   stars: string;
   tokens: string;
   colors: string;
@@ -76,35 +89,65 @@ export interface Translations {
   unlockedToast: string;
   crackToast: string;
   smashToast: string;
+  paintToast: string;
   foundToast: string;
   tokenToast: string;
+  normalMode: string;
+  timeAttackMode: string;
+  timeAttackTagline: string;
+  secondsShort: string;
+  noMovesLimit: string;
+  shopSubtitle: string;
+  buy: string;
+  notEnoughTokens: string;
+  boosterBought: string;
+  earnTokensHint: string;
+  elementalGoal: string;
+  elementalFusionBanner: string;
+  fusionWord: string;
+  comboWord: string;
+  fireName: string;
+  waterName: string;
+  earthName: string;
+  airName: string;
+  etherName: string;
+  nexusName: string;
   shapes: Record<BoardShapeName, string>;
 }
 
 const EN: Translations = {
-  tagline: 'Match, collect & design warm homes',
+  tagline: 'Match, Discover & Design Your Dream Homes!',
   play: 'Play',
   continuePlaying: 'Continue',
-  levelsMap: 'Levels Map',
+  levelsMap: 'Garden Map',
+  mapNav: 'Map',
+  homeMenu: 'Menu',
   myHome: 'My Home',
+  shop: 'Shop',
   settings: 'Settings',
   puzzle: 'Play',
-  levels: 'Levels',
+  levels: 'Map',
   moves: 'Moves',
   target: 'Goal',
   pts: 'pts',
+  scoreUnit: 'Pts',
   lvl: 'Lvl',
   crates: 'Chests',
-  streak: 'Streak',
+  streak: 'Combo',
   hammer: 'Hammer',
+  paintbrush: 'Brush',
   extraMoves: '+5 Moves',
+  extraTime: '+10s',
   shuffle: 'Shuffle',
-  tapToSmash: 'Tap any tile, chest or stone',
-  shuffling: 'Shuffling…',
-  boardHint: 'Swipe or tap adjacent tiles · Every swap uses 1 move',
+  tapToSmash: 'Tap any crystal, chest or stone',
+  tapToPaint: 'Tap any element to paint & fuse',
+  shuffling: 'Tornado Shuffling…',
+  boardHint: 'Swipe or tap adjacent elements · 4+ triggers Elemental Fusion!',
+  boardHintTime: 'Fast swaps · Fuse elements for +2s/+3s!',
   claimWinBtn: 'Finish',
   roomProgress: 'Room',
   houseProgress: 'House',
+  gardenProgressLabel: 'Garden Estate',
   lockedHouseMsg: 'Finish every room in the previous house to unlock',
   tapHotspots: 'Tap a glowing (+) spot to place furniture',
   allStyledHint: 'Tap any piece to switch its style',
@@ -115,7 +158,7 @@ const EN: Translations = {
   targets: 'Goals',
   hazards: 'Board Layout',
   chains: 'Chains',
-  stones: 'Marble',
+  stones: 'Monolith',
   cutout: 'Shaped',
   conveyor: 'Belt',
   replay: 'Replay',
@@ -128,11 +171,13 @@ const EN: Translations = {
   score: 'Score',
   best: 'Best',
   bonusMoves: 'Moves',
+  bonusTimeLeft: 'Time Left',
   nextLevel: 'Next Level',
   outOfMoves: 'Out of Moves',
+  timeUp: "Time's Up!",
   soClose: 'Reach {score} pts to clear Level {lvl}',
   retryLevel: 'Try Again',
-  backToMap: 'Levels Map',
+  backToMap: 'Garden Map',
   houseComplete: 'House Complete!',
   masterDesigner: 'Master Designer!',
   nextHouse: 'Next House',
@@ -146,19 +191,42 @@ const EN: Translations = {
   cancel: 'Cancel',
   resetAll: 'Reset All',
   progressReset: 'Progress reset to Level 1',
-  noHammer: 'No hammers left — earn more on 3-star wins',
-  noExtraMoves: 'No +5 Moves left',
-  noShuffle: 'No shuffles left',
+  noHammer: 'No hammers left — visit Shop or earn 3★',
+  noPaintbrush: 'No brushes left — visit Shop to restock',
+  noExtraMoves: 'No extra moves/time left — visit Shop',
+  noShuffle: 'No shuffles left — visit Shop to restock',
   extraMovesAdded: '+5 Moves added',
+  extraTimeAdded: '+10 seconds added!',
   stars: 'Stars',
   tokens: 'Tokens',
-  colors: 'colors',
+  colors: 'elements',
   hitLabel: 'hit',
   unlockedToast: 'UNLOCKED',
   crackToast: 'CRACK!',
-  smashToast: 'SMASH!',
+  smashToast: 'QUAKE!',
+  paintToast: 'INFUSED!',
   foundToast: 'FOUND',
   tokenToast: '+1 TOKEN',
+  normalMode: 'Classic',
+  timeAttackMode: 'Time Attack',
+  timeAttackTagline: 'Beat the score before time runs out!',
+  secondsShort: 's',
+  noMovesLimit: 'Unlimited swaps · Race the clock',
+  shopSubtitle: 'Stock up on elemental studio boosters',
+  buy: 'Get',
+  notEnoughTokens: 'Not enough Design Tokens',
+  boosterBought: 'Booster added to your kit!',
+  earnTokensHint: 'Earn Design Tokens from chests & replayed levels',
+  elementalGoal: 'Goal: Fuse the Elements!',
+  elementalFusionBanner: 'ELEMENTAL FUSION!',
+  fusionWord: 'FUSION!',
+  comboWord: 'COMBO',
+  fireName: 'Fire',
+  waterName: 'Water',
+  earthName: 'Earth',
+  airName: 'Air',
+  etherName: 'Ether',
+  nexusName: 'Elemental Nexus',
   shapes: {
     square: 'Classic',
     octagon: 'Octagon',
@@ -180,40 +248,49 @@ const EN: Translations = {
 };
 
 const TR: Translations = {
-  tagline: 'Eşleştir, keşfet, hayalindeki evleri döşe',
+  tagline: 'Eşleştir, Keşfet, Hayalindeki Evleri Döşe!',
   play: 'Oyna',
   continuePlaying: 'Devam Et',
-  levelsMap: 'Bölüm Haritası',
+  levelsMap: 'Bahçe Haritası',
+  mapNav: 'Harita',
+  homeMenu: 'Ana Menü',
   myHome: 'Evim',
+  shop: 'Dükkan',
   settings: 'Ayarlar',
   puzzle: 'Oyna',
-  levels: 'Bölümler',
+  levels: 'Harita',
   moves: 'Hamle',
   target: 'Hedef',
   pts: 'puan',
-  lvl: 'Böl',
+  scoreUnit: 'Puan',
+  lvl: 'Bölüm',
   crates: 'Sandık',
-  streak: 'Seri',
+  streak: 'Kombo',
   hammer: 'Çekiç',
+  paintbrush: 'Fırça',
   extraMoves: '+5 Hamle',
+  extraTime: '+10 sn',
   shuffle: 'Karıştır',
-  tapToSmash: 'Bir taş, sandık veya bloğa dokun',
-  shuffling: 'Karıştırılıyor…',
-  boardHint: 'Komşu taşları kaydır veya dokun · Her takas 1 hamle',
+  tapToSmash: 'Bir kristal, sandık veya taşa dokun',
+  tapToPaint: 'Birleştirmek için tahtadaki bir elemente dokun',
+  shuffling: 'Hortum Karıştırıyor…',
+  boardHint: 'Elementleri kaydır · 4+ eşleşme Elemental Birleşme başlatır!',
+  boardHintTime: 'Sınırsız takas · Füzyonlar +2s/+3s ekler!',
   claimWinBtn: 'Bitir',
   roomProgress: 'Oda',
   houseProgress: 'Ev',
+  gardenProgressLabel: 'Bahçe Evi',
   lockedHouseMsg: 'Açmak için önceki evdeki tüm odaları tamamla',
   tapHotspots: 'Mobilyayı yerleştirmek için (+) noktasına dokun',
   allStyledHint: 'Stilini değiştirmek için bir mobilyaya dokun',
   chooseStyleHint: 'Yerleştirmek için bir stil seç',
   restyleHint: 'Yeni stil seç',
   foundInLevel: '{name} için {lvl}. bölümü oyna',
-  levelLabel: '{lvl}. Bölüm',
+  levelLabel: 'Bölüm {lvl}',
   targets: 'Hedefler',
   hazards: 'Tahta Düzeni',
   chains: 'Zincir',
-  stones: 'Mermer',
+  stones: 'Kaya',
   cutout: 'Kesitli',
   conveyor: 'Bant',
   replay: 'Tekrar',
@@ -226,11 +303,13 @@ const TR: Translations = {
   score: 'Puan',
   best: 'En İyi',
   bonusMoves: 'Hamle',
+  bonusTimeLeft: 'Kalan Süre',
   nextLevel: 'Sonraki Bölüm',
   outOfMoves: 'Hamle Bitti',
+  timeUp: 'Süre Doldu!',
   soClose: '{lvl}. bölümü geçmek için {score} puana ulaş',
   retryLevel: 'Tekrar Dene',
-  backToMap: 'Bölüm Haritası',
+  backToMap: 'Bahçe Haritası',
   houseComplete: 'Ev Tamamlandı!',
   masterDesigner: 'Baş Mimar!',
   nextHouse: 'Sonraki Ev',
@@ -244,19 +323,42 @@ const TR: Translations = {
   cancel: 'İptal',
   resetAll: 'Sıfırla',
   progressReset: 'İlerleme 1. Bölüme sıfırlandı',
-  noHammer: 'Çekiç kalmadı — 3 yıldızda yeniden kazanırsın',
-  noExtraMoves: '+5 Hamle kalmadı',
-  noShuffle: 'Karıştır kalmadı',
+  noHammer: 'Çekiç kalmadı — Dükkandan al veya 3★ kazan',
+  noPaintbrush: 'Fırça kalmadı — Dükkandan yenileyebilirsin',
+  noExtraMoves: 'Ek hamle/süre kalmadı — Dükkana göz at',
+  noShuffle: 'Karıştır kalmadı — Dükkandan yenileyebilirsin',
   extraMovesAdded: '+5 Hamle eklendi',
+  extraTimeAdded: '+10 saniye eklendi!',
   stars: 'Yıldız',
   tokens: 'Jeton',
-  colors: 'renk',
+  colors: 'element',
   hitLabel: 'vuruş',
   unlockedToast: 'AÇILDI',
   crackToast: 'ÇATLADI!',
-  smashToast: 'KIRILDI!',
+  smashToast: 'DEPREM!',
+  paintToast: 'BİRLEŞTİ!',
   foundToast: 'BULUNDU',
   tokenToast: '+1 JETON',
+  normalMode: 'Normal',
+  timeAttackMode: 'Zamana Karşı',
+  timeAttackTagline: 'Süre dolmadan hedef puana ulaş!',
+  secondsShort: 'sn',
+  noMovesLimit: 'Sınırsız takas · Hızlı eşleştir!',
+  shopSubtitle: 'Tasarım jetonlarınla elemental güçlendiriciler edin',
+  buy: 'Al',
+  notEnoughTokens: 'Yetersiz tasarım jetonu',
+  boosterBought: 'Güçlendirici çantana eklendi!',
+  earnTokensHint: 'Sandıklardan ve tekrar bölümlerden jeton kazan',
+  elementalGoal: 'Hedef: Elementleri Birleştir!',
+  elementalFusionBanner: 'ELEMENTAL BİRLEŞME!',
+  fusionWord: 'FÜZYON!',
+  comboWord: 'KOMBO',
+  fireName: 'Ateş',
+  waterName: 'Su',
+  earthName: 'Toprak',
+  airName: 'Hava',
+  etherName: 'Eter',
+  nexusName: 'Elemental Nexus',
   shapes: {
     square: 'Klasik',
     octagon: 'Sekizgen',

@@ -1,6 +1,6 @@
 {
-  "name": "CasaMatch — Match-3 Home Design",
-  "description": "A glossy Match-3 puzzle and isometric home renovation game. Crack hidden furniture crates on the puzzle board and style three sunlit modern rooms.",
+  "name": "Tile & Style — Match-3 Home Design",
+  "description": "A tactile Match-3 puzzle and isometric home renovation game. Crack hidden furniture crates on the puzzle board and style sunlit designer homes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -541,6 +541,29 @@
   animation: dustFloat var(--dur, 7s) ease-in-out var(--delay, 0s) infinite;
 }
 
+@keyframes fusionBurst {
+  0% {
+    transform: scale(0.68);
+    opacity: 0;
+  }
+  20% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  78% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.94) translateY(-8px);
+    opacity: 0;
+  }
+}
+
+.anim-fusion-burst {
+  animation: fusionBurst 1150ms cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-hotspot-pulse,
   .anim-urgent,

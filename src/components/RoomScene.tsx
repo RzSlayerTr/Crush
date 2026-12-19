@@ -312,6 +312,9 @@ export function RoomScene({
             const isPlaced = placedStyles[slot.id] !== undefined;
             const isDiscovered = discoveredIds.has(slot.id);
             const isSelected = selectedSlotId === slot.id;
+            const isRug = slot.kind === 'rug' || slot.kind === 'statement_rug';
+            const badgeTopPct =
+              isRug && !isPlaced ? placement.hotspotTopPct + 6 : placement.hotspotTopPct;
 
             if (isPlaced) {
               return (
@@ -347,7 +350,7 @@ export function RoomScene({
                   onClick={() => onSelectSlot(slot)}
                   style={{
                     left: `${placement.leftPct}%`,
-                    top: `${placement.hotspotTopPct}%`,
+                    top: `${badgeTopPct}%`,
                   }}
                   className={`absolute w-11 h-11 rounded-full bg-[#479469] text-[#FFFDF8] border-[2.5px] border-[#FFFDF8] shadow-[0_6px_16px_rgba(45,96,65,0.44)] flex items-center justify-center cursor-pointer active:opacity-90 focus-visible:outline-2 focus-visible:outline-[#265239] ${
                     isSelected ? 'ring-4 ring-[#B9DFC6]' : 'anim-hotspot-pulse'
@@ -370,10 +373,10 @@ export function RoomScene({
                 onClick={() => onLockedSlotClick(slot)}
                 style={{
                   left: `${placement.leftPct}%`,
-                  top: `${placement.hotspotTopPct}%`,
+                  top: `${badgeTopPct}%`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className="absolute w-9 h-9 rounded-full bg-[#FFFDF8]/86 border border-[#A89681] text-[#6F5C4A] shadow-sm flex items-center justify-center cursor-pointer hover:bg-[#FFFDF8] hover:text-[#3A2F26] transition-colors"
+                className="absolute w-9 h-9 rounded-full bg-[#FFFDF8]/88 border border-[#A89681] text-[#6F5C4A] shadow-sm flex items-center justify-center cursor-pointer hover:bg-[#FFFDF8] hover:text-[#3A2F26] transition-colors"
               >
                 <Lock className="w-3.5 h-3.5" />
               </button>

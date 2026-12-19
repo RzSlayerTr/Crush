@@ -1,10 +1,12 @@
-import { PersistedProgress } from './types';
+import { GameMode, ModeProgressState, PersistedProgress } from './types';
 
-const STORAGE_KEY = 'casamatch_progress_v1';
+const STORAGE_KEY = 'tile_and_style_progress_v1';
+const LEGACY_STORAGE_KEYS = ['casamatch_progress_v1'];
+const CURRENT_SCHEMA_VERSION = 5;
 const TOTAL_LEVELS = 100;
 const TOTAL_HOUSES = 4;
 
-// Map legacy v1/v2 slot IDs to v3/v4 multi-room slot IDs to preserve player furniture!
+// Map legacy v1/v2 slot IDs to v3/v4/v5 multi-room slot IDs to preserve player furniture!
 const LEGACY_SLOT_MAP: Record<string, string> = {
   cozy_rug: 'h1_liv_rug',
   cozy_sofa: 'h1_liv_sofa',
@@ -24,25 +26,45 @@ const LEGACY_SLOT_MAP: Record<string, string> = {
   grand_tree: 'h3_sun_tree',
 };
 
+interface LegacyProgressShape extends Partial<PersistedProgress> {
+  version?: number;
+  currentLevelIndex?: number;
+  highestLevelUnlocked?: number;
+  completedLevelIds?: number[];
+  levelStars?: Record<number, number>;
+  levelBestScores?: Record<number, number>;
+  timeAttackClears?: number[];
+  timeAttackBestScores?: Record<number, number>;
+}
+
+export function createDefaultModeProgress(): ModeProgressState {
+  return {
+    currentLevel: 1,
+    maxUnlockedLevel: 1,
+    completedLevels: [],
+    bestScores: {},
+    stars: {},
+  };
+}
+
 export function createDefaultProgress(): PersistedProgress {
   return {
-    version: 4,
+    version: CURRENT_SCHEMA_VERSION,
     language: 'tr',
+    preferredMode: 'normal',
     currentHouseIndex: 0,
     currentRoomId: 'h1_living',
-    currentLevelIndex: 0,
-    highestLevelUnlocked: 0,
+    normal: createDefaultModeProgress(),
+    timeAttack: createDefaultModeProgress(),
     score: 0,
     highScore: 0,
     discoveredFurnitureIds: [],
     placedStyles: {},
     completedHouseIds: [],
-    completedLevelIds: [],
-    levelStars: {},
-    levelBestScores: {},
     blueprintTokens: 0,
     boosters: {
       hammer: 3,
+      paintbrush: 2,
       extraMoves: 2,
       shuffle: 3,
     },
@@ -50,22 +72,158 @@ export function createDefaultProgress(): PersistedProgress {
   };
 }
 
+export function getModeProgress(progress: PersistedProgress, mode: GameMode): ModeProgressState {
+  return mode === 'time_attack' ? progress.timeAttack : progress.normal;
+}
+
+export function recordModeLevelLaunch(
+  progress: PersistedProgress,
+  mode: GameMode,
+  levelNumber: number
+): PersistedProgress {
+  const safeLevel = Math.max(1, Math.min(TOTAL_LEVELS, Math.round(levelNumber)));
+  const prevMode = getModeProgress(progress, mode);
+  const nextMode: ModeProgressState = {
+    ...prevMode,
+    currentLevel: safeLevel,
+    maxUnlockedLevel: Math.max(prevMode.maxUnlockedLevel, safeLevel),
+  };
+
+  return mode === 'time_attack'
+    ? { ...progress, timeAttack: nextMode }
+    : { ...progress, normal: nextMode };
+}
+
+export function recordModeLevelWin(
+  progress: PersistedProgress,
+  mode: GameMode,
+  params: {
+    levelId: number;
+    finalLevelScore: number;
+    bonusPoints: number;
+    earnedStars: number;
+    discoveredFurnitureIds: string[];
+  }
+): PersistedProgress {
+  const safeLevelId = Math.max(1, Math.min(TOTAL_LEVELS, Math.round(params.levelId)));
+  const clampedStars = Math.max(1, Math.min(3, Math.round(params.earnedStars)));
+  const prevMode = getModeProgress(progress, mode);
+  const prevStars = prevMode.stars[safeLevelId] ?? 0;
+  const gotNewThreeStar = clampedStars === 3 && prevStars < 3;
+
+  const completedLevels = prevMode.completedLevels.includes(safeLevelId)
+    ? prevMode.completedLevels
+    : [...prevMode.completedLevels, safeLevelId];
+  const nextUnlocked = Math.min(TOTAL_LEVELS, Math.max(prevMode.maxUnlockedLevel, safeLevelId + 1));
+  const nextCurrent = Math.min(TOTAL_LEVELS, Math.max(prevMode.currentLevel, safeLevelId + 1));
+
+  const nextMode: ModeProgressState = {
+    currentLevel: nextCurrent,
+    maxUnlockedLevel: nextUnlocked,
+    completedLevels,
+    stars: {
+      ...prevMode.stars,
+      [safeLevelId]: Math.max(prevStars, clampedStars),
+    },
+    bestScores: {
+      ...prevMode.bestScores,
+      [safeLevelId]: Math.max(prevMode.bestScores[safeLevelId] ?? 0, params.finalLevelScore),
+    },
+  };
+
+  const discovered = new Set(progress.discoveredFurnitureIds);
+  for (const furnId of params.discoveredFurnitureIds) {
+    discovered.add(furnId);
+  }
+
+  const totalScore = progress.score + Math.max(0, params.bonusPoints);
+
+  return {
+    ...progress,
+    ...(mode === 'time_attack' ? { timeAttack: nextMode } : { normal: nextMode }),
+    discoveredFurnitureIds: Array.from(discovered),
+    boosters: gotNewThreeStar
+      ? { ...progress.boosters, hammer: progress.boosters.hammer + 1 }
+      : progress.boosters,
+    score: totalScore,
+    highScore: Math.max(progress.highScore, totalScore),
+  };
+}
+
+function clampLevelNumber(n: unknown, fallback = 1): number {
+  if (typeof n !== 'number' || Number.isNaN(n)) return fallback;
+  return Math.max(1, Math.min(TOTAL_LEVELS, Math.round(n)));
+}
+
+function sanitizeLevelIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  for (const item of raw) {
+    if (typeof item === 'number' && !Number.isNaN(item)) {
+      const id = Math.round(item);
+      if (id >= 1 && id <= TOTAL_LEVELS) seen.add(id);
+    }
+  }
+  return Array.from(seen);
+}
+
+function sanitizeNumericMap(raw: unknown, maxVal?: number): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const id = Number(k);
+    if (!Number.isNaN(id) && id >= 1 && id <= TOTAL_LEVELS && typeof v === 'number' && v >= 0) {
+      const rounded = Math.round(v);
+      out[id] = maxVal !== undefined ? Math.max(0, Math.min(maxVal, rounded)) : rounded;
+    }
+  }
+  return out;
+}
+
+function sanitizeModeProgress(raw: unknown): ModeProgressState {
+  if (!raw || typeof raw !== 'object') return createDefaultModeProgress();
+  const obj = raw as Partial<ModeProgressState>;
+  const completedLevels = sanitizeLevelIds(obj.completedLevels);
+  const stars = sanitizeNumericMap(obj.stars, 3);
+  for (const lvlId of completedLevels) {
+    if (!stars[lvlId]) stars[lvlId] = 1;
+  }
+  const bestScores = sanitizeNumericMap(obj.bestScores);
+  const maxCompleted = completedLevels.length > 0 ? Math.max(...completedLevels) : 0;
+  const minUnlockedFromClears = maxCompleted > 0 ? Math.min(TOTAL_LEVELS, maxCompleted + 1) : 1;
+  const maxUnlockedLevel = Math.max(
+    minUnlockedFromClears,
+    clampLevelNumber(obj.maxUnlockedLevel, 1)
+  );
+  const currentLevel = Math.min(
+    maxUnlockedLevel,
+    clampLevelNumber(obj.currentLevel, maxUnlockedLevel)
+  );
+
+  return {
+    currentLevel,
+    maxUnlockedLevel,
+    completedLevels,
+    bestScores,
+    stars,
+  };
+}
+
 /**
- * Safely migrates v1/v2/v3 saves into v4 schema without wiping furniture,
- * stars, boosters, or best scores.
+ * Safely migrates v1/v2/v3/v4 saves (including legacy CasaMatch saves) into v5 schema
+ * with strictly isolated Normal and Time Attack progression states.
  */
 export function migrateProgress(raw: unknown): PersistedProgress {
   const defaults = createDefaultProgress();
   if (!raw || typeof raw !== 'object') return defaults;
-  const parsed = raw as Partial<PersistedProgress> & {
-    version?: number;
-  };
+  const parsed = raw as LegacyProgressShape;
 
   if (
     parsed.version !== 1 &&
     parsed.version !== 2 &&
     parsed.version !== 3 &&
-    parsed.version !== 4
+    parsed.version !== 4 &&
+    parsed.version !== 5
   ) {
     return defaults;
   }
@@ -89,32 +247,59 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     }
   }
 
-  const completedLevelIds = Array.isArray(parsed.completedLevelIds)
-    ? parsed.completedLevelIds.filter(
-        (x): x is number => typeof x === 'number' && x >= 1 && x <= TOTAL_LEVELS
-      )
-    : [];
-
-  const levelStars: Record<number, number> = {};
-  if (parsed.levelStars && typeof parsed.levelStars === 'object') {
-    for (const [k, v] of Object.entries(parsed.levelStars)) {
-      const id = Number(k);
-      if (!Number.isNaN(id) && id >= 1 && id <= TOTAL_LEVELS && typeof v === 'number') {
-        levelStars[id] = Math.max(0, Math.min(3, Math.round(v)));
-      }
+  // Normal mode: use explicit v5 structure if present, else migrate legacy flat progress
+  let normal: ModeProgressState;
+  if (parsed.normal && typeof parsed.normal === 'object') {
+    normal = sanitizeModeProgress(parsed.normal);
+  } else {
+    const completedLevels = sanitizeLevelIds(parsed.completedLevelIds);
+    const stars = sanitizeNumericMap(parsed.levelStars, 3);
+    for (const lvlId of completedLevels) {
+      if (!stars[lvlId]) stars[lvlId] = 1;
     }
-  }
-  for (const lvlId of completedLevelIds) {
-    if (!levelStars[lvlId]) levelStars[lvlId] = 1;
+    const bestScores = sanitizeNumericMap(parsed.levelBestScores);
+    const legacyCurrent =
+      typeof parsed.currentLevelIndex === 'number'
+        ? clampLevelNumber(parsed.currentLevelIndex + 1, 1)
+        : 1;
+    const legacyUnlocked =
+      typeof parsed.highestLevelUnlocked === 'number'
+        ? clampLevelNumber(parsed.highestLevelUnlocked + 1, 1)
+        : 1;
+    const maxUnlockedLevel = Math.max(legacyUnlocked, legacyCurrent);
+    normal = {
+      currentLevel: legacyCurrent,
+      maxUnlockedLevel,
+      completedLevels,
+      bestScores,
+      stars,
+    };
   }
 
-  const levelBestScores: Record<number, number> = {};
-  if (parsed.levelBestScores && typeof parsed.levelBestScores === 'object') {
-    for (const [k, v] of Object.entries(parsed.levelBestScores)) {
-      const id = Number(k);
-      if (!Number.isNaN(id) && id >= 1 && id <= TOTAL_LEVELS && typeof v === 'number' && v >= 0) {
-        levelBestScores[id] = Math.round(v);
+  // Time Attack mode: use explicit v5 structure if present, else migrate only legacy timeAttack fields,
+  // or initialize cleanly at Level 1 if never played.
+  let timeAttack: ModeProgressState;
+  if (parsed.timeAttack && typeof parsed.timeAttack === 'object') {
+    timeAttack = sanitizeModeProgress(parsed.timeAttack);
+  } else {
+    const legacyTimeClears = sanitizeLevelIds(parsed.timeAttackClears);
+    const legacyTimeBests = sanitizeNumericMap(parsed.timeAttackBestScores);
+    if (legacyTimeClears.length > 0 || Object.keys(legacyTimeBests).length > 0) {
+      const stars: Record<number, number> = {};
+      for (const lvlId of legacyTimeClears) {
+        stars[lvlId] = 1;
       }
+      const maxCleared = legacyTimeClears.length > 0 ? Math.max(...legacyTimeClears) : 0;
+      const maxUnlockedLevel = Math.min(TOTAL_LEVELS, Math.max(1, maxCleared + 1));
+      timeAttack = {
+        currentLevel: maxUnlockedLevel,
+        maxUnlockedLevel,
+        completedLevels: legacyTimeClears,
+        bestScores: legacyTimeBests,
+        stars,
+      };
+    } else {
+      timeAttack = createDefaultModeProgress();
     }
   }
 
@@ -123,6 +308,10 @@ export function migrateProgress(raw: unknown): PersistedProgress {
       typeof parsed.boosters?.hammer === 'number'
         ? Math.max(0, Math.round(parsed.boosters.hammer))
         : defaults.boosters.hammer,
+    paintbrush:
+      typeof parsed.boosters?.paintbrush === 'number'
+        ? Math.max(0, Math.round(parsed.boosters.paintbrush))
+        : defaults.boosters.paintbrush,
     extraMoves:
       typeof parsed.boosters?.extraMoves === 'number'
         ? Math.max(0, Math.round(parsed.boosters.extraMoves))
@@ -134,21 +323,16 @@ export function migrateProgress(raw: unknown): PersistedProgress {
   };
 
   return {
-    version: 4,
+    version: CURRENT_SCHEMA_VERSION,
     language,
+    preferredMode: parsed.preferredMode === 'time_attack' ? 'time_attack' : 'normal',
     currentHouseIndex:
       typeof parsed.currentHouseIndex === 'number'
         ? Math.max(0, Math.min(TOTAL_HOUSES - 1, Math.round(parsed.currentHouseIndex)))
         : 0,
     currentRoomId: typeof parsed.currentRoomId === 'string' ? parsed.currentRoomId : 'h1_living',
-    currentLevelIndex:
-      typeof parsed.currentLevelIndex === 'number'
-        ? Math.max(0, Math.min(TOTAL_LEVELS - 1, Math.round(parsed.currentLevelIndex)))
-        : 0,
-    highestLevelUnlocked:
-      typeof parsed.highestLevelUnlocked === 'number'
-        ? Math.max(0, Math.min(TOTAL_LEVELS - 1, Math.round(parsed.highestLevelUnlocked)))
-        : 0,
+    normal,
+    timeAttack,
     score: typeof parsed.score === 'number' ? Math.max(0, Math.round(parsed.score)) : 0,
     highScore: typeof parsed.highScore === 'number' ? Math.max(0, Math.round(parsed.highScore)) : 0,
     discoveredFurnitureIds: Array.from(discoveredSet),
@@ -156,9 +340,6 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     completedHouseIds: Array.isArray(parsed.completedHouseIds)
       ? parsed.completedHouseIds.filter((x): x is string => typeof x === 'string')
       : [],
-    completedLevelIds,
-    levelStars,
-    levelBestScores,
     blueprintTokens:
       typeof parsed.blueprintTokens === 'number'
         ? Math.max(0, Math.round(parsed.blueprintTokens))
@@ -172,8 +353,18 @@ export function loadProgress(): PersistedProgress {
   if (typeof window === 'undefined') return createDefaultProgress();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultProgress();
-    return migrateProgress(JSON.parse(raw));
+    if (raw) {
+      return migrateProgress(JSON.parse(raw));
+    }
+    for (const legacyKey of LEGACY_STORAGE_KEYS) {
+      const legacyRaw = window.localStorage.getItem(legacyKey);
+      if (legacyRaw) {
+        const migrated = migrateProgress(JSON.parse(legacyRaw));
+        saveProgress(migrated);
+        return migrated;
+      }
+    }
+    return createDefaultProgress();
   } catch {
     return createDefaultProgress();
   }
@@ -182,7 +373,10 @@ export function loadProgress(): PersistedProgress {
 export function saveProgress(progress: PersistedProgress): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...progress, version: 4 }));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...progress, version: CURRENT_SCHEMA_VERSION })
+    );
   } catch {
     // Ignore storage quota errors
   }
@@ -192,6 +386,9 @@ export function clearProgress(preserveLanguage?: 'tr' | 'en'): PersistedProgress
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        window.localStorage.removeItem(legacyKey);
+      }
     } catch {
       // Ignore
     }

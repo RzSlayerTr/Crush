@@ -3,8 +3,10 @@ import { ChevronLeft, ChevronRight, Hammer, Package, Sparkles } from 'lucide-rea
 import { gameAudio } from '../game/audio';
 import { GEM_META, getFurnitureById } from '../game/catalog';
 import { getT } from '../game/i18n';
+import { Paintbrush } from 'lucide-react';
 import {
   applyGravityAndRefill,
+  applyPaintbrushAt,
   buildBlockedSet,
   buildHoleSet,
   calculateMatchScore,
@@ -17,9 +19,13 @@ import {
   findImpactedStoneIds,
   findMatches,
   findValidMove,
+  getElementForColor,
+  getElementalBoosterTitle,
   getSpecialSwapBlast,
+  getTimeBonusSeconds,
   isAdjacent,
   parseCellKey,
+  resolveElementalFusion,
   shiftConveyorRows,
   shuffleGrid,
 } from '../game/matchEngine';
@@ -27,6 +33,9 @@ import {
   CellCoord,
   ConveyorDef,
   CrateState,
+  ElementType,
+  ElementalFusionResult,
+  GameMode,
   GemColor,
   Language,
   LevelDef,
@@ -65,19 +74,26 @@ interface BeamEffect {
 interface PuzzleBoardProps {
   lang: Language;
   level: LevelDef;
+  gameMode: GameMode;
   grid: (Tile | null)[][];
   crates: CrateState[];
   stones: StoneState[];
   disabled: boolean;
   hammerActive: boolean;
+  paintbrushActive: boolean;
   movesLeft: number;
   streak: number;
   shuffleTrigger: number;
+  chargedElements?: ElementType[];
+  onChargedElementsChange?: (elements: ElementType[]) => void;
+  onFusionChestBurst?: () => void;
   onGridChange: (nextGrid: (Tile | null)[][]) => void;
   onCratesChange: (nextCrates: CrateState[]) => void;
   onStonesChange: (nextStones: StoneState[]) => void;
   onMoveUsed: () => void;
   onHammerUsed: () => void;
+  onPaintbrushUsed: () => void;
+  onTimeBonus?: (seconds: number) => void;
   onScoreAdd: (points: number) => void;
   onStreakChange: (hadMatch: boolean) => void;
   onFurnitureDiscovered: (furnitureId: string, isReplayToken: boolean, originRect: DOMRect) => void;
@@ -89,19 +105,26 @@ let fxIdCounter = 1;
 export function PuzzleBoard({
   lang,
   level,
+  gameMode,
   grid,
   crates,
   stones,
   disabled,
   hammerActive,
+  paintbrushActive,
   movesLeft,
   streak,
   shuffleTrigger,
+  chargedElements = [],
+  onChargedElementsChange,
+  onFusionChestBurst,
   onGridChange,
   onCratesChange,
   onStonesChange,
   onMoveUsed,
   onHammerUsed,
+  onPaintbrushUsed,
+  onTimeBonus,
   onScoreAdd,
   onStreakChange,
   onFurnitureDiscovered,
@@ -119,6 +142,10 @@ export function PuzzleBoard({
   const [beams, setBeams] = useState<BeamEffect[]>([]);
   const [hintKeys, setHintKeys] = useState<Set<string>>(new Set());
   const [shufflingNotice, setShufflingNotice] = useState(false);
+  const [fusionOverlay, setFusionOverlay] = useState<{
+    id: number;
+    fusion: ElementalFusionResult;
+  } | null>(null);
 
   const busyRef = useRef(false);
   const runEpochRef = useRef(0);
@@ -134,6 +161,10 @@ export function PuzzleBoard({
   const stonesRef = useRef(stones);
   const movesRef = useRef(movesLeft);
   const streakRef = useRef(streak);
+  const chargedRef = useRef<ElementType[]>(chargedElements);
+  useEffect(() => {
+    chargedRef.current = chargedElements;
+  }, [chargedElements]);
 
   const holeSet = useMemo(() => buildHoleSet(level), [level]);
   const conveyorByRow = useMemo(() => {
@@ -223,7 +254,7 @@ export function PuzzleBoard({
 
   const scheduleHintTimer = useCallback(() => {
     if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
-    if (disabled || busyRef.current || hammerActive) return;
+    if (disabled || busyRef.current || hammerActive || paintbrushActive) return;
     idleTimerRef.current = window.setTimeout(() => {
       if (!mountedRef.current || disabled || busyRef.current) return;
       const blocked = buildBlockedSet(holeSet, stonesRef.current);
@@ -234,7 +265,7 @@ export function PuzzleBoard({
         );
       }
     }, 4500);
-  }, [disabled, hammerActive, holeSet]);
+  }, [disabled, hammerActive, paintbrushActive, holeSet]);
 
   const resetHintTimer = useCallback(() => {
     setHintKeys(new Set());
@@ -486,21 +517,63 @@ export function PuzzleBoard({
         }
 
         const expanded = expandSpecialClears(workingGrid, seedKeys);
-        const clearedKeys = expanded.clearedKeys;
+        const clearedKeys = new Set<string>(expanded.clearedKeys);
+        const blockedNow = buildBlockedSet(holeSet, workingStones);
+        const matchedColors = groups.map((g) => g.color);
 
-        if (expanded.beams.length > 0) {
+        // Evaluate Elemental Fusion ("Element Birleştirme") reactions & 4-Element Nexus Chest
+        const fusionEval = resolveElementalFusion(
+          workingGrid,
+          clearedKeys,
+          matchedColors,
+          chargedRef.current,
+          comboDepth,
+          blockedNow
+        );
+        chargedRef.current = fusionEval.nextCharged;
+        onChargedElementsChange?.(fusionEval.nextCharged);
+
+        let fusionBonusPts = 0;
+        if (fusionEval.fusion) {
+          fusionBonusPts = fusionEval.fusion.bonusPoints;
+          for (const extraK of fusionEval.fusion.extraClearKeys) {
+            clearedKeys.add(extraK);
+          }
+          const fid = fxIdCounter++;
+          setFusionOverlay({ id: fid, fusion: fusionEval.fusion });
+          scheduleTimeout(() => {
+            setFusionOverlay((cur) => (cur?.id === fid ? null : cur));
+          }, 1150);
+          if (fusionEval.fusion.isNexusChest) {
+            gameAudio.playRainbow();
+            onFusionChestBurst?.();
+          } else {
+            gameAudio.playSpecialBlaster();
+          }
+        } else if (expanded.beams.length > 0) {
           gameAudio.playSpecialBlaster();
-          flashBeams(expanded.beams);
         } else {
           gameAudio.playMatch(comboDepth);
         }
 
-        if (maxMatchSize >= 4 || comboDepth >= 2 || expanded.beams.length > 0) {
+        if (expanded.beams.length > 0) {
+          flashBeams(expanded.beams);
+        }
+
+        if (
+          maxMatchSize >= 4 ||
+          comboDepth >= 2 ||
+          expanded.beams.length > 0 ||
+          fusionEval.fusion
+        ) {
           triggerShake();
         }
 
         setPoppingKeys(new Set(clearedKeys));
-        spawnParticlesForCells(clearedKeys);
+        spawnParticlesForCells(
+          clearedKeys,
+          fusionEval.fusion ? fusionEval.fusion.accentColor : undefined
+        );
 
         const haz = applyHazardDamage(workingCrates, workingStones, workingGrid, clearedKeys);
         workingCrates = haz.nextCrates;
@@ -510,31 +583,53 @@ export function PuzzleBoard({
         cratesRef.current = workingCrates;
         stonesRef.current = workingStones;
 
-        const pts = calculateMatchScore(
-          clearedKeys.size,
-          comboDepth,
-          haz.openedCount,
-          haz.stonesClearedCount,
-          activeStreakMultiplier
-        );
+        const pts =
+          calculateMatchScore(
+            clearedKeys.size,
+            comboDepth,
+            haz.openedCount,
+            haz.stonesClearedCount,
+            activeStreakMultiplier
+          ) + fusionBonusPts;
         totalScoreDelta += pts;
         onScoreAdd(pts);
 
         const firstGroup = groups[0];
-        const tag =
-          activeStreakMultiplier > 1
-            ? `${activeStreakMultiplier}× +${pts}`
-            : comboDepth > 1
-              ? `${comboDepth}× +${pts}`
-              : `+${pts}`;
+        if (gameMode === 'time_attack') {
+          const bonusSec = getTimeBonusSeconds(
+            clearedKeys.size,
+            expanded.beams.length + (fusionEval.fusion ? 1 : 0),
+            comboDepth
+          );
+          if (bonusSec > 0) {
+            onTimeBonus?.(bonusSec);
+            spawnFloatingText(
+              { row: Math.max(0, firstGroup.anchor.row - 1), col: firstGroup.anchor.col },
+              `+${bonusSec}${t.secondsShort}`,
+              '#34D399',
+              true
+            );
+          }
+        }
+
+        const formattedPts = pts.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US');
+        const tag = fusionEval.fusion
+          ? `+${fusionEval.fusion.bonusPoints.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')} ${t.fusionWord}`
+          : comboDepth >= 2 || activeStreakMultiplier > 1
+            ? `${t.comboWord} x${Math.max(comboDepth, Math.round(activeStreakMultiplier + 1))}! +${formattedPts}`
+            : `+${formattedPts}`;
         spawnFloatingText(
           firstGroup.anchor,
           tag,
-          comboDepth > 1 || activeStreakMultiplier > 1 ? '#059669' : '#0F172A',
-          maxMatchSize >= 4 || comboDepth >= 2
+          fusionEval.fusion
+            ? '#FFE066'
+            : comboDepth > 1 || activeStreakMultiplier > 1
+              ? '#FDE047'
+              : '#FFFDF8',
+          maxMatchSize >= 4 || comboDepth >= 2 || Boolean(fusionEval.fusion)
         );
 
-        await sleep(comboDepth >= 2 || maxMatchSize >= 4 ? 225 : 185);
+        await sleep(comboDepth >= 2 || maxMatchSize >= 4 || fusionEval.fusion ? 240 : 185);
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
         for (const k of clearedKeys) {
@@ -553,8 +648,8 @@ export function PuzzleBoard({
           };
           spawnFloatingText(
             sp.coord,
-            sp.special === 'rainbow' ? 'RAINBOW!' : 'BLASTER!',
-            sp.special === 'rainbow' ? '#7C3AED' : '#2563EB',
+            getElementalBoosterTitle(sp.color, sp.special, lang),
+            sp.special === 'rainbow' ? '#FFE066' : GEM_META[sp.color].glow,
             true
           );
         }
@@ -586,18 +681,27 @@ export function PuzzleBoard({
     [
       applyHazardDamage,
       flashBeams,
+      gameMode,
       holeSet,
+      lang,
       level.conveyors,
       level.numColors,
+      onChargedElementsChange,
       onCratesChange,
+      onFusionChestBurst,
       onGridChange,
       onScoreAdd,
       onStonesChange,
       onStreakChange,
+      onTimeBonus,
       onTurnSettled,
+      scheduleTimeout,
       sleep,
       spawnFloatingText,
       spawnParticlesForCells,
+      t.comboWord,
+      t.fusionWord,
+      t.secondsShort,
       triggerShake,
     ]
   );
@@ -689,9 +793,62 @@ export function PuzzleBoard({
     ]
   );
 
+  const triggerPaintbrushAt = useCallback(
+    async (coord: CellCoord) => {
+      if (busyRef.current || disabled || holeSet.has(cellKey(coord.row, coord.col))) return;
+      const blocked = buildBlockedSet(holeSet, stonesRef.current);
+      const result = applyPaintbrushAt(gridRef.current, coord, blocked);
+      if (!result) return;
+
+      const myEpoch = ++runEpochRef.current;
+      busyRef.current = true;
+      onPaintbrushUsed();
+      gameAudio.playBooster();
+      triggerShake();
+      onGridChange(result.grid);
+      gridRef.current = result.grid;
+      spawnParticlesForCells(result.paintedKeys, GEM_META[result.targetColor].color);
+      spawnFloatingText(coord, t.paintToast, '#FFFDF8', true);
+      await sleep(220);
+      if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+
+      await runCascadeAndSettle(
+        myEpoch,
+        result.grid,
+        cratesRef.current,
+        stonesRef.current,
+        [coord],
+        0,
+        movesRef.current,
+        calculateStreakMultiplier(streakRef.current + 1),
+        0,
+        true
+      );
+    },
+    [
+      disabled,
+      holeSet,
+      onGridChange,
+      onPaintbrushUsed,
+      runCascadeAndSettle,
+      sleep,
+      spawnFloatingText,
+      spawnParticlesForCells,
+      t.paintToast,
+      triggerShake,
+    ]
+  );
+
   const attemptSwap = useCallback(
     async (a: CellCoord, b: CellCoord) => {
-      if (busyRef.current || disabled || !isAdjacent(a, b) || movesRef.current <= 0) return;
+      if (
+        busyRef.current ||
+        disabled ||
+        !isAdjacent(a, b) ||
+        (gameMode === 'normal' && movesRef.current <= 0)
+      ) {
+        return;
+      }
       const currentGrid = gridRef.current;
       const blocked = buildBlockedSet(holeSet, stonesRef.current);
       if (!canSwapCells(currentGrid, blocked, a, b)) {
@@ -709,9 +866,11 @@ export function PuzzleBoard({
       setHintKeys(new Set());
       gameAudio.playSwap();
 
-      // CRITICAL v3 FIX: Every valid orthogonal swap attempt consumes 1 move!
-      onMoveUsed();
-      const remainingMoves = Math.max(0, movesRef.current - 1);
+      let remainingMoves = movesRef.current;
+      if (gameMode === 'normal') {
+        onMoveUsed();
+        remainingMoves = Math.max(0, movesRef.current - 1);
+      }
 
       const dx = (b.col - a.col) * 100;
       const dy = (b.row - a.row) * 100;
@@ -845,6 +1004,7 @@ export function PuzzleBoard({
       applyHazardDamage,
       disabled,
       flashBeams,
+      gameMode,
       holeSet,
       level.conveyors,
       level.numColors,
@@ -874,6 +1034,10 @@ export function PuzzleBoard({
       void triggerHammerAt({ row, col });
       return;
     }
+    if (paintbrushActive) {
+      void triggerPaintbrushAt({ row, col });
+      return;
+    }
     resetHintTimer();
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -890,7 +1054,9 @@ export function PuzzleBoard({
 
   const handleTilePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const start = dragStartRef.current;
-    if (!start || start.fired || disabled || busyRef.current || hammerActive) return;
+    if (!start || start.fired || disabled || busyRef.current || hammerActive || paintbrushActive) {
+      return;
+    }
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     if (Math.hypot(dx, dy) >= 20) {
@@ -913,7 +1079,7 @@ export function PuzzleBoard({
   const handleTilePointerUp = (row: number, col: number) => {
     const start = dragStartRef.current;
     dragStartRef.current = null;
-    if (disabled || busyRef.current || hammerActive) return;
+    if (disabled || busyRef.current || hammerActive || paintbrushActive) return;
     if (start && start.fired) return;
 
     const clicked: CellCoord = { row, col };
@@ -944,26 +1110,61 @@ export function PuzzleBoard({
   }
 
   return (
-    <div className="relative flex-1 min-w-0 max-w-[366px] pr-0.5">
+    <div className="relative w-full max-w-[392px] mx-auto">
       {hammerActive && (
         <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-amber-400 border-[2px] border-amber-900 text-amber-950 text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-md whitespace-nowrap anim-hammer-pulse pointer-events-none">
           <Hammer className="w-3.5 h-3.5" />
           {t.tapToSmash}
         </div>
       )}
+      {!hammerActive && paintbrushActive && (
+        <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-[#3895EC] border-[2px] border-[#154275] text-white text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-md whitespace-nowrap anim-hammer-pulse pointer-events-none">
+          <Paintbrush className="w-3.5 h-3.5" />
+          {t.tapToPaint}
+        </div>
+      )}
 
       <div
         ref={boardRef}
         data-testid="puzzle-board"
-        className={`relative aspect-square w-full rounded-[22px] p-1.5 touch-none select-none casa-panel ${
+        className={`relative aspect-square w-full rounded-[22px] p-2.5 touch-none select-none border-[4px] border-[#38312A] shadow-[0_10px_26px_rgba(20,14,10,0.52),inset_0_2px_0_rgba(255,236,204,0.22)] ${
           shakeBoard ? 'anim-board-shake' : ''
-        } ${hammerActive ? 'ring-4 ring-[#E5AA3C]/80' : ''}`}
+        } ${hammerActive ? 'ring-4 ring-[#F4B942]/90' : paintbrushActive ? 'ring-4 ring-[#4EB2F7]/90' : ''}`}
         style={{
-          background: 'linear-gradient(155deg, #DECDB6 0%, #C5B095 100%)',
+          background: 'linear-gradient(155deg, #6E6256 0%, #4F453C 52%, #3D352E 100%)',
         }}
       >
+        {/* Ancient Rune Frame Inlays: 4 Emerald Corner Gems & 4 Glowing Sky-Blue Edge Pointers */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0.5 left-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0.5 right-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0.5 left-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0.5 right-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
+        />
+        {/* Glowing Top & Bottom Blue Elemental Rune Triangles */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 w-3.5 h-2.5 bg-[#53C4FF] border border-[#FFFDF8]/75 shadow-[0_0_8px_#53C4FF] z-20"
+          style={{ clipPath: 'polygon(50% 0%, 0% 100%, 100% 100%)' }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 w-3.5 h-2.5 bg-[#53C4FF] border border-[#FFFDF8]/75 shadow-[0_0_8px_#53C4FF] z-20"
+          style={{ clipPath: 'polygon(0% 0%, 100% 0%, 50% 100%)' }}
+        />
+
         <div
-          className="relative w-full h-full grid gap-[3px]"
+          className="relative w-full h-full grid gap-[3px] p-[2px] rounded-[14px] bg-[#2D251F]/80"
           style={{
             gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${level.rows}, minmax(0, 1fr))`,
@@ -974,20 +1175,20 @@ export function PuzzleBoard({
             <div
               key={`conv-track-${conv.row}`}
               data-testid={`conveyor-row-${conv.row}`}
-              className="pointer-events-none absolute inset-x-0 z-20 rounded-lg border-[1.8px] border-[#3F7E89]/70 bg-[#92C5CD]/22"
+              className="pointer-events-none absolute inset-x-0 z-20 rounded-lg border-[1.8px] border-[#5BB7F7]/75 bg-[#2B689C]/35"
               style={{
                 top: `${(conv.row / level.rows) * 100}%`,
                 height: `${(1 / level.rows) * 100}%`,
               }}
             >
-              <span className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-l-full bg-[#3D8F8F] border-[1.8px] border-r-0 border-[#1D4D4F] text-white shadow flex items-center justify-center">
+              <span className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-l-full bg-[#3895EC] border-[1.8px] border-r-0 border-[#154275] text-white shadow flex items-center justify-center">
                 {conv.direction === 'left' ? (
                   <ChevronLeft className="w-3 h-3 stroke-[3]" />
                 ) : (
                   <ChevronRight className="w-3 h-3 stroke-[3]" />
                 )}
               </span>
-              <span className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-r-full bg-[#3D8F8F] border-[1.8px] border-l-0 border-[#1D4D4F] text-white shadow flex items-center justify-center">
+              <span className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-r-full bg-[#3895EC] border-[1.8px] border-l-0 border-[#154275] text-white shadow flex items-center justify-center">
                 {conv.direction === 'left' ? (
                   <ChevronLeft className="w-3 h-3 stroke-[3]" />
                 ) : (
@@ -1001,7 +1202,7 @@ export function PuzzleBoard({
             rowArr.map((tile, c) => {
               const key = cellKey(r, c);
               if (holeSet.has(key)) {
-                return <div key={`hole-${r}-${c}`} className="rounded-[10px]" aria-hidden="true" />;
+                return <div key={`hole-${r}-${c}`} className="rounded-[9px]" aria-hidden="true" />;
               }
 
               const stone = stoneByCell.get(key);
@@ -1018,28 +1219,28 @@ export function PuzzleBoard({
               return (
                 <div
                   key={`cell-${r}-${c}`}
-                  className="relative rounded-[12px] overflow-visible flex items-center justify-center z-10"
+                  className="relative rounded-[9px] overflow-visible flex items-center justify-center z-10"
                   style={{
                     background:
                       conv && !crate
                         ? isAltBg
-                          ? 'rgba(220, 238, 240, 0.92)'
-                          : 'rgba(195, 224, 228, 0.86)'
+                          ? 'rgba(54, 118, 168, 0.58)'
+                          : 'rgba(42, 95, 138, 0.65)'
                         : isAltBg
-                          ? '#F7EFE3'
-                          : '#ECE1D1',
+                          ? 'linear-gradient(155deg, #62554B 0%, #4E4239 100%)'
+                          : 'linear-gradient(155deg, #54483F 0%, #433931 100%)',
                     boxShadow:
                       conv && !crate
-                        ? 'inset 0 0 0 1.4px rgba(52,115,126,0.34)'
-                        : 'inset 0 2px 3px rgba(68,50,34,0.12)',
+                        ? 'inset 0 0 0 1.4px rgba(130,205,255,0.42)'
+                        : 'inset 0 1.5px 0 rgba(255,235,212,0.14), inset 0 -2px 3px rgba(18,12,8,0.48)',
                   }}
                 >
                   {conv && !crate && (
-                    <span className="pointer-events-none absolute inset-x-0 bottom-0.5 flex items-center justify-center opacity-55 z-0">
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0.5 flex items-center justify-center opacity-70 z-0">
                       {conv.direction === 'left' ? (
-                        <ChevronLeft className="w-2.5 h-2.5 text-[#2C6B74]" />
+                        <ChevronLeft className="w-2.5 h-2.5 text-[#BAE6FD]" />
                       ) : (
-                        <ChevronRight className="w-2.5 h-2.5 text-[#2C6B74]" />
+                        <ChevronRight className="w-2.5 h-2.5 text-[#BAE6FD]" />
                       )}
                     </span>
                   )}
@@ -1047,9 +1248,13 @@ export function PuzzleBoard({
                   {crate && (
                     <div
                       data-testid={`crate-${crate.furnitureId}`}
-                      className="absolute inset-0 rounded-[12px] pointer-events-none overflow-hidden"
+                      className="absolute inset-0 rounded-[9px] pointer-events-none overflow-hidden"
                     >
-                      <BlueprintCrateFrame hp={crate.hp} maxHp={crate.maxHp} />
+                      <BlueprintCrateFrame
+                        hp={crate.hp}
+                        maxHp={crate.maxHp}
+                        isReplayToken={crate.isReplayToken}
+                      />
                     </div>
                   )}
 
@@ -1073,6 +1278,7 @@ export function PuzzleBoard({
                         type="button"
                         data-testid={`tile-${r}-${c}`}
                         data-color={tile.color}
+                        data-element={getElementForColor(tile.color)}
                         data-special={tile.special}
                         data-chained={(tile.chainHp ?? 0) > 0 ? 'true' : 'false'}
                         aria-label={`${
@@ -1090,9 +1296,11 @@ export function PuzzleBoard({
                             ? 'transform 150ms cubic-bezier(0.22, 1.2, 0.36, 1)'
                             : undefined,
                         }}
-                        className={`relative z-10 focus-visible:outline-2 focus-visible:outline-slate-900 rounded-[12px] ${
-                          hammerActive ? 'cursor-crosshair hover:scale-105' : 'cursor-pointer'
-                        } ${crate ? 'w-[78%] h-[78%]' : 'w-[94%] h-[94%]'} ${
+                        className={`relative z-10 focus-visible:outline-2 focus-visible:outline-white rounded-[9px] ${
+                          hammerActive || paintbrushActive
+                            ? 'cursor-crosshair hover:scale-105'
+                            : 'cursor-pointer'
+                        } ${crate ? 'w-[74%] h-[74%]' : 'w-[94%] h-[94%]'} ${
                           isPopping ? 'anim-tile-pop' : ''
                         } ${isInvalid ? 'anim-invalid-shake' : ''} ${
                           tile.isNew ? 'anim-tile-spawn' : ''
@@ -1110,7 +1318,7 @@ export function PuzzleBoard({
                   )}
 
                   {crate && (
-                    <div className="pointer-events-none absolute -top-1 -right-1 z-20 flex items-center justify-center w-[20px] h-[20px] rounded-full bg-[#E5AA3C] text-[#4E320C] border-[1.8px] border-[#6E471E] shadow-sm">
+                    <div className="pointer-events-none absolute -top-1 -right-1 z-20 flex items-center justify-center w-[20px] h-[20px] rounded-full bg-[#FFE066] text-[#4E320C] border-[1.8px] border-[#6E471E] shadow-sm">
                       {crate.hp > 1 ? (
                         <span className="text-[10px] font-display font-extrabold leading-none tabular-nums">
                           {crate.hp}
@@ -1185,9 +1393,14 @@ export function PuzzleBoard({
           {floatingTexts.map((f) => (
             <span
               key={f.id}
-              style={{ left: f.x, top: f.y, color: f.color }}
-              className={`absolute font-display font-extrabold whitespace-nowrap drop-shadow-[0_2px_3px_rgba(255,255,255,0.95)] anim-float-score tabular-nums ${
-                f.big ? 'text-[16px]' : 'text-[13px]'
+              style={{
+                left: f.x,
+                top: f.y,
+                color: f.color,
+                textShadow: '0 2px 3px rgba(24,14,8,0.85), 0 0 6px rgba(24,14,8,0.6)',
+              }}
+              className={`absolute font-display font-black whitespace-nowrap anim-float-score tabular-nums ${
+                f.big ? 'text-[17px]' : 'text-[14px]'
               }`}
             >
               {f.text}
@@ -1195,8 +1408,146 @@ export function PuzzleBoard({
           ))}
         </div>
 
+        {/* Elemental Fusion Burst & 4-Stream Nexus Chest Overlay */}
+        {fusionOverlay && (
+          <div
+            data-testid="elemental-fusion-banner"
+            className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center p-4 anim-fusion-burst"
+          >
+            {fusionOverlay.fusion.isNexusChest ? (
+              <div className="relative flex flex-col items-center justify-center">
+                {/* 4 Swirling Elemental Streams converging on the Golden Fusion Chest */}
+                <svg
+                  viewBox="0 0 220 180"
+                  className="w-[210px] h-[170px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.65)]"
+                  aria-hidden="true"
+                >
+                  {/* Top-Left Fire Stream */}
+                  <path
+                    d="M18 22 Q68 28 96 76"
+                    fill="none"
+                    stroke="#FF6B24"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    opacity="0.9"
+                  />
+                  <path
+                    d="M24 24 Q68 30 96 76"
+                    fill="none"
+                    stroke="#FFE066"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                  {/* Top-Right Water Stream */}
+                  <path
+                    d="M202 22 Q152 28 124 76"
+                    fill="none"
+                    stroke="#2B9AF0"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    opacity="0.9"
+                  />
+                  <path
+                    d="M196 24 Q152 30 124 76"
+                    fill="none"
+                    stroke="#C2F0FF"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                  {/* Bottom-Left Earth Vine Stream */}
+                  <path
+                    d="M24 156 Q72 132 96 102"
+                    fill="none"
+                    stroke="#38A84F"
+                    strokeWidth="11"
+                    strokeLinecap="round"
+                    opacity="0.9"
+                  />
+                  <path
+                    d="M28 152 Q72 130 96 102"
+                    fill="none"
+                    stroke="#A6FA84"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                  />
+                  {/* Bottom-Right Air Vortex Stream */}
+                  <path
+                    d="M196 156 Q148 132 124 102"
+                    fill="none"
+                    stroke="#B8E7FA"
+                    strokeWidth="11"
+                    strokeLinecap="round"
+                    opacity="0.9"
+                  />
+                  <path
+                    d="M192 152 Q148 130 124 102"
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                  />
+                  {/* Radiant Halo */}
+                  <circle cx="110" cy="88" r="46" fill="rgba(255, 224, 102, 0.38)" />
+                  {/* Golden Elemental Fusion Chest */}
+                  <rect
+                    x="74"
+                    y="66"
+                    width="72"
+                    height="48"
+                    rx="10"
+                    fill="#9C541B"
+                    stroke="#FFD54F"
+                    strokeWidth="5"
+                  />
+                  <path
+                    d="M74 82 Q110 56 146 82 Z"
+                    fill="#C9742A"
+                    stroke="#FFE885"
+                    strokeWidth="4"
+                  />
+                  <polygon
+                    points="110,74 120,89 110,104 100,89"
+                    fill="#96E4FF"
+                    stroke="#FFFDF8"
+                    strokeWidth="2.5"
+                  />
+                </svg>
+                <div
+                  className="-mt-38 px-3 py-1 rounded-full bg-[#3A220D]/90 border-[2px] border-[#FFD54F] text-[#FFE57F] font-display text-sm font-black tracking-wide shadow-xl text-center"
+                  style={{ textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}
+                >
+                  {lang === 'tr' ? fusionOverlay.fusion.titleTr : fusionOverlay.fusion.titleEn}
+                </div>
+                <div
+                  className="mt-20 px-3 py-0.5 rounded-full bg-[#3A220D]/90 border border-[#FFD54F] text-[#FFF4B8] font-display text-base font-black shadow-lg tabular-nums"
+                  style={{ textShadow: '0 2px 3px rgba(0,0,0,0.85)' }}
+                >
+                  +
+                  {fusionOverlay.fusion.bonusPoints.toLocaleString(
+                    lang === 'tr' ? 'tr-TR' : 'en-US'
+                  )}{' '}
+                  {t.fusionWord}
+                </div>
+              </div>
+            ) : (
+              <div className="px-4 py-2 rounded-2xl bg-[#2C1E14]/92 border-[2px] border-[#FFD54F] shadow-2xl text-center">
+                <div className="font-display text-sm font-black text-[#FFE066] tracking-wide">
+                  {lang === 'tr' ? fusionOverlay.fusion.titleTr : fusionOverlay.fusion.titleEn}
+                </div>
+                <div className="font-display text-xs font-extrabold text-[#FFFDF8] tabular-nums">
+                  +
+                  {fusionOverlay.fusion.bonusPoints.toLocaleString(
+                    lang === 'tr' ? 'tr-TR' : 'en-US'
+                  )}{' '}
+                  {t.fusionWord}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {shufflingNotice && (
-          <div className="absolute inset-0 z-50 rounded-[20px] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 z-50 rounded-[20px] bg-slate-900/55 flex items-center justify-center pointer-events-none">
             <div className="px-5 py-2.5 rounded-2xl bg-amber-400 border-[2.5px] border-amber-900 text-amber-950 font-display font-extrabold text-sm shadow-xl">
               {t.shuffling}
             </div>

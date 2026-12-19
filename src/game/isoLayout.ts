@@ -1,4 +1,4 @@
-import { FurnitureSlotDef } from './types';
+import { FurnitureAnchor, FurnitureSlotDef, RoomDef, SurfaceType } from './types';
 
 /**
  * Shared isometric room geometry contract for SVG viewBox 400 x 360.
@@ -20,7 +20,58 @@ export const ROOM_VIEWBOX = {
   wallHeight: 144,
 } as const;
 
+const WALL_SLOPE_DEG = Number(
+  (
+    (Math.atan2(
+      ROOM_VIEWBOX.floorRight.y - ROOM_VIEWBOX.floorTop.y,
+      ROOM_VIEWBOX.floorRight.x - ROOM_VIEWBOX.floorTop.x
+    ) *
+      180) /
+    Math.PI
+  ).toFixed(2)
+);
+
+/**
+ * Explicit walkable/drawable architectural polygons, window cutout zones, and anchor bounds.
+ */
+export const ROOM_GEOMETRY = {
+  wallSlopeDeg: WALL_SLOPE_DEG,
+  floorPolygon: [
+    ROOM_VIEWBOX.floorTop,
+    ROOM_VIEWBOX.floorRight,
+    ROOM_VIEWBOX.floorBottom,
+    ROOM_VIEWBOX.floorLeft,
+  ],
+  leftWallPolygon: [
+    { x: ROOM_VIEWBOX.floorLeft.x, y: ROOM_VIEWBOX.floorLeft.y - ROOM_VIEWBOX.wallHeight },
+    { x: ROOM_VIEWBOX.floorTop.x, y: ROOM_VIEWBOX.floorTop.y - ROOM_VIEWBOX.wallHeight },
+    ROOM_VIEWBOX.floorTop,
+    ROOM_VIEWBOX.floorLeft,
+  ],
+  rightWallPolygon: [
+    { x: ROOM_VIEWBOX.floorTop.x, y: ROOM_VIEWBOX.floorTop.y - ROOM_VIEWBOX.wallHeight },
+    { x: ROOM_VIEWBOX.floorRight.x, y: ROOM_VIEWBOX.floorRight.y - ROOM_VIEWBOX.wallHeight },
+    ROOM_VIEWBOX.floorRight,
+    ROOM_VIEWBOX.floorTop,
+  ],
+  windowZones: {
+    standard: { wall: 'wall_right' as const, uMin: 0.28, uMax: 0.85, hMin: 0.18, hMax: 0.8 },
+    sunroom: { wall: 'wall_right' as const, uMin: 0.12, uMax: 0.92, hMin: 0.12, hMax: 0.85 },
+  },
+  surfaceBounds: {
+    floor: { uMin: 0.1, uMax: 0.88, vMin: 0.14, vMax: 0.86 },
+    rug: { uMin: 0.3, uMax: 0.7, vMin: 0.3, vMax: 0.7 },
+    wall_left: { uMin: 0.18, uMax: 0.82, vMin: 0.26, vMax: 0.76 },
+    wall_right: { uMin: 0.18, uMax: 0.82, vMin: 0.26, vMax: 0.76 },
+    ceiling: { uMin: 0.28, uMax: 0.72, vMin: 0.28, vMax: 0.72 },
+  } satisfies Record<FurnitureAnchor, { uMin: number; uMax: number; vMin: number; vMax: number }>,
+} as const;
+
 export interface IsoPlacement {
+  /** Normalized x% alias inside the 400x360 room container */
+  xPct: number;
+  /** Normalized y% alias inside the 400x360 room container */
+  yPct: number;
   /** Horizontal center percentage inside the 400x360 room container */
   leftPct: number;
   /** Vertical anchor percentage inside the 400x360 room container */
@@ -37,10 +88,24 @@ export interface IsoPlacement {
   zIndex: number;
   /** Subtle perspective scale derived from depth */
   scale: number;
+  /** Semantic architectural surface category */
+  surfaceType: SurfaceType;
 }
 
 export function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+export function clampToSurface(
+  anchor: FurnitureAnchor,
+  u: number,
+  v: number
+): { u: number; v: number } {
+  const b = ROOM_GEOMETRY.surfaceBounds[anchor];
+  return {
+    u: Math.max(b.uMin, Math.min(b.uMax, u)),
+    v: Math.max(b.vMin, Math.min(b.vMax, v)),
+  };
 }
 
 /**
@@ -96,17 +161,21 @@ export function depthScale(u: number, v: number): number {
 }
 
 /**
- * Computes the exact anchored screen position, z-index, and hotspot center for any furniture slot.
+ * Computes the exact clamped screen position, z-index, surfaceType, and hotspot center for any slot.
+ * Invariant to selected style variant so swapping between 3 color/material options never shifts placement.
  */
 export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
   const { width, height, wallHeight } = ROOM_VIEWBOX;
+  const { u, v } = clampToSurface(slot.anchor, slot.anchorU, slot.anchorV);
 
   if (slot.anchor === 'rug') {
-    const pt = isoFloorPoint(slot.anchorU, slot.anchorV);
-    const scale = depthScale(slot.anchorU, slot.anchorV);
+    const pt = isoFloorPoint(u, v);
+    const scale = depthScale(u, v);
     const leftPct = (pt.x / width) * 100;
     const topPct = (pt.y / height) * 100;
     return {
+      xPct: leftPct,
+      yPct: topPct,
       leftPct,
       topPct,
       hotspotTopPct: topPct + slot.heightPct * 0.08,
@@ -115,72 +184,176 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
       transform: `translate(-50%, -50%) scale(${scale})`,
       zIndex: 8 + (slot.layerOffset ?? 0),
       scale,
+      surfaceType: 'rug',
     };
   }
 
   if (slot.anchor === 'wall_left') {
-    const pt = wallLeftPoint(slot.anchorU, slot.anchorV);
+    const pt = wallLeftPoint(u, v);
     const leftPct = (pt.x / width) * 100;
     const topPct = (pt.y / height) * 100;
     return {
+      xPct: leftPct,
+      yPct: topPct,
       leftPct,
       topPct,
       hotspotTopPct: topPct,
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
-      transform: 'translate(-50%, -50%)',
+      transform: `translate(-50%, -50%) skewY(-${ROOM_GEOMETRY.wallSlopeDeg}deg)`,
       zIndex: 12 + (slot.layerOffset ?? 0),
       scale: 1,
+      surfaceType: 'wall',
     };
   }
 
   if (slot.anchor === 'wall_right') {
-    const pt = wallRightPoint(slot.anchorU, slot.anchorV);
+    const pt = wallRightPoint(u, v);
     const leftPct = (pt.x / width) * 100;
     const topPct = (pt.y / height) * 100;
     return {
+      xPct: leftPct,
+      yPct: topPct,
       leftPct,
       topPct,
       hotspotTopPct: topPct,
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
-      transform: 'translate(-50%, -50%)',
+      transform: `translate(-50%, -50%) skewY(${ROOM_GEOMETRY.wallSlopeDeg}deg)`,
       zIndex: 12 + (slot.layerOffset ?? 0),
       scale: 1,
+      surfaceType: 'wall',
     };
   }
 
   if (slot.anchor === 'ceiling') {
-    const floorPt = isoFloorPoint(slot.anchorU, slot.anchorV);
-    const ceilingY = Math.max(12, floorPt.y - wallHeight - 66);
+    const floorPt = isoFloorPoint(u, v);
+    const ceilingY = Math.max(24, floorPt.y - wallHeight - 54);
     const leftPct = (floorPt.x / width) * 100;
     const topPct = (ceilingY / height) * 100;
     return {
+      xPct: leftPct,
+      yPct: topPct,
       leftPct,
       topPct,
       hotspotTopPct: topPct + slot.heightPct * 0.56,
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
       transform: 'translate(-50%, 0%)',
-      zIndex: 36 + (slot.layerOffset ?? 0),
+      zIndex: 38 + (slot.layerOffset ?? 0),
       scale: 1,
+      surfaceType: 'ceiling',
     };
   }
 
-  // Default: floor-anchored item whose bottom edge rests directly at isoFloorPoint(u, v)
-  const pt = isoFloorPoint(slot.anchorU, slot.anchorV);
-  const scale = depthScale(slot.anchorU, slot.anchorV);
-  const depthSort = Math.round((clamp01(slot.anchorU) + clamp01(slot.anchorV)) * 10);
+  // Default: floor-anchored item whose contact shadow rests directly at isoFloorPoint(u, v)
+  const pt = isoFloorPoint(u, v);
+  const scale = depthScale(u, v);
+  const depthSort = Math.round((u + v) * 10);
   const leftPct = (pt.x / width) * 100;
   const topPct = (pt.y / height) * 100;
   return {
+    xPct: leftPct,
+    yPct: topPct,
     leftPct,
     topPct,
     hotspotTopPct: Math.max(14, topPct - slot.heightPct * 0.44),
     widthPct: slot.widthPct,
     heightPct: slot.heightPct,
-    transform: `translate(-50%, -94%) scale(${scale})`,
+    transform: `translate(-50%, -90%) scale(${scale})`,
     zIndex: 14 + depthSort + (slot.layerOffset ?? 0),
     scale,
+    surfaceType: 'floor',
   };
+}
+
+/**
+ * Programmatic spatial audit validating that all slots inside a room remain within bounds,
+ * respect surface layering, avoid right-wall window collisions, and maintain floor clearance.
+ */
+export function auditRoomFurniture(room: RoomDef, slots: FurnitureSlotDef[]): string[] {
+  const issues: string[] = [];
+  const bounds = ROOM_GEOMETRY.surfaceBounds;
+  const isSunroom = room.archType === 'sunroom' || room.archType === 'terrace';
+  const winZone = isSunroom
+    ? ROOM_GEOMETRY.windowZones.sunroom
+    : ROOM_GEOMETRY.windowZones.standard;
+
+  const placed = slots.map((slot) => ({ slot, placement: computeSlotPlacement(slot) }));
+
+  for (const { slot, placement } of placed) {
+    const b = bounds[slot.anchor];
+    if (
+      slot.anchorU < b.uMin ||
+      slot.anchorU > b.uMax ||
+      slot.anchorV < b.vMin ||
+      slot.anchorV > b.vMax
+    ) {
+      issues.push(
+        `Slot ${slot.id} anchor (${slot.anchorU}, ${slot.anchorV}) outside ${slot.anchor} bounds`
+      );
+    }
+
+    const halfW = (placement.widthPct * placement.scale) / 2;
+    const xMin = placement.leftPct - halfW;
+    const xMax = placement.leftPct + halfW;
+    let yMin: number;
+    let yMax: number;
+    if (placement.surfaceType === 'floor') {
+      yMin = placement.topPct - placement.heightPct * placement.scale * 0.9;
+      yMax = placement.topPct + placement.heightPct * placement.scale * 0.1;
+    } else if (placement.surfaceType === 'ceiling') {
+      yMin = placement.topPct;
+      yMax = placement.topPct + placement.heightPct;
+    } else {
+      const halfH = (placement.heightPct * placement.scale) / 2;
+      yMin = placement.topPct - halfH;
+      yMax = placement.topPct + halfH;
+    }
+
+    if (xMin < 2 || xMax > 98 || yMin < 4 || yMax > 96) {
+      issues.push(
+        `Slot ${slot.id} rendered box [${xMin.toFixed(1)}..${xMax.toFixed(1)}, ${yMin.toFixed(1)}..${yMax.toFixed(1)}] clips room canvas`
+      );
+    }
+
+    if (
+      slot.anchor === 'wall_right' &&
+      slot.anchorU >= winZone.uMin &&
+      slot.anchorU <= winZone.uMax &&
+      slot.anchorV >= winZone.hMin &&
+      slot.anchorV <= winZone.hMax
+    ) {
+      issues.push(`Slot ${slot.id} overlaps right-wall window zone`);
+    }
+  }
+
+  const rugs = placed.filter((p) => p.placement.surfaceType === 'rug');
+  const nonRugs = placed.filter((p) => p.placement.surfaceType !== 'rug');
+  for (const r of rugs) {
+    for (const o of nonRugs) {
+      if (r.placement.zIndex >= o.placement.zIndex) {
+        issues.push(`Rug ${r.slot.id} zIndex (${r.placement.zIndex}) >= ${o.slot.id}`);
+      }
+    }
+  }
+
+  const floorItems = placed.filter((p) => p.placement.surfaceType === 'floor');
+  for (let i = 0; i < floorItems.length; i++) {
+    for (let j = i + 1; j < floorItems.length; j++) {
+      const a = floorItems[i];
+      const b = floorItems[j];
+      const floorDist = Math.hypot(
+        a.slot.anchorU - b.slot.anchorU,
+        a.slot.anchorV - b.slot.anchorV
+      );
+      if (floorDist < 0.28) {
+        issues.push(
+          `Floor slots ${a.slot.id} and ${b.slot.id} are too close (dist=${floorDist.toFixed(3)})`
+        );
+      }
+    }
+  }
+
+  return issues;
 }

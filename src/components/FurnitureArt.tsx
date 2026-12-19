@@ -346,7 +346,8 @@ export function FurnitureArt({ kind, style, className = 'w-full h-full' }: Furni
     case 'pendant_light':
       return (
         <svg viewBox="0 0 130 130" className={className} aria-hidden="true">
-          <line x1="65" y1="0" x2="65" y2="50" stroke={secondary} strokeWidth="3.5" />
+          <ellipse cx="65" cy="5" rx="13" ry="4" fill={secondary} />
+          <line x1="65" y1="5" x2="65" y2="50" stroke={secondary} strokeWidth="3.5" />
           <circle cx="65" cy="49" r="5.5" fill={secondary} />
           <ellipse cx="65" cy="96" rx="44" ry="18" fill={accent} opacity="0.42" />
           <path

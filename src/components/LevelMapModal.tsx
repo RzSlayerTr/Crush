@@ -1,270 +1,523 @@
-import { ArrowLeftRight, Lock, Play, RotateCcw, Star, X } from 'lucide-react';
-import { HOUSES, LEVELS, getLevelTitle } from '../game/catalog';
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  Check,
+  Clock,
+  Home,
+  LayoutGrid,
+  Lock,
+  Map as MapIcon,
+  MapPin,
+  Settings,
+  ShoppingBag,
+  Star,
+  X,
+} from 'lucide-react';
+import { GARDEN_MAP_BACKDROP, HOUSES, LEVELS, getHouseSlotIds } from '../game/catalog';
 import { getT } from '../game/i18n';
-import { Language } from '../game/types';
+import { GameMode, Language } from '../game/types';
 
 interface LevelMapModalProps {
   lang: Language;
+  gameMode: GameMode;
   highestLevelUnlocked: number;
   currentLevelIndex: number;
   completedLevelIds: number[];
   levelStars: Record<number, number>;
   levelBestScores: Record<number, number>;
+  placedStyles: Record<string, number>;
   blueprintTokens: number;
+  onChangeGameMode: (mode: GameMode) => void;
   onSelectLevel: (levelIndex: number) => void;
+  onGoMenu: () => void;
+  onOpenHome: () => void;
+  onOpenShop: () => void;
+  onOpenSettings: () => void;
   onClose: () => void;
 }
 
+const STEP_SPACING = 88;
+const TOP_PADDING = 130;
+const BOTTOM_PADDING = 120;
+const SVG_WIDTH = 400;
+
+function getNodePos(index: number, total: number) {
+  // Ascend from bottom (Level 1 at cottage garden) up to top (Level 100 at Mediterranean villa)
+  const y = TOP_PADDING + (total - 1 - index) * STEP_SPACING;
+  const wave = Math.sin(index * 0.72 + 0.35);
+  const xPct = 50 + wave * 28; // 22% .. 78%
+  const xSvg = (xPct / 100) * SVG_WIDTH;
+  return { xPct, xSvg, y };
+}
+
 /**
- * Scrollable 100-level progression map organized into 4 Houses / Chapters with quick-jump tabs
- * and cutaway diorama thumbnail banners.
+ * Illustrated Winding Garden Estate Level Map (1..100):
+ * Cobblestone stepping-stone trail ascending from cottage garden & wooden bridge up past
+ * fountain & rose beds to the grand villa, with chapter jumps, mode toggle, and 5-tab bar.
  */
 export function LevelMapModal({
   lang,
+  gameMode,
   highestLevelUnlocked,
   currentLevelIndex,
   completedLevelIds,
   levelStars,
   levelBestScores,
+  placedStyles,
   blueprintTokens,
+  onChangeGameMode,
   onSelectLevel,
+  onGoMenu,
+  onOpenHome,
+  onOpenShop,
+  onOpenSettings,
   onClose,
 }: LevelMapModalProps) {
   const t = getT(lang);
-  const completedSet = new Set(completedLevelIds);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const completedSet = useMemo(() => new Set(completedLevelIds), [completedLevelIds]);
+
   const totalStarsEarned = Object.values(levelStars).reduce((a, b) => a + b, 0);
   const maxStars = LEVELS.length * 3;
 
-  const grouped = HOUSES.map((house) => {
-    const levels = LEVELS.map((def, idx) => ({ def, idx })).filter(
-      (x) => x.def.houseId === house.id
-    );
-    const houseStars = levels.reduce((acc, item) => acc + (levelStars[item.def.id] ?? 0), 0);
-    return {
-      house,
-      levels,
-      houseStars,
-      houseMaxStars: levels.length * 3,
-    };
-  });
+  // Overall garden/houses completion percentage
+  const allHouseSlots = useMemo(() => HOUSES.flatMap((h) => getHouseSlotIds(h.id)), []);
+  const totalPlaced = useMemo(
+    () => allHouseSlots.filter((id) => placedStyles[id] !== undefined).length,
+    [allHouseSlots, placedStyles]
+  );
+  const gardenPct = Math.round((totalPlaced / Math.max(1, allHouseSlots.length)) * 100);
 
-  const scrollToChapter = (houseId: string) => {
-    const el = document.getElementById(`chapter-${houseId}`);
-    if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+  const totalHeight = TOP_PADDING + (LEVELS.length - 1) * STEP_SPACING + BOTTOM_PADDING;
+
+  const nodeCoords = useMemo(() => LEVELS.map((_, idx) => getNodePos(idx, LEVELS.length)), []);
+
+  // Smooth SVG cubic bezier path connecting stepping stones 1 -> 100
+  const pathData = useMemo(() => {
+    if (nodeCoords.length === 0) return '';
+    let d = `M ${nodeCoords[0].xSvg.toFixed(1)} ${nodeCoords[0].y.toFixed(1)}`;
+    for (let i = 1; i < nodeCoords.length; i++) {
+      const prev = nodeCoords[i - 1];
+      const curr = nodeCoords[i];
+      const midY = (prev.y + curr.y) / 2;
+      d += ` C ${prev.xSvg.toFixed(1)} ${midY.toFixed(1)}, ${curr.xSvg.toFixed(1)} ${midY.toFixed(1)}, ${curr.xSvg.toFixed(1)} ${curr.y.toFixed(1)}`;
+    }
+    return d;
+  }, [nodeCoords]);
+
+  const grouped = useMemo(
+    () =>
+      HOUSES.map((house) => {
+        const levels = LEVELS.map((def, idx) => ({ def, idx })).filter(
+          (x) => x.def.houseId === house.id
+        );
+        const houseStars = levels.reduce((acc, item) => acc + (levelStars[item.def.id] ?? 0), 0);
+        const firstIdx = levels[0]?.idx ?? 0;
+        return {
+          house,
+          firstIdx,
+          houseStars,
+          houseMaxStars: levels.length * 3,
+        };
+      }),
+    [levelStars]
+  );
+
+  const scrollToLevelIndex = (idx: number) => {
+    const container = scrollContainerRef.current;
+    const coord = nodeCoords[idx];
+    if (!container || !coord) return;
+    const targetTop = Math.max(0, coord.y - container.clientHeight * 0.55);
+    container.scrollTo({ top: targetTop, behavior: 'auto' });
   };
+
+  useEffect(() => {
+    const focusIdx = Math.min(currentLevelIndex, highestLevelUnlocked);
+    const id = window.setTimeout(() => scrollToLevelIndex(focusIdx), 20);
+    return () => window.clearTimeout(id);
+    // Re-center map on mount and whenever switching between Normal and Time Attack modes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode]);
+
+  // Build repeating scenic garden tiles so the tall path always sits on rich illustrated grass/garden art
+  const backdropTiles = useMemo(() => {
+    const tileH = 780;
+    const count = Math.ceil(totalHeight / tileH);
+    return Array.from({ length: count }, (_, i) => i);
+  }, [totalHeight]);
 
   return (
     <div
       data-testid="map-modal-backdrop"
-      className="absolute inset-0 z-50 flex flex-col bg-[#2E231B]/65"
+      className="absolute inset-0 z-50 flex flex-col bg-[#2E231B]/68"
       onClick={onClose}
     >
       <div
         role="dialog"
         data-testid="map-modal"
         aria-label={t.levelsMap}
-        className="relative flex flex-col w-full h-full bg-gradient-to-b from-[#F5EDE1] to-[#E9DEC9] anim-modal-pop"
+        className="relative flex flex-col w-full h-full bg-[#DCE9CD] anim-modal-pop overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="shrink-0 bg-[#FFFDF8] border-b-[2px] border-[#C9B7A0] shadow-xs">
-          <div className="flex items-center justify-between px-4 pt-3 pb-2">
-            <div>
-              <h2 className="font-display text-xl font-extrabold text-[#3A2F26] leading-tight">
-                {t.levelsMap}
-              </h2>
-              <div className="flex items-center gap-2 text-xs font-bold text-[#75614F] mt-0.5 tabular-nums">
-                <span className="inline-flex items-center gap-1 text-[#A46E1B]">
-                  <Star className="w-3.5 h-3.5 fill-[#E5AA3C] text-[#7F5414]" />
-                  {totalStarsEarned}/{maxStars} {t.stars}
+        {/* Top Peach/Cream Garden Estate HUD Bar */}
+        <div className="shrink-0 z-20 bg-gradient-to-b from-[#FFE6D8] to-[#F7C7B8] border-b-[2.5px] border-[#C98570] shadow-[0_3px_10px_rgba(72,40,26,0.16)] px-3 pt-2.5 pb-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#FFFDF8] border-[2px] border-[#C98E3E] shadow-[0_2px_0_rgba(140,94,30,0.28)] shrink-0">
+                <Star className="w-3.5 h-3.5 fill-[#F3B32A] text-[#8E5910]" />
+                <span className="font-display text-xs font-extrabold text-[#47311B] tabular-nums">
+                  {totalStarsEarned}/{maxStars}
                 </span>
-                <span>·</span>
-                <span className="text-[#665444]">{LEVELS.length}</span>
-                {blueprintTokens > 0 && (
-                  <>
-                    <span>·</span>
-                    <span className="text-[#3D7A55]">
-                      {blueprintTokens} {t.tokens}
-                    </span>
-                  </>
-                )}
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-[#EAF5E4] border-[2px] border-[#4A8A5D] shadow-[0_2px_0_rgba(45,96,65,0.22)] truncate">
+                <Home className="w-3.5 h-3.5 text-[#346E47] shrink-0" />
+                <span className="font-display text-[11px] font-extrabold text-[#265034] truncate tabular-nums">
+                  {t.gardenProgressLabel}: %{gardenPct}
+                </span>
               </div>
             </div>
-            <button
-              type="button"
-              aria-label={t.cancel}
-              onClick={onClose}
-              className="w-10 h-10 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] border-[2px] border-[#78624E] flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-5 h-5 text-[#3A2F26]" />
-            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {blueprintTokens > 0 && (
+                <div className="px-2 h-8 rounded-full bg-[#FFF4DC] border-[2px] border-[#C98E3E] text-[11px] font-display font-extrabold text-[#6E4716] flex items-center tabular-nums">
+                  {blueprintTokens} {t.tokens}
+                </div>
+              )}
+              <button
+                type="button"
+                aria-label={t.cancel}
+                onClick={onClose}
+                className="w-8 h-8 rounded-full bg-[#FFFDF8] hover:bg-[#F5E8DC] border-[2px] border-[#785948] flex items-center justify-center cursor-pointer shadow-[0_2px_0_#594235]"
+              >
+                <X className="w-4 h-4 text-[#3A2F26]" />
+              </button>
+            </div>
           </div>
 
-          {/* Chapter quick-jump tabs */}
-          <div className="grid grid-cols-4 gap-1.5 px-3 pb-2.5">
-            {grouped.map(({ house }) => (
+          {/* Mode Toggle + Chapter Quick-Jumps */}
+          <div className="flex items-center justify-between gap-1.5 mt-2">
+            <div className="inline-flex p-0.5 rounded-xl bg-[#E8B1A0]/70 border border-[#BD7B67] shrink-0">
               <button
-                key={`jump-${house.id}`}
                 type="button"
-                onClick={() => scrollToChapter(house.id)}
-                className="h-8 px-1.5 rounded-xl bg-[#F2E8D8] hover:bg-[#E7D8C2] border-[1.5px] border-[#C9B7A0] text-[10px] font-display font-extrabold text-[#4A3A2D] tabular-nums flex items-center justify-center gap-1 cursor-pointer truncate"
+                data-testid="map-mode-normal"
+                onClick={() => onChangeGameMode('normal')}
+                className={`px-2 h-7 rounded-[9px] font-display text-[10px] font-extrabold cursor-pointer transition-all ${
+                  gameMode === 'normal'
+                    ? 'bg-[#FFFDF8] text-[#3A2F26] shadow-xs'
+                    : 'text-[#6A3D2F] hover:text-[#3A2F26]'
+                }`}
               >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: house.accentColor }}
-                />
-                <span>
-                  {house.levelRange[0]}–{house.levelRange[1]}
-                </span>
+                {t.normalMode}
               </button>
-            ))}
+              <button
+                type="button"
+                data-testid="map-mode-time"
+                onClick={() => onChangeGameMode('time_attack')}
+                className={`px-2 h-7 rounded-[9px] font-display text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${
+                  gameMode === 'time_attack'
+                    ? 'bg-[#3C7EE3] text-[#FFFDF8] shadow-xs'
+                    : 'text-[#6A3D2F] hover:text-[#3A2F26]'
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                {t.timeAttackMode}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1 overflow-x-auto">
+              {grouped.map(({ house, firstIdx }) => (
+                <button
+                  key={`jump-${house.id}`}
+                  type="button"
+                  onClick={() => scrollToLevelIndex(firstIdx)}
+                  className="h-7 px-2 rounded-xl bg-[#FFFDF8]/92 hover:bg-[#FFFDF8] border-[1.5px] border-[#BD8B6F] text-[10px] font-display font-extrabold text-[#4A3628] tabular-nums flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: house.accentColor }}
+                  />
+                  {house.levelRange[0]}–{house.levelRange[1]}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Scrollable 100-level grid grouped by 4 Houses */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
-          {grouped.map(({ house, levels, houseStars, houseMaxStars }) => (
-            <section key={house.id} id={`chapter-${house.id}`} className="space-y-2.5 scroll-mt-2">
-              {/* House isometric diorama banner */}
-              <div className="relative overflow-hidden rounded-[20px] border-[2px] border-[#BFA98E] bg-[#EFE4D4] h-[86px] flex items-center shadow-xs">
-                <img
-                  src={house.thumbnail}
-                  alt={house.name[lang]}
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
+        {/* Scrollable Isometric Garden Estate Canvas with Winding Cobblestone Path */}
+        <div
+          ref={scrollContainerRef}
+          className="relative flex-1 overflow-y-auto overflow-x-hidden select-none"
+        >
+          <div className="relative w-full mx-auto" style={{ height: `${totalHeight}px` }}>
+            {/* Layered Illustrated Garden Terrain (feathered upright segments over lush meadow base) */}
+            <div
+              className="absolute inset-0 pointer-events-none overflow-hidden"
+              style={{
+                background:
+                  'linear-gradient(180deg, #B3D88A 0%, #8FC369 25%, #7DB45B 55%, #91C66C 82%, #A6D47D 100%)',
+              }}
+            >
+              {backdropTiles.map((tileIdx) => {
+                const mask =
+                  tileIdx === 0
+                    ? 'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)'
+                    : 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 16%, rgba(0,0,0,1) 84%, rgba(0,0,0,0) 100%)';
+                return (
+                  <img
+                    key={tileIdx}
+                    src={GARDEN_MAP_BACKDROP}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-full h-[800px] object-cover object-center block -mt-6 first:mt-0"
+                    style={{
+                      transform: tileIdx % 2 === 1 ? 'scaleX(-1)' : undefined,
+                      WebkitMaskImage: mask,
+                      maskImage: mask,
+                    }}
+                  />
+                );
+              })}
+              {/* Gentle sunlit grass wash so stepping stones and SVG path always pop crisply */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(246,248,236,0.16) 0%, rgba(232,240,216,0.10) 50%, rgba(242,236,218,0.18) 100%)',
+                }}
+              />
+            </div>
+
+            {/* Winding Cobblestone Path SVG */}
+            <svg
+              viewBox={`0 0 ${SVG_WIDTH} ${totalHeight}`}
+              preserveAspectRatio="none"
+              className="absolute inset-0 w-full h-full pointer-events-none"
+              aria-hidden="true"
+            >
+              {/* Soft ground shadow under stone road */}
+              <path
+                d={pathData}
+                fill="none"
+                stroke="rgba(64, 52, 34, 0.30)"
+                strokeWidth="36"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {/* Warm earth curb */}
+              <path
+                d={pathData}
+                fill="none"
+                stroke="#8B6F4E"
+                strokeWidth="29"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {/* Light cobblestone fill */}
+              <path
+                d={pathData}
+                fill="none"
+                stroke="#EFE0C6"
+                strokeWidth="23"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {/* Cobble texture dashes */}
+              <path
+                d={pathData}
+                fill="none"
+                stroke="#D8C29F"
+                strokeWidth="16"
+                strokeDasharray="6 14"
+                strokeLinecap="round"
+              />
+            </svg>
+
+            {/* Chapter / House Landmark Banners along the Garden Estate */}
+            {grouped.map(({ house, firstIdx, houseStars, houseMaxStars }) => {
+              const coord = nodeCoords[firstIdx];
+              if (!coord) return null;
+              const bannerTop = Math.max(12, coord.y - 72);
+              const alignRight = coord.xPct < 52;
+              return (
                 <div
-                  className="absolute inset-0 pointer-events-none"
+                  key={`landmark-${house.id}`}
+                  id={`chapter-${house.id}`}
+                  className="absolute z-10 pointer-events-none"
                   style={{
-                    background:
-                      'linear-gradient(90deg, rgba(44,32,22,0.82) 0%, rgba(44,32,22,0.48) 58%, rgba(44,32,22,0.12) 100%)',
+                    top: `${bannerTop}px`,
+                    left: alignRight ? 'auto' : '12px',
+                    right: alignRight ? '12px' : 'auto',
                   }}
-                />
-                <div className="relative z-10 px-4 py-2 text-[#FFFDF8] flex flex-col justify-center">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border border-[#FFFDF8]/75 shrink-0"
-                      style={{ backgroundColor: house.accentColor }}
+                >
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-2xl bg-[#FFFDF8]/95 border-[2px] border-[#8A6848] shadow-[0_3px_0_rgba(68,51,37,0.3)] max-w-[185px]">
+                    <img
+                      src={house.thumbnail}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-xl object-cover border border-[#C9B7A0] shrink-0"
                     />
-                    <h3 className="font-display text-base font-extrabold leading-tight">
-                      {house.name[lang]}
-                    </h3>
-                  </div>
-                  <div className="text-[11px] font-semibold text-[#F4EAE0] mt-0.5 tabular-nums flex items-center gap-2">
-                    <span>{house.subtitle[lang]}</span>
-                    <span>·</span>
-                    <span className="inline-flex items-center gap-1 text-[#FBE09B]">
-                      <Star className="w-3 h-3 fill-[#F0C060] text-[#F0C060]" />
-                      {houseStars}/{houseMaxStars}
-                    </span>
+                    <div className="min-w-0">
+                      <div className="font-display text-[11px] font-extrabold text-[#3A2F26] truncate leading-tight">
+                        {house.name[lang]}
+                      </div>
+                      <div className="text-[9px] font-bold text-[#8A6128] flex items-center gap-1 tabular-nums">
+                        <Star className="w-2.5 h-2.5 fill-[#F0B429] text-[#8F5910]" />
+                        {houseStars}/{houseMaxStars} · {house.levelRange[0]}–{house.levelRange[1]}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
+              );
+            })}
 
-              <div className="grid grid-cols-2 gap-2.5">
-                {levels.map(({ def, idx }) => {
-                  const unlocked = idx <= highestLevelUnlocked;
-                  const completed = completedSet.has(def.id);
-                  const isCurrent = idx === currentLevelIndex;
-                  const stars = levelStars[def.id] ?? 0;
-                  const best = levelBestScores[def.id] ?? 0;
-                  const hasConveyor = (def.conveyors?.length ?? 0) > 0;
+            {/* 100 Stepping-Stone Level Nodes */}
+            {LEVELS.map((def, idx) => {
+              const coord = nodeCoords[idx];
+              const unlocked = idx <= highestLevelUnlocked;
+              const completed = completedSet.has(def.id);
+              const isCurrent = idx === currentLevelIndex;
+              const stars = levelStars[def.id] ?? 0;
+              const best = levelBestScores[def.id] ?? 0;
 
-                  return (
-                    <button
-                      key={def.id}
-                      type="button"
-                      disabled={!unlocked}
-                      data-testid={`map-level-${def.id}`}
-                      onClick={() => onSelectLevel(idx)}
-                      className={`relative text-left p-2.5 rounded-[18px] border-[2px] transition-all flex flex-col justify-between min-h-[108px] ${
-                        !unlocked
-                          ? 'bg-[#E5DBCC]/80 border-[#CBBBA6] text-[#968371] cursor-not-allowed opacity-75'
-                          : isCurrent
-                            ? 'bg-[#FBF3E2] border-[#8A6128] shadow-[0_3px_0_#724E1E] cursor-pointer active:translate-y-[2px]'
-                            : completed
-                              ? 'bg-[#FFFDF8] border-[#3D7A55] shadow-[0_3px_0_#2D5E40] cursor-pointer active:translate-y-[2px]'
-                              : 'bg-[#FFFDF8] border-[#7D6652] shadow-[0_3px_0_#594638] cursor-pointer active:translate-y-[2px]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className={`w-7 h-7 shrink-0 rounded-xl font-display font-extrabold text-xs flex items-center justify-center tabular-nums ${
-                              !unlocked
-                                ? 'bg-[#D3C6B4] text-[#7D6A58]'
-                                : completed
-                                  ? 'bg-[#3D7A55] text-white'
-                                  : 'bg-[#4D3B2D] text-[#FFFDF8]'
-                            }`}
-                          >
-                            {def.id}
-                          </span>
-                          <span className="font-display text-[11px] font-bold text-[#3A2F26] leading-tight line-clamp-2">
-                            {getLevelTitle(def, lang)}
-                          </span>
-                        </div>
-                        {!unlocked && <Lock className="w-4 h-4 shrink-0 text-[#968371]" />}
+              return (
+                <div
+                  key={def.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center"
+                  style={{
+                    left: `${coord.xPct}%`,
+                    top: `${coord.y}px`,
+                  }}
+                >
+                  {/* Active Pin + Play Pill */}
+                  {isCurrent && unlocked && (
+                    <div className="mb-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#3D7A55] border-[1.5px] border-[#FFFDF8] text-[#FFFDF8] text-[9px] font-display font-extrabold shadow-md animate-bounce whitespace-nowrap">
+                      <MapPin className="w-2.5 h-2.5 fill-current" />
+                      <span>{t.play}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={!unlocked}
+                    data-testid={`map-level-${def.id}`}
+                    aria-label={`${t.lvl} ${def.id}`}
+                    title={best > 0 ? `${t.best}: ${best}` : `${t.lvl} ${def.id}`}
+                    onClick={() => onSelectLevel(idx)}
+                    className={`relative w-14 h-14 rounded-full font-display font-extrabold flex items-center justify-center transition-transform ${
+                      !unlocked
+                        ? 'bg-gradient-to-b from-[#D2CCC0] to-[#A79E90] border-[3px] border-[#787064] text-[#5C5449] shadow-[0_4px_0_#595249] cursor-not-allowed opacity-90'
+                        : isCurrent
+                          ? 'bg-gradient-to-b from-[#FFE684] via-[#F7B928] to-[#D98218] border-[3px] border-[#FFF6CF] ring-4 ring-[#F5BA3B]/65 text-[#4A2703] shadow-[0_5px_0_#8E4D08,0_8px_16px_rgba(74,42,8,0.35)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                          : completed
+                            ? 'bg-gradient-to-b from-[#FFF3C4] via-[#F6C84C] to-[#D79221] border-[3px] border-[#FFFDF8] text-[#4C2C07] shadow-[0_4px_0_#8F570C,0_5px_10px_rgba(68,42,10,0.26)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                            : 'bg-gradient-to-b from-[#FFFDF8] to-[#EBD9BA] border-[3px] border-[#C9913B] text-[#4A3623] shadow-[0_4px_0_#8C5E1E] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                    }`}
+                  >
+                    {!unlocked ? (
+                      <div className="flex flex-col items-center leading-none">
+                        <Lock className="w-3.5 h-3.5 text-[#524A40] mb-0.5" />
+                        <span className="text-[11px] font-extrabold tabular-nums">{def.id}</span>
                       </div>
+                    ) : (
+                      <span className="text-lg font-black tabular-nums drop-shadow-[0_1px_0_rgba(255,255,255,0.6)]">
+                        {def.id}
+                      </span>
+                    )}
 
-                      <div className="flex items-center gap-1 my-1 flex-wrap">
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#EFE6D8] text-[#665444]">
-                          {t.shapes[def.shape]}
-                        </span>
-                        {hasConveyor && (
-                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#DEECEE] text-[#2F636B]">
-                            <ArrowLeftRight className="w-2.5 h-2.5" />
-                            {t.conveyor}
-                          </span>
-                        )}
-                      </div>
+                    {/* Completed Mode Badge */}
+                    {completed && gameMode === 'normal' && (
+                      <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#369C57] border-[1.8px] border-[#FFFDF8] text-white flex items-center justify-center shadow-xs">
+                        <Check className="w-3 h-3 stroke-[3.2]" />
+                      </span>
+                    )}
+                    {completed && gameMode === 'time_attack' && (
+                      <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#3C7EE3] border-[1.8px] border-[#FFFDF8] text-white flex items-center justify-center shadow-xs">
+                        <Clock className="w-2.5 h-2.5 stroke-[2.8]" />
+                      </span>
+                    )}
+                  </button>
 
-                      <div className="flex items-center gap-0.5 mb-1">
-                        {[1, 2, 3].map((n) => (
-                          <Star
-                            key={n}
-                            className={`w-3.5 h-3.5 ${
-                              stars >= n
-                                ? 'fill-[#E5AA3C] text-[#7F5414]'
-                                : 'fill-[#E3D9CB] text-[#B8A793]'
-                            }`}
-                          />
-                        ))}
-                      </div>
-
-                      <div className="flex items-center justify-between text-[10px] font-bold">
-                        <span className="text-[#786554] tabular-nums">
-                          {best > 0 ? `${t.best} ${best}` : `${def.starThresholds[0]} ${t.pts}`}
-                        </span>
-                        {unlocked && (
-                          <span
-                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md ${
-                              completed
-                                ? 'bg-[#E5F1E8] text-[#2B6140]'
-                                : 'bg-[#F3DFB6] text-[#5E3E12]'
-                            }`}
-                          >
-                            {completed ? (
-                              <>
-                                <RotateCcw className="w-2.5 h-2.5" />
-                                {t.replay}
-                              </>
-                            ) : (
-                              <>
-                                <Play className="w-2.5 h-2.5 fill-current" />
-                                {t.play}
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+                  {/* 1-3 Stars beneath unlocked/completed stepping stones */}
+                  {unlocked && (
+                    <div className="mt-1 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#3B2B1E]/65">
+                      {[1, 2, 3].map((n) => (
+                        <Star
+                          key={n}
+                          className={`w-2.5 h-2.5 ${
+                            stars >= n
+                              ? 'fill-[#FFD24C] text-[#FFEFA6]'
+                              : 'fill-[#786554] text-[#9A8570]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
+
+        {/* Bottom 5-Tab Navigation Bar */}
+        <nav
+          aria-label="Map navigation"
+          className="shrink-0 z-20 px-2 py-1.5 bg-gradient-to-b from-[#FFFDF8] to-[#F5E7D6] border-t-[2.5px] border-[#C99B7B] shadow-[0_-3px_10px_rgba(72,44,24,0.12)]"
+        >
+          <div className="grid grid-cols-5 gap-1 items-center">
+            <button
+              type="button"
+              onClick={onGoMenu}
+              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5D4636] hover:bg-[#EFE2D2] cursor-pointer"
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span className="text-[10px] font-display font-extrabold leading-none">
+                {t.homeMenu}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenHome}
+              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#3B6B4B] hover:bg-[#E7F2EA] cursor-pointer"
+            >
+              <Home className="w-4 h-4" />
+              <span className="text-[10px] font-display font-extrabold leading-none">
+                {t.myHome}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-current="page"
+              onClick={onClose}
+              className="h-12 rounded-2xl bg-gradient-to-b from-[#69B37D] to-[#3B7C52] border-[2px] border-[#265436] shadow-[0_3px_0_#1E432B] flex flex-col items-center justify-center gap-0.5 text-[#FFFDF8] cursor-pointer"
+            >
+              <MapIcon className="w-4 h-4" />
+              <span className="text-[10px] font-display font-extrabold leading-none">
+                {t.mapNav}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenShop}
+              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#9C5B21] hover:bg-[#FAF0DF] cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span className="text-[10px] font-display font-extrabold leading-none">{t.shop}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5D4636] hover:bg-[#EFE2D2] cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
+              <span className="text-[10px] font-display font-extrabold leading-none">
+                {t.settings}
+              </span>
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );

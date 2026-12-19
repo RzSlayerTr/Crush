@@ -9,25 +9,54 @@ import {
   RoomDef,
 } from './types';
 
-export const HERO_BACKDROP_IMAGE = '/src/assets/images/hero_living_room_1797707895820.jpg';
+export const HERO_BACKDROP_IMAGE = '/src/assets/images/hero_living_studio_1797720131865.jpg';
+export const GARDEN_MAP_BACKDROP = '/src/assets/images/garden_map_estate_bg_1797717545412.jpg';
+export const BOARD_BACKDROP_IMAGE = '/src/assets/images/board_sunlit_backdrop_1797717545448.jpg';
 
 export const ALL_GEM_COLORS: GemColor[] = [
-  'sapphire',
   'ruby',
+  'sapphire',
   'emerald',
+  'teal',
   'amber',
   'amethyst',
-  'teal',
 ];
 
-/** Warm ceramic & enamel palette matching tactile home-design aesthetic */
-export const GEM_META: Record<GemColor, { color: string; label: string; labelTr: string }> = {
-  sapphire: { color: '#4A7BC7', label: 'Ceramic Cushion', labelTr: 'Seramik Minder' },
-  ruby: { color: '#D1604D', label: 'Terracotta Chair', labelTr: 'Terracotta Koltuk' },
-  emerald: { color: '#479469', label: 'Botanical Plant', labelTr: 'Botanik Bitki' },
-  amber: { color: '#DC9A2E', label: 'Honey Lamp', labelTr: 'Bal Lamba' },
-  amethyst: { color: '#8A63B0', label: 'Plum Mirror', labelTr: 'Mürdüm Ayna' },
-  teal: { color: '#398F8F', label: 'Porcelain Vase', labelTr: 'Porselen Vazo' },
+/** Magical Elemental Crystal metadata matching the Elemental Fusion system */
+export const GEM_META: Record<
+  GemColor,
+  {
+    color: string;
+    glow: string;
+    element: 'fire' | 'water' | 'earth' | 'air' | 'ether';
+    label: string;
+    labelTr: string;
+  }
+> = {
+  ruby: { color: '#F04E23', glow: '#FF8A3D', element: 'fire', label: 'Fire', labelTr: 'Ateş' },
+  sapphire: { color: '#279AF1', glow: '#75D1FF', element: 'water', label: 'Water', labelTr: 'Su' },
+  emerald: {
+    color: '#3CA84B',
+    glow: '#7AE36E',
+    element: 'earth',
+    label: 'Earth',
+    labelTr: 'Toprak',
+  },
+  teal: { color: '#8ED3F2', glow: '#E6F8FF', element: 'air', label: 'Air', labelTr: 'Hava' },
+  amber: {
+    color: '#E8A838',
+    glow: '#FFD97D',
+    element: 'ether',
+    label: 'Light / Ether',
+    labelTr: 'Işık / Eter',
+  },
+  amethyst: {
+    color: '#A34CE6',
+    glow: '#DF9EFF',
+    element: 'ether',
+    label: 'Arcane Ether',
+    labelTr: 'Kozmik Eter',
+  },
 };
 
 export const HOUSES: HouseDef[] = [
@@ -268,8 +297,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Dokuma Halı', en: 'Woven Rug' },
     foundInLevel: 1,
     anchor: 'rug',
-    anchorU: 0.45,
-    anchorV: 0.56,
+    anchorU: 0.47,
+    anchorV: 0.57,
     widthPct: 54,
     heightPct: 27,
     styles: [
@@ -307,8 +336,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Keten Kanepe', en: 'Linen Sofa' },
     foundInLevel: 2,
     anchor: 'floor',
-    anchorU: 0.34,
-    anchorV: 0.42,
+    anchorU: 0.33,
+    anchorV: 0.41,
     widthPct: 43,
     heightPct: 27,
     styles: [
@@ -346,8 +375,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Meşe Sehpa', en: 'Coffee Table' },
     foundInLevel: 3,
     anchor: 'floor',
-    anchorU: 0.56,
-    anchorV: 0.63,
+    anchorU: 0.59,
+    anchorV: 0.67,
     widthPct: 27,
     heightPct: 18,
     styles: [
@@ -386,7 +415,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 4,
     anchor: 'floor',
     anchorU: 0.14,
-    anchorV: 0.74,
+    anchorV: 0.76,
     widthPct: 15,
     heightPct: 37,
     styles: [
@@ -428,8 +457,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Kahvaltı Adası', en: 'Breakfast Island' },
     foundInLevel: 5,
     anchor: 'floor',
-    anchorU: 0.44,
-    anchorV: 0.46,
+    anchorU: 0.38,
+    anchorV: 0.44,
     widthPct: 36,
     heightPct: 24,
     styles: [
@@ -468,7 +497,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 6,
     anchor: 'floor',
     anchorU: 0.68,
-    anchorV: 0.66,
+    anchorV: 0.48,
     widthPct: 22,
     heightPct: 25,
     styles: [
@@ -507,7 +536,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 7,
     anchor: 'ceiling',
     anchorU: 0.44,
-    anchorV: 0.46,
+    anchorV: 0.48,
     widthPct: 22,
     heightPct: 24,
     styles: [
@@ -549,8 +578,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Platform Yatak', en: 'Platform Bed' },
     foundInLevel: 10,
     anchor: 'floor',
-    anchorU: 0.4,
-    anchorV: 0.56,
+    anchorU: 0.38,
+    anchorV: 0.44,
     widthPct: 48,
     heightPct: 31,
     styles: [
@@ -588,8 +617,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Ahşap Kitaplık', en: 'Oak Bookshelf' },
     foundInLevel: 12,
     anchor: 'floor',
-    anchorU: 0.14,
-    anchorV: 0.24,
+    anchorU: 0.13,
+    anchorV: 0.74,
     widthPct: 19,
     heightPct: 38,
     styles: [
@@ -627,8 +656,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Devetabanı', en: 'Monstera Plant' },
     foundInLevel: 15,
     anchor: 'floor',
-    anchorU: 0.78,
-    anchorV: 0.28,
+    anchorU: 0.76,
+    anchorV: 0.34,
     widthPct: 19,
     heightPct: 28,
     styles: [
@@ -710,9 +739,9 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 19,
     anchor: 'wall_left',
     anchorU: 0.48,
-    anchorV: 0.56,
-    widthPct: 31,
-    heightPct: 24,
+    anchorV: 0.58,
+    widthPct: 29,
+    heightPct: 22,
     styles: [
       {
         id: 'terracotta_geo',
@@ -748,8 +777,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Keman İncir', en: 'Fiddle Leaf Fig' },
     foundInLevel: 21,
     anchor: 'floor',
-    anchorU: 0.78,
-    anchorV: 0.25,
+    anchorU: 0.76,
+    anchorV: 0.3,
     widthPct: 20,
     heightPct: 39,
     styles: [
@@ -791,8 +820,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Loft Kanepe', en: 'Loft Sofa' },
     foundInLevel: 23,
     anchor: 'floor',
-    anchorU: 0.34,
-    anchorV: 0.44,
+    anchorU: 0.33,
+    anchorV: 0.43,
     widthPct: 44,
     heightPct: 27,
     styles: [
@@ -830,8 +859,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Mermer Sehpa', en: 'Loft Table' },
     foundInLevel: 25,
     anchor: 'floor',
-    anchorU: 0.57,
-    anchorV: 0.64,
+    anchorU: 0.59,
+    anchorV: 0.68,
     widthPct: 27,
     heightPct: 18,
     styles: [
@@ -870,7 +899,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 27,
     anchor: 'floor',
     anchorU: 0.14,
-    anchorV: 0.72,
+    anchorV: 0.75,
     widthPct: 22,
     heightPct: 40,
     styles: [
@@ -912,8 +941,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Çalışma Masası', en: 'Studio Desk' },
     foundInLevel: 28,
     anchor: 'floor',
-    anchorU: 0.42,
-    anchorV: 0.46,
+    anchorU: 0.44,
+    anchorV: 0.4,
     widthPct: 39,
     heightPct: 26,
     styles: [
@@ -951,8 +980,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Tasarım Kitaplık', en: 'Display Shelf' },
     foundInLevel: 30,
     anchor: 'floor',
-    anchorU: 0.14,
-    anchorV: 0.24,
+    anchorU: 0.13,
+    anchorV: 0.7,
     widthPct: 19,
     heightPct: 38,
     styles: [
@@ -990,8 +1019,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Stüdyo Bitkisi', en: 'Studio Plant' },
     foundInLevel: 32,
     anchor: 'floor',
-    anchorU: 0.78,
-    anchorV: 0.28,
+    anchorU: 0.76,
+    anchorV: 0.34,
     widthPct: 19,
     heightPct: 28,
     styles: [
@@ -1033,8 +1062,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Dokuma Salon Halı', en: 'Statement Rug' },
     foundInLevel: 33,
     anchor: 'rug',
-    anchorU: 0.48,
-    anchorV: 0.56,
+    anchorU: 0.5,
+    anchorV: 0.59,
     widthPct: 58,
     heightPct: 29,
     styles: [
@@ -1072,8 +1101,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Köşe Koltuk', en: 'Grand Sectional' },
     foundInLevel: 35,
     anchor: 'floor',
-    anchorU: 0.35,
-    anchorV: 0.42,
+    anchorU: 0.33,
+    anchorV: 0.41,
     widthPct: 48,
     heightPct: 29,
     styles: [
@@ -1111,8 +1140,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Traverten Sehpa', en: 'Sculpted Table' },
     foundInLevel: 37,
     anchor: 'floor',
-    anchorU: 0.57,
-    anchorV: 0.65,
+    anchorU: 0.61,
+    anchorV: 0.7,
     widthPct: 28,
     heightPct: 19,
     styles: [
@@ -1151,7 +1180,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 39,
     anchor: 'ceiling',
     anchorU: 0.48,
-    anchorV: 0.48,
+    anchorV: 0.5,
     widthPct: 25,
     heightPct: 26,
     styles: [
@@ -1193,8 +1222,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Bahçe Berjeri', en: 'Reading Chair' },
     foundInLevel: 41,
     anchor: 'floor',
-    anchorU: 0.36,
-    anchorV: 0.56,
+    anchorU: 0.46,
+    anchorV: 0.54,
     widthPct: 25,
     heightPct: 27,
     styles: [
@@ -1232,8 +1261,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Zeytin Ağacı', en: 'Olive Tree' },
     foundInLevel: 43,
     anchor: 'floor',
-    anchorU: 0.78,
-    anchorV: 0.25,
+    anchorU: 0.77,
+    anchorV: 0.3,
     widthPct: 21,
     heightPct: 40,
     styles: [
@@ -1271,8 +1300,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Saksı Bitkisi', en: 'Terrace Plant' },
     foundInLevel: 45,
     anchor: 'floor',
-    anchorU: 0.16,
-    anchorV: 0.74,
+    anchorU: 0.15,
+    anchorV: 0.66,
     widthPct: 19,
     heightPct: 28,
     styles: [
@@ -1314,8 +1343,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Süit Yatak', en: 'Suite Bed' },
     foundInLevel: 46,
     anchor: 'floor',
-    anchorU: 0.42,
-    anchorV: 0.56,
+    anchorU: 0.35,
+    anchorV: 0.48,
     widthPct: 50,
     heightPct: 32,
     styles: [
@@ -1354,9 +1383,9 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 47,
     anchor: 'wall_left',
     anchorU: 0.48,
-    anchorV: 0.56,
-    widthPct: 31,
-    heightPct: 23,
+    anchorV: 0.64,
+    widthPct: 28,
+    heightPct: 21,
     styles: [
       {
         id: 'sand_horizon',
@@ -1392,8 +1421,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Pirinç Lambader', en: 'Brass Lamp' },
     foundInLevel: 48,
     anchor: 'floor',
-    anchorU: 0.14,
-    anchorV: 0.72,
+    anchorU: 0.76,
+    anchorV: 0.36,
     widthPct: 16,
     heightPct: 37,
     styles: [
@@ -1474,8 +1503,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Teras Koltuğu', en: 'Lounge Chair' },
     foundInLevel: 51,
     anchor: 'floor',
-    anchorU: 0.36,
-    anchorV: 0.5,
+    anchorU: 0.42,
+    anchorV: 0.53,
     widthPct: 26,
     heightPct: 27,
     styles: [
@@ -1513,8 +1542,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Teras Selvi', en: 'Cypress Planter' },
     foundInLevel: 53,
     anchor: 'floor',
-    anchorU: 0.78,
-    anchorV: 0.25,
+    anchorU: 0.77,
+    anchorV: 0.3,
     widthPct: 21,
     heightPct: 40,
     styles: [
@@ -1556,8 +1585,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Ceviz Kütüphane', en: 'Walnut Library' },
     foundInLevel: 55,
     anchor: 'floor',
-    anchorU: 0.14,
-    anchorV: 0.24,
+    anchorU: 0.13,
+    anchorV: 0.7,
     widthPct: 20,
     heightPct: 40,
     styles: [
@@ -1595,8 +1624,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Yazar Masası', en: 'Reading Desk' },
     foundInLevel: 57,
     anchor: 'floor',
-    anchorU: 0.44,
-    anchorV: 0.48,
+    anchorU: 0.42,
+    anchorV: 0.4,
     widthPct: 40,
     heightPct: 27,
     styles: [
@@ -1634,8 +1663,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Okuma Lambader', en: 'Reading Arc' },
     foundInLevel: 59,
     anchor: 'floor',
-    anchorU: 0.78,
-    anchorV: 0.3,
+    anchorU: 0.77,
+    anchorV: 0.34,
     widthPct: 22,
     heightPct: 40,
     styles: [
@@ -1678,7 +1707,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     foundInLevel: 60,
     anchor: 'floor',
     anchorU: 0.35,
-    anchorV: 0.44,
+    anchorV: 0.42,
     widthPct: 49,
     heightPct: 29,
     styles: [
@@ -1716,8 +1745,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Mermer Ada Sehpa', en: 'Marble Table' },
     foundInLevel: 61,
     anchor: 'floor',
-    anchorU: 0.58,
-    anchorV: 0.65,
+    anchorU: 0.62,
+    anchorV: 0.7,
     widthPct: 28,
     heightPct: 19,
     styles: [
@@ -1755,10 +1784,10 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Gün Batımı Tablo', en: 'Sunset Canvas' },
     foundInLevel: 62,
     anchor: 'wall_left',
-    anchorU: 0.48,
-    anchorV: 0.56,
-    widthPct: 31,
-    heightPct: 24,
+    anchorU: 0.56,
+    anchorV: 0.64,
+    widthPct: 27,
+    heightPct: 20,
     styles: [
       {
         id: 'golden_hour',
@@ -1794,9 +1823,9 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Panorama Avize', en: 'Halo Chandelier' },
     foundInLevel: 64,
     anchor: 'ceiling',
-    anchorU: 0.48,
-    anchorV: 0.48,
-    widthPct: 26,
+    anchorU: 0.49,
+    anchorV: 0.49,
+    widthPct: 25,
     heightPct: 26,
     styles: [
       {

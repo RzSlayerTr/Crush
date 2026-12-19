@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyGravityAndRefill,
+  applyPaintbrushAt,
   buildBlockedSet,
   buildHoleSet,
   calculateMatchScore,
@@ -10,6 +11,7 @@ import {
   canClaimEarlyWin,
   canSwapCells,
   checkLevelOutcome,
+  checkTimeAttackOutcome,
   createInitialCrates,
   createInitialGrid,
   createInitialStones,
@@ -18,9 +20,14 @@ import {
   findImpactedStoneIds,
   findMatches,
   findValidMove,
+  getElementForColor,
+  getElementalBoosterTitle,
   getSpecialSwapBlast,
+  getTimeAttackDuration,
+  getTimeBonusSeconds,
   isAdjacent,
   resetTileIdCounter,
+  resolveElementalFusion,
   shiftConveyorRows,
   shuffleGrid,
 } from './matchEngine';
@@ -33,8 +40,15 @@ import {
   isHouseComplete,
   isHouseUnlocked,
 } from './catalog';
-import { computeSlotPlacement, isoFloorPoint } from './isoLayout';
-import { migrateProgress } from './storage';
+import { auditRoomFurniture, computeSlotPlacement, isoFloorPoint } from './isoLayout';
+import {
+  createDefaultProgress,
+  getModeProgress,
+  loadProgress,
+  migrateProgress,
+  recordModeLevelLaunch,
+  recordModeLevelWin,
+} from './storage';
 import { CrateState, GemColor, Tile } from './types';
 
 function makeSeededRng(seed = 42): () => number {
@@ -80,22 +94,29 @@ test('catalog integrity: 4 houses, 12 rooms, 100 levels, 39 furniture slots, and
     assert.ok(house.thumbnail.length > 0, `House ${house.id} missing thumbnail`);
   }
   for (const room of ROOMS) {
-    for (const sid of room.slotIds) {
-      assert.ok(slotIds.has(sid), `Missing slot ${sid} in catalog`);
-    }
+    const roomSlots = room.slotIds.map((sid) => {
+      const slot = FURNITURE_CATALOG.find((f) => f.id === sid);
+      assert.ok(slot, `Missing slot ${sid} in catalog`);
+      return slot;
+    });
+    const auditIssues = auditRoomFurniture(room, roomSlots);
+    assert.deepEqual(auditIssues, [], `Room ${room.id} failed spatial audit`);
   }
   for (const slot of FURNITURE_CATALOG) {
+    assert.equal(slot.styles.length, 3, `Slot ${slot.id} must have 3 style variants`);
     assert.ok(
       slot.anchorU >= 0 && slot.anchorU <= 1 && slot.anchorV >= 0 && slot.anchorV <= 1,
       `Slot ${slot.id} has out-of-bounds anchor (${slot.anchorU}, ${slot.anchorV})`
     );
     const placement = computeSlotPlacement(slot);
     assert.ok(
-      placement.leftPct > 0 &&
-        placement.leftPct < 100 &&
-        placement.topPct > 0 &&
-        placement.topPct < 100,
-      `Slot ${slot.id} maps out of bounds (${placement.leftPct}, ${placement.topPct})`
+      placement.xPct > 0 &&
+        placement.xPct < 100 &&
+        placement.yPct > 0 &&
+        placement.yPct < 100 &&
+        placement.scale > 0 &&
+        placement.zIndex >= 8,
+      `Slot ${slot.id} maps out of bounds (${placement.xPct}, ${placement.yPct})`
     );
   }
   const corner = isoFloorPoint(0.5, 0.5);
@@ -347,7 +368,7 @@ test('house progression requires all rooms in previous house to be furnished acr
   assert.equal(isHouseUnlocked(3, placed), true);
 });
 
-test('migrateProgress safely remaps legacy v1/v2/v3 saves into v4 schema', () => {
+test('migrateProgress safely remaps legacy v1/v2/v3/v4 saves into v5 mode-isolated schema', () => {
   const v2 = {
     version: 2,
     currentLevelIndex: 4,
@@ -363,19 +384,28 @@ test('migrateProgress safely remaps legacy v1/v2/v3 saves into v4 schema', () =>
     boosters: { hammer: 4, extraMoves: 1, shuffle: 2 },
     muted: true,
   };
-  const v4FromV2 = migrateProgress(v2);
-  assert.equal(v4FromV2.version, 4);
-  assert.equal(v4FromV2.language, 'tr');
-  assert.deepEqual(v4FromV2.placedStyles, {
+  const v5FromV2 = migrateProgress(v2);
+  assert.equal(v5FromV2.version, 5);
+  assert.equal(v5FromV2.language, 'tr');
+  assert.deepEqual(v5FromV2.placedStyles, {
     h1_liv_rug: 1,
     h1_liv_sofa: 2,
     h2_stu_desk: 0,
   });
-  assert.deepEqual(v4FromV2.discoveredFurnitureIds, ['h1_liv_rug', 'h1_liv_sofa', 'h2_stu_desk']);
-  assert.equal(v4FromV2.levelStars[1], 3);
-  assert.equal(v4FromV2.blueprintTokens, 2);
-  assert.equal(v4FromV2.boosters.hammer, 4);
-  assert.equal(v4FromV2.muted, true);
+  assert.deepEqual(v5FromV2.discoveredFurnitureIds, ['h1_liv_rug', 'h1_liv_sofa', 'h2_stu_desk']);
+  assert.equal(v5FromV2.normal.currentLevel, 5);
+  assert.equal(v5FromV2.normal.maxUnlockedLevel, 6);
+  assert.equal(v5FromV2.normal.stars[1], 3);
+  assert.deepEqual(v5FromV2.timeAttack, {
+    currentLevel: 1,
+    maxUnlockedLevel: 1,
+    completedLevels: [],
+    bestScores: {},
+    stars: {},
+  });
+  assert.equal(v5FromV2.blueprintTokens, 2);
+  assert.equal(v5FromV2.boosters.hammer, 4);
+  assert.equal(v5FromV2.muted, true);
 
   const v3 = {
     version: 3,
@@ -392,13 +422,179 @@ test('migrateProgress safely remaps legacy v1/v2/v3 saves into v4 schema', () =>
     boosters: { hammer: 2, extraMoves: 2, shuffle: 2 },
     muted: false,
   };
-  const v4FromV3 = migrateProgress(v3);
-  assert.equal(v4FromV3.version, 4);
-  assert.equal(v4FromV3.language, 'en');
-  assert.equal(v4FromV3.currentLevelIndex, 99);
-  assert.equal(v4FromV3.highestLevelUnlocked, 99);
-  assert.equal(v4FromV3.currentHouseIndex, 3);
-  assert.equal(v4FromV3.placedStyles.h1_liv_rug, 2);
-  assert.equal(v4FromV3.levelStars[36], 3);
-  assert.equal(v4FromV3.blueprintTokens, 5);
+  const v5FromV3 = migrateProgress(v3);
+  assert.equal(v5FromV3.version, 5);
+  assert.equal(v5FromV3.language, 'en');
+  assert.equal(v5FromV3.normal.currentLevel, 100);
+  assert.equal(v5FromV3.normal.maxUnlockedLevel, 100);
+  assert.equal(v5FromV3.currentHouseIndex, 3);
+  assert.equal(v5FromV3.placedStyles.h1_liv_rug, 2);
+  assert.equal(v5FromV3.normal.stars[36], 3);
+  assert.equal(v5FromV3.timeAttack.currentLevel, 1);
+  assert.equal(v5FromV3.timeAttack.maxUnlockedLevel, 1);
+  assert.equal(v5FromV3.blueprintTokens, 5);
+
+  // Verify loadProgress automatically migrates legacy casamatch_progress_v1 storage into tile_and_style_progress_v1
+  const store = new Map<string, string>([
+    [
+      'casamatch_progress_v1',
+      JSON.stringify({
+        version: 4,
+        language: 'en',
+        currentLevelIndex: 14,
+        highestLevelUnlocked: 18,
+        discoveredFurnitureIds: ['h1_liv_rug'],
+        placedStyles: { h1_liv_rug: 2 },
+        blueprintTokens: 3,
+      }),
+    ],
+  ]);
+  (globalThis as unknown as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, val: string) => {
+        store.set(k, val);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    },
+  };
+  try {
+    const loaded = loadProgress();
+    assert.equal(loaded.language, 'en');
+    assert.equal(loaded.normal.currentLevel, 15);
+    assert.equal(loaded.normal.maxUnlockedLevel, 19);
+    assert.equal(loaded.timeAttack.currentLevel, 1);
+    assert.equal(loaded.timeAttack.maxUnlockedLevel, 1);
+    assert.equal(loaded.placedStyles.h1_liv_rug, 2);
+    assert.equal(loaded.boosters.paintbrush, 2);
+    assert.equal(loaded.preferredMode, 'normal');
+    assert.ok(store.has('tile_and_style_progress_v1'));
+  } finally {
+    delete (globalThis as unknown as { window?: unknown }).window;
+  }
+});
+
+test('Normal and Time Attack modes maintain strictly isolated level, unlock, star, and best-score progression', () => {
+  let state = createDefaultProgress();
+  assert.equal(getModeProgress(state, 'normal').currentLevel, 1);
+  assert.equal(getModeProgress(state, 'time_attack').currentLevel, 1);
+
+  // Advance Normal mode through Levels 1 and 2
+  state = recordModeLevelLaunch(state, 'normal', 1);
+  state = recordModeLevelWin(state, 'normal', {
+    levelId: 1,
+    finalLevelScore: 2200,
+    bonusPoints: 480,
+    earnedStars: 3,
+    discoveredFurnitureIds: ['h1_liv_rug'],
+  });
+  state = recordModeLevelLaunch(state, 'normal', 2);
+  state = recordModeLevelWin(state, 'normal', {
+    levelId: 2,
+    finalLevelScore: 2600,
+    bonusPoints: 360,
+    earnedStars: 2,
+    discoveredFurnitureIds: ['h1_liv_sofa'],
+  });
+
+  // Normal should now be at Level 3 with 5 stars; Time Attack MUST still be untouched at Level 1
+  assert.equal(state.normal.currentLevel, 3);
+  assert.equal(state.normal.maxUnlockedLevel, 3);
+  assert.deepEqual(state.normal.completedLevels, [1, 2]);
+  assert.deepEqual(state.normal.stars, { 1: 3, 2: 2 });
+  assert.deepEqual(state.normal.bestScores, { 1: 2200, 2: 2600 });
+
+  assert.equal(state.timeAttack.currentLevel, 1);
+  assert.equal(state.timeAttack.maxUnlockedLevel, 1);
+  assert.deepEqual(state.timeAttack.completedLevels, []);
+  assert.deepEqual(state.timeAttack.stars, {});
+  assert.deepEqual(state.timeAttack.bestScores, {});
+
+  // Now clear Level 1 in Time Attack mode; Normal progression MUST remain untouched
+  state = recordModeLevelLaunch(state, 'time_attack', 1);
+  state = recordModeLevelWin(state, 'time_attack', {
+    levelId: 1,
+    finalLevelScore: 1750,
+    bonusPoints: 600,
+    earnedStars: 2,
+    discoveredFurnitureIds: [],
+  });
+
+  assert.equal(state.timeAttack.currentLevel, 2);
+  assert.equal(state.timeAttack.maxUnlockedLevel, 2);
+  assert.deepEqual(state.timeAttack.completedLevels, [1]);
+  assert.deepEqual(state.timeAttack.stars, { 1: 2 });
+  assert.deepEqual(state.timeAttack.bestScores, { 1: 1750 });
+
+  assert.equal(state.normal.currentLevel, 3);
+  assert.equal(state.normal.maxUnlockedLevel, 3);
+  assert.deepEqual(state.normal.completedLevels, [1, 2]);
+  assert.deepEqual(state.normal.stars, { 1: 3, 2: 2 });
+  assert.deepEqual(state.normal.bestScores, { 1: 2200, 2: 2600 });
+});
+
+test('Time Attack mode duration, time bonuses, outcome, and Paintbrush booster work deterministically', () => {
+  const durShort = getTimeAttackDuration({ moves: 14 });
+  const durLong = getTimeAttackDuration({ moves: 30 });
+  assert.ok(durShort >= 60 && durShort <= 90);
+  assert.ok(durLong >= 60 && durLong <= 90 && durLong >= durShort);
+
+  assert.equal(getTimeBonusSeconds(3, 0, 1), 0);
+  assert.equal(getTimeBonusSeconds(4, 0, 1), 2);
+  assert.equal(getTimeBonusSeconds(3, 1, 1), 2);
+  assert.equal(getTimeBonusSeconds(3, 0, 2), 2);
+  assert.equal(getTimeBonusSeconds(7, 0, 1), 3);
+  assert.equal(getTimeBonusSeconds(3, 0, 3), 3);
+
+  const thresholds: [number, number, number] = [1000, 2000, 3000];
+  assert.equal(checkTimeAttackOutcome(12, [], thresholds, 500), 'playing');
+  assert.equal(checkTimeAttackOutcome(0, [], thresholds, 500), 'lost');
+  assert.equal(checkTimeAttackOutcome(0, [], thresholds, 1200), 'won');
+  assert.equal(checkTimeAttackOutcome(25, [], thresholds, 3100), 'won');
+
+  const grid = makeGridFromStrings(['SRA', 'EAM', 'TSE']);
+  const painted = applyPaintbrushAt(grid, { row: 1, col: 1 });
+  assert.ok(painted !== null);
+  assert.equal(painted.targetColor, 'amber');
+  assert.equal(painted.paintedKeys.size, 5);
+  assert.ok(findMatches(painted.grid).length > 0);
+});
+
+test('Elemental Fusion system maps all 5 elements, triggers pair reactions, and unleashes 4-element Nexus Chest', () => {
+  assert.equal(getElementForColor('ruby'), 'fire');
+  assert.equal(getElementForColor('sapphire'), 'water');
+  assert.equal(getElementForColor('emerald'), 'earth');
+  assert.equal(getElementForColor('teal'), 'air');
+  assert.equal(getElementForColor('amber'), 'ether');
+
+  assert.equal(getElementalBoosterTitle('ruby', 'line_h', 'tr'), 'ATEŞ PATLAMASI!');
+  assert.equal(getElementalBoosterTitle('sapphire', 'line_v', 'tr'), 'SU DALGASI!');
+  assert.equal(getElementalBoosterTitle('emerald', 'line_h', 'tr'), 'TOPRAK DEPREMİ!');
+  assert.equal(getElementalBoosterTitle('teal', 'line_v', 'tr'), 'HORTUM!');
+
+  // 4-match Fire touching Water produces Steam Burst (+650 FÜZYON!)
+  const grid = makeGridFromStrings(['RRRR', 'SSET', 'EATR', 'TSRE']);
+  const matched = new Set(['0,0', '0,1', '0,2', '0,3']);
+  const pairRes = resolveElementalFusion(grid, matched, ['ruby'], [], 1);
+  assert.ok(pairRes.fusion !== null);
+  assert.equal(pairRes.fusion.kind, 'steam');
+  assert.equal(pairRes.fusion.bonusPoints, 650);
+  assert.equal(pairRes.fusion.isNexusChest, false);
+  assert.ok(pairRes.nextCharged.includes('fire'));
+
+  // Charging the 4th primal element (Air) completes Fire+Water+Earth+Air => Nexus Chest (+1,200)!
+  const nexusRes = resolveElementalFusion(
+    grid,
+    new Set(['3,0', '3,1', '3,2']),
+    ['teal'],
+    ['fire', 'water', 'earth'],
+    1
+  );
+  assert.ok(nexusRes.fusion !== null);
+  assert.equal(nexusRes.fusion.kind, 'nexus');
+  assert.equal(nexusRes.fusion.isNexusChest, true);
+  assert.equal(nexusRes.fusion.bonusPoints, 1200);
+  assert.deepEqual(nexusRes.nextCharged, []);
 });

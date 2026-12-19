@@ -3,6 +3,8 @@ import {
   CellCoord,
   ConveyorDef,
   CrateState,
+  ElementType,
+  ElementalFusionResult,
   GameOutcome,
   GemColor,
   LevelDef,
@@ -805,4 +807,311 @@ export function checkLevelOutcome(
     return stars >= 1 ? 'won' : 'lost';
   }
   return 'playing';
+}
+
+/**
+ * Computes round duration (60–90 seconds) for "Zamana Karşı" (Time Attack) mode.
+ */
+export function getTimeAttackDuration(level: Pick<LevelDef, 'moves'>): number {
+  return Math.max(60, Math.min(90, 56 + Math.round(level.moves * 1.15)));
+}
+
+/**
+ * Returns bonus seconds earned (+2s or +3s) on special triggers, 4+ clears, or cascades.
+ * Wasted or plain 3-tile swaps add 0 time.
+ */
+export function getTimeBonusSeconds(
+  clearedCount: number,
+  specialCount: number,
+  comboDepth: number
+): number {
+  if (comboDepth >= 3 || specialCount >= 2 || clearedCount >= 7) return 3;
+  if (comboDepth === 2 || specialCount === 1 || clearedCount >= 4) return 2;
+  return 0;
+}
+
+export function checkTimeAttackOutcome(
+  secondsLeft: number,
+  crates: CrateState[],
+  starThresholds: [number, number, number],
+  currentScore: number
+): GameOutcome {
+  const allCratesOpened = crates.length === 0 || crates.every((c) => c.opened);
+  const stars = calculateStars(currentScore, starThresholds);
+
+  if (stars >= 3 && allCratesOpened) {
+    return 'won';
+  }
+  if (secondsLeft <= 0) {
+    return stars >= 1 ? 'won' : 'lost';
+  }
+  return 'playing';
+}
+
+/**
+ * Paintbrush Booster: paints the tapped tile + adjacent playable neighbors to a single color
+ * (or upgrades isolated tiles to a Rainbow Prism), guaranteeing an immediate combo burst.
+ */
+export function applyPaintbrushAt(
+  grid: (Tile | null)[][],
+  coord: CellCoord,
+  blockedSet: Set<string> = new Set()
+): { grid: (Tile | null)[][]; paintedKeys: Set<string>; targetColor: GemColor } | null {
+  const center = grid[coord.row]?.[coord.col];
+  if (!center || blockedSet.has(cellKey(coord.row, coord.col))) return null;
+
+  const next = cloneGrid(grid);
+  const targetColor = center.special === 'rainbow' ? findMostCommonColor(grid) : center.color;
+  const paintedKeys = new Set<string>([cellKey(coord.row, coord.col)]);
+
+  const dirs = [
+    { dr: -1, dc: 0 },
+    { dr: 1, dc: 0 },
+    { dr: 0, dc: -1 },
+    { dr: 0, dc: 1 },
+  ];
+
+  for (const { dr, dc } of dirs) {
+    const nr = coord.row + dr;
+    const nc = coord.col + dc;
+    const k = cellKey(nr, nc);
+    if (blockedSet.has(k)) continue;
+    const neighbor = next[nr]?.[nc];
+    if (!neighbor || (neighbor.chainHp ?? 0) > 0) continue;
+    neighbor.color = targetColor;
+    paintedKeys.add(k);
+  }
+
+  if (paintedKeys.size < 3) {
+    next[coord.row][coord.col] = {
+      ...center,
+      color: targetColor,
+      special: 'rainbow',
+      chainHp: 0,
+    };
+  } else {
+    next[coord.row][coord.col] = {
+      ...center,
+      color: targetColor,
+      chainHp: 0,
+    };
+  }
+
+  return { grid: next, paintedKeys, targetColor };
+}
+
+export function getElementForColor(color: GemColor): ElementType {
+  switch (color) {
+    case 'ruby':
+      return 'fire';
+    case 'sapphire':
+      return 'water';
+    case 'emerald':
+      return 'earth';
+    case 'teal':
+      return 'air';
+    case 'amber':
+    case 'amethyst':
+    default:
+      return 'ether';
+  }
+}
+
+export function getElementalBoosterTitle(
+  color: GemColor,
+  special: SpecialType,
+  lang: 'tr' | 'en'
+): string {
+  if (special === 'rainbow') {
+    return 'ELEMENTAL NEXUS!';
+  }
+  const el = getElementForColor(color);
+  if (el === 'fire') return lang === 'tr' ? 'ATEŞ PATLAMASI!' : 'FIRE BLAST!';
+  if (el === 'water') return lang === 'tr' ? 'SU DALGASI!' : 'WATER SPLASH!';
+  if (el === 'earth') return lang === 'tr' ? 'TOPRAK DEPREMİ!' : 'EARTH QUAKE!';
+  if (el === 'air') return lang === 'tr' ? 'HORTUM!' : 'TORNADO!';
+  return lang === 'tr' ? 'IŞIK FÜZYONU!' : 'ETHER BLAST!';
+}
+
+export const PRIMAL_ELEMENTS: ElementType[] = ['fire', 'water', 'earth', 'air'];
+
+/**
+ * Evaluates Elemental Fusion ("Element Birleştirme") reactions during a clear wave.
+ * - Charging all 4 primal elements (Fire, Water, Earth, Air) unleashes the Elemental Fusion Chest (+1,200 FÜZYON!).
+ * - Matching 4+ elements or multi-element cascades triggers pair reactions (Steam, Bloom, Firestorm, Cyclone, Magma)
+ *   with bonus points and extra target clears.
+ */
+export function resolveElementalFusion(
+  grid: (Tile | null)[][],
+  matchedKeys: Set<string>,
+  matchedColors: GemColor[],
+  previouslyCharged: ElementType[],
+  comboDepth: number,
+  blockedSet: Set<string> = new Set()
+): {
+  nextCharged: ElementType[];
+  fusion: ElementalFusionResult | null;
+} {
+  const waveElements = new Set<ElementType>(matchedColors.map(getElementForColor));
+  const chargedSet = new Set<ElementType>(previouslyCharged);
+  for (const el of waveElements) {
+    if (PRIMAL_ELEMENTS.includes(el)) {
+      chargedSet.add(el);
+    }
+  }
+
+  // Inspect directly adjacent elemental tiles for contact sparks/pair fusions
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const touchingElements = new Set<ElementType>(waveElements);
+  const candidateTargets: string[] = [];
+
+  for (const k of matchedKeys) {
+    const { row, col } = parseCellKey(k);
+    const dirs = [
+      { dr: -1, dc: 0 },
+      { dr: 1, dc: 0 },
+      { dr: 0, dc: -1 },
+      { dr: 0, dc: 1 },
+    ];
+    for (const { dr, dc } of dirs) {
+      const nr = row + dr;
+      const nc = col + dc;
+      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+      const nk = cellKey(nr, nc);
+      if (matchedKeys.has(nk) || blockedSet.has(nk)) continue;
+      const neighbor = grid[nr]?.[nc];
+      if (neighbor) {
+        touchingElements.add(getElementForColor(neighbor.color));
+        candidateTargets.push(nk);
+      }
+    }
+  }
+
+  const pickExtraTargets = (limit: number): string[] => {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const k of candidateTargets) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        unique.push(k);
+        if (unique.length >= limit) break;
+      }
+    }
+    return unique;
+  };
+
+  const hasAllFour = PRIMAL_ELEMENTS.every((el) => chargedSet.has(el));
+  if (hasAllFour) {
+    return {
+      nextCharged: [],
+      fusion: {
+        kind: 'nexus',
+        titleTr: 'ELEMENTAL BİRLEŞME!',
+        titleEn: 'ELEMENTAL FUSION!',
+        bonusPoints: 1200,
+        extraClearKeys: pickExtraTargets(5),
+        accentColor: '#FFD84D',
+        elementsInvolved: ['fire', 'water', 'earth', 'air'],
+        isNexusChest: true,
+      },
+    };
+  }
+
+  // Trigger secondary pair fusion on 4+ clears, cascades (combo >= 2), or multi-element waves
+  const shouldTriggerReaction = matchedKeys.size >= 4 || comboDepth >= 2 || waveElements.size >= 2;
+  if (!shouldTriggerReaction) {
+    return { nextCharged: Array.from(chargedSet), fusion: null };
+  }
+
+  const has = (el: ElementType) => touchingElements.has(el);
+  if (has('fire') && has('water')) {
+    return {
+      nextCharged: Array.from(chargedSet),
+      fusion: {
+        kind: 'steam',
+        titleTr: 'BUHAR PATLAMASI!',
+        titleEn: 'STEAM BURST!',
+        bonusPoints: 650,
+        extraClearKeys: pickExtraTargets(3),
+        accentColor: '#75D1FF',
+        elementsInvolved: ['fire', 'water'],
+        isNexusChest: false,
+      },
+    };
+  }
+  if (has('earth') && has('water')) {
+    return {
+      nextCharged: Array.from(chargedSet),
+      fusion: {
+        kind: 'bloom',
+        titleTr: 'DOĞA FİLİZLENMESİ!',
+        titleEn: 'EARTH BLOOM!',
+        bonusPoints: 650,
+        extraClearKeys: pickExtraTargets(3),
+        accentColor: '#7AE36E',
+        elementsInvolved: ['earth', 'water'],
+        isNexusChest: false,
+      },
+    };
+  }
+  if (has('air') && has('fire')) {
+    return {
+      nextCharged: Array.from(chargedSet),
+      fusion: {
+        kind: 'firestorm',
+        titleTr: 'ATEŞ FIRTINASI!',
+        titleEn: 'FIRESTORM!',
+        bonusPoints: 750,
+        extraClearKeys: pickExtraTargets(4),
+        accentColor: '#FF8A3D',
+        elementsInvolved: ['air', 'fire'],
+        isNexusChest: false,
+      },
+    };
+  }
+  if (has('air') && has('water')) {
+    return {
+      nextCharged: Array.from(chargedSet),
+      fusion: {
+        kind: 'cyclone',
+        titleTr: 'HORTUM DALGASI!',
+        titleEn: 'CYCLONE SPLASH!',
+        bonusPoints: 650,
+        extraClearKeys: pickExtraTargets(3),
+        accentColor: '#8ED3F2',
+        elementsInvolved: ['air', 'water'],
+        isNexusChest: false,
+      },
+    };
+  }
+  if (has('earth') && has('fire')) {
+    return {
+      nextCharged: Array.from(chargedSet),
+      fusion: {
+        kind: 'magma',
+        titleTr: 'TOPRAK DEPREMİ!',
+        titleEn: 'MAGMA QUAKE!',
+        bonusPoints: 750,
+        extraClearKeys: pickExtraTargets(4),
+        accentColor: '#F59E0B',
+        elementsInvolved: ['earth', 'fire'],
+        isNexusChest: false,
+      },
+    };
+  }
+
+  return {
+    nextCharged: Array.from(chargedSet),
+    fusion: {
+      kind: 'firestorm',
+      titleTr: 'ELEMENTAL FÜZYON!',
+      titleEn: 'ELEMENTAL SURGE!',
+      bonusPoints: 650,
+      extraClearKeys: pickExtraTargets(2),
+      accentColor: '#FFD84D',
+      elementsInvolved: Array.from(waveElements),
+      isNexusChest: false,
+    },
+  };
 }

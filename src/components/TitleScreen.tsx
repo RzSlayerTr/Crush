@@ -1,22 +1,41 @@
-import { ArrowRight, Globe, Home, Map, Settings, Sparkles, Star } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Clock,
+  Globe,
+  Home,
+  Mail,
+  Map,
+  Play,
+  Settings,
+  ShoppingBag,
+  Star,
+  Trophy,
+  X,
+} from 'lucide-react';
 import { HERO_BACKDROP_IMAGE } from '../game/catalog';
 import { formatStr, getT } from '../game/i18n';
-import { Language } from '../game/types';
+import { GameMode, Language } from '../game/types';
+import { TileAndStyleLogo } from './TitleArtwork';
 
 interface TitleScreenProps {
   lang: Language;
+  gameMode: GameMode;
   hasProgress: boolean;
   totalStars: number;
   maxStars: number;
+  blueprintTokens: number;
+  unplacedCount?: number;
   currentHouseName: string;
   currentRoomName: string;
   currentHouseFurnished: number;
   currentHouseTotal: number;
   currentLevelNumber: number;
   onToggleLanguage: () => void;
+  onChangeGameMode: (mode: GameMode) => void;
   onPlay: () => void;
   onOpenMap: () => void;
   onOpenHome: () => void;
+  onOpenShop: () => void;
   onOpenSettings: () => void;
 }
 
@@ -27,32 +46,40 @@ const SPARKLES = [
   { left: '52%', top: '34%', size: 4, dur: '9.1s', delay: '0.6s' },
   { left: '69%', top: '48%', size: 5, dur: '7.9s', delay: '1.8s' },
   { left: '82%', top: '31%', size: 4, dur: '8.4s', delay: '2.9s' },
-  { left: '44%', top: '57%', size: 5, dur: '7.4s', delay: '3.4s' },
 ];
 
 /**
- * Commercial casual hero landing screen: full-bleed warm illustrated living room with
- * gentle breathing motion, drifting sunlight rays, floating dust sparkles, bold glossy
- * CasaMatch emblem, live house/room progress pill, and uncluttered tactile CTAs.
+ * Commercial casual hero landing screen for Tile & Style matching the reference:
+ * Sunlit Scandinavian living room, friendly designer with blueprint, sleeping tabby cat,
+ * warm cream & walnut beveled pills, glossy 3D Tile & Style logo, dynamic room card,
+ * mode toggle, emerald Play CTA, and Harita / Evim / Dükkan bar.
  */
 export function TitleScreen({
   lang,
+  gameMode,
   hasProgress,
   totalStars,
   maxStars,
+  blueprintTokens,
+  unplacedCount = 0,
   currentHouseName,
   currentRoomName,
   currentHouseFurnished,
   currentHouseTotal,
   currentLevelNumber,
   onToggleLanguage,
+  onChangeGameMode,
   onPlay,
   onOpenMap,
   onOpenHome,
+  onOpenShop,
   onOpenSettings,
 }: TitleScreenProps) {
   const t = getT(lang);
+  const [inboxOpen, setInboxOpen] = useState(false);
+
   const housePct = Math.round((currentHouseFurnished / Math.max(1, currentHouseTotal)) * 100);
+  const inboxCount = unplacedCount + blueprintTokens;
 
   return (
     <div
@@ -61,7 +88,7 @@ export function TitleScreen({
         background: 'linear-gradient(180deg, #EFE6D8 0%, #DFCEB7 55%, #B99C7C 100%)',
       }}
     >
-      {/* Full-bleed illustrated sunlit living room with gentle breathing motion */}
+      {/* Full-bleed illustrated sunlit Scandinavian living room */}
       <img
         src={HERO_BACKDROP_IMAGE}
         alt=""
@@ -69,13 +96,13 @@ export function TitleScreen({
         className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none anim-hero-breathe"
       />
 
-      {/* Warm drifting sunlight rays from the arched window */}
+      {/* Warm drifting sunlight rays from tall window */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-16 -left-16 w-[240px] h-[560px] anim-sun-beam"
         style={{
           background:
-            'linear-gradient(180deg, rgba(255,249,224,0.58) 0%, rgba(255,240,196,0.22) 55%, rgba(255,240,196,0) 100%)',
+            'linear-gradient(180deg, rgba(255,249,224,0.52) 0%, rgba(255,240,196,0.18) 55%, rgba(255,240,196,0) 100%)',
         }}
       />
 
@@ -90,7 +117,7 @@ export function TitleScreen({
               top: s.top,
               width: `${s.size}px`,
               height: `${s.size}px`,
-              opacity: 0.78,
+              opacity: 0.72,
               ['--dur' as string]: s.dur,
               ['--delay' as string]: s.delay,
             }}
@@ -98,188 +125,293 @@ export function TitleScreen({
         ))}
       </div>
 
-      {/* Tasteful top & bottom daylight scrims for effortless logo and button legibility */}
+      {/* Tasteful top & bottom daylight scrims for crisp contrast */}
       <div
+        aria-hidden="true"
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(180deg, rgba(251,245,235,0.62) 0%, rgba(251,245,235,0.14) 35%, rgba(42,30,20,0.06) 58%, rgba(34,24,16,0.72) 100%)',
+            'linear-gradient(180deg, rgba(251,245,235,0.45) 0%, rgba(251,245,235,0.06) 36%, rgba(42,28,16,0.04) 64%, rgba(36,22,12,0.56) 100%)',
         }}
       />
 
-      {/* Top utility edge: stars + TR/EN toggle + settings */}
-      <div className="relative z-10 w-full flex items-center justify-between px-4 pt-4">
-        <div className="inline-flex items-center gap-1.5 h-10 px-3 rounded-full bg-[#FFFDF8]/92 border-[2px] border-[#5C4939] shadow-[0_3px_0_rgba(68,51,37,0.34)]">
-          <Star className="w-4 h-4 fill-[#E2A53B] text-[#7F5414]" />
-          <span className="font-display text-xs font-extrabold text-[#3A2F26] tabular-nums">
-            {totalStars}/{maxStars}
-          </span>
+      {/* Top Bar: Star Pill · Mail Badge · TR/EN Toggle · Settings */}
+      <div className="relative z-20 w-full flex items-center justify-between gap-1.5 px-3.5 pt-3.5">
+        <div className="flex items-center gap-2">
+          {/* Star Counter Pill with overlapping 3D gold star */}
+          <div className="relative flex items-center h-[34px] pl-8 pr-3 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)]">
+            <Star
+              className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-[30px] h-[30px] fill-[#FFD147] text-[#9A5D12] stroke-[2]"
+              style={{ filter: 'drop-shadow(0 2px 2px rgba(96,54,10,0.4))' }}
+            />
+            <span className="font-display text-[13px] font-black text-[#4B2B14] tabular-nums whitespace-nowrap">
+              {totalStars}/{maxStars}
+            </span>
+          </div>
+
+          {/* Mail / Inbox Pill */}
+          <button
+            type="button"
+            data-testid="hero-inbox-btn"
+            aria-label={`${t.myHome} (${inboxCount})`}
+            aria-expanded={inboxOpen}
+            onClick={() => setInboxOpen((prev) => !prev)}
+            className="h-[34px] px-2.5 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center gap-1.5 cursor-pointer active:translate-y-[1px]"
+          >
+            <Mail className="w-4 h-4 text-[#8B572E] stroke-[2.2]" />
+            <span className="font-display text-[13px] font-black text-[#4B2B14] tabular-nums">
+              {inboxCount}
+            </span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {/* TR/EN Toggle Pill */}
           <button
             type="button"
             data-testid="lang-toggle-btn"
+            data-lang={lang}
             aria-label={t.language}
             onClick={onToggleLanguage}
-            className="h-10 px-3 rounded-full bg-[#FFFDF8]/92 hover:bg-[#FFFDF8] border-[2px] border-[#5C4939] shadow-[0_3px_0_rgba(68,51,37,0.34)] flex items-center gap-1.5 cursor-pointer active:translate-y-[1px] font-display text-xs font-extrabold text-[#3A2F26]"
+            className="h-[34px] px-3 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center gap-1.5 cursor-pointer active:translate-y-[1px] font-display text-xs whitespace-nowrap"
           >
-            <Globe className="w-3.5 h-3.5 text-[#3D7A55]" />
-            <span>{lang === 'tr' ? 'TR' : 'EN'}</span>
+            <Globe className="w-4 h-4 text-[#6B4122] stroke-[2.1] shrink-0" />
+            <span>
+              <span
+                className={lang === 'tr' ? 'font-black text-[#43230E]' : 'font-bold text-[#9A795B]'}
+              >
+                TR
+              </span>
+              <span className="font-bold text-[#9A795B]">/</span>
+              <span
+                className={lang === 'en' ? 'font-black text-[#43230E]' : 'font-bold text-[#9A795B]'}
+              >
+                EN
+              </span>
+            </span>
           </button>
+
+          {/* Settings Button */}
           <button
             type="button"
             aria-label={t.settings}
             onClick={onOpenSettings}
-            className="w-10 h-10 rounded-full bg-[#FFFDF8]/92 hover:bg-[#FFFDF8] border-[2px] border-[#5C4939] shadow-[0_3px_0_rgba(68,51,37,0.34)] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
+            className="w-[34px] h-[34px] rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
           >
-            <Settings className="w-4 h-4 text-[#3A2F26]" />
+            <Settings className="w-[18px] h-[18px] text-[#6B4122] stroke-[2.3]" />
           </button>
         </div>
+
+        {/* Lightweight Main Menu Inbox Popover */}
+        {inboxOpen && (
+          <div
+            role="region"
+            aria-label={t.myHome}
+            className="absolute top-[54px] left-3.5 right-3.5 z-30 rounded-[20px] bg-gradient-to-b from-[#FFFDF8] to-[#F4E3C8] border-[2.5px] border-[#8D5A36] shadow-[0_10px_28px_rgba(52,32,14,0.34)] p-3.5 anim-modal-pop"
+          >
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-1.5 font-display text-xs font-black text-[#4B2B14]">
+                <Mail className="w-4 h-4 text-[#8B572E]" />
+                <span>{lang === 'tr' ? 'Tasarım Posta Kutusu' : 'Studio Inbox'}</span>
+              </div>
+              <button
+                type="button"
+                aria-label={t.cancel}
+                onClick={() => setInboxOpen(false)}
+                className="w-6 h-6 rounded-full bg-[#E6D2B5] hover:bg-[#D8BE9A] text-[#4B2B14] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="space-y-1.5 text-xs font-bold text-[#5A3A20]">
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFFDF8]/80 px-2.5 py-2 border border-[#D9C09D]">
+                <span>
+                  {lang === 'tr'
+                    ? `Yerleştirilmemiş mobilya: ${unplacedCount}`
+                    : `Ready to place in Home: ${unplacedCount}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInboxOpen(false);
+                    onOpenHome();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#3D7A55] text-white text-[11px] font-display font-extrabold cursor-pointer"
+                >
+                  {t.myHome}
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFFDF8]/80 px-2.5 py-2 border border-[#D9C09D]">
+                <span>
+                  {lang === 'tr'
+                    ? `Tasarım Jetonu: ${blueprintTokens}`
+                    : `Design Tokens: ${blueprintTokens}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInboxOpen(false);
+                    onOpenShop();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#3478D6] text-white text-[11px] font-display font-extrabold cursor-pointer"
+                >
+                  {t.shop}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Upper-center glossy emblem floating cleanly with soft daylight halo */}
-      <div className="relative z-10 w-full flex flex-col items-center px-5 pt-2 pb-4 text-center">
-        <div className="inline-flex items-center justify-center px-2 py-1">
-          <svg viewBox="0 0 304 76" className="w-[282px] h-auto" role="img" aria-label="CasaMatch">
-            <defs>
-              <linearGradient id="casaTileEmblem" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#7CC294" />
-                <stop offset="52%" stopColor="#458A5E" />
-                <stop offset="100%" stopColor="#28583B" />
-              </linearGradient>
-              <linearGradient id="casaRoofAccent" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F2B17E" />
-                <stop offset="100%" stopColor="#BD6339" />
-              </linearGradient>
-              <linearGradient id="casaWordSage" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#5AA374" />
-                <stop offset="100%" stopColor="#2D6242" />
-              </linearGradient>
-              <linearGradient id="casaGloss" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <g transform="translate(8, 10)">
-              <path
-                d="M28 2 L54 22 L47 54 L9 54 L2 22 Z"
-                fill="url(#casaTileEmblem)"
-                stroke="#FFFDF8"
-                strokeWidth="4"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M28 2 L54 22 L47 54 L9 54 L2 22 Z"
-                fill="none"
-                stroke="#22442F"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M6 21 L28 4 L50 21"
-                fill="none"
-                stroke="url(#casaRoofAccent)"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path d="M12 22 L28 9 L44 22 L38 25 L28 17 L18 25 Z" fill="url(#casaGloss)" />
-              <polygon points="28,17 40,29 28,41 16,29" fill="#FFFDF8" />
-              <circle cx="28" cy="29" r="4" fill="#D8A045" />
-            </g>
-            {/* White outer sticker stroke for maximum clarity over sunlit backdrop */}
-            <text
-              x="73"
-              y="52"
-              fontFamily="Outfit, system-ui, sans-serif"
-              fontWeight="900"
-              fontSize="45"
-              letterSpacing="-1.4"
-              fill="#FFFDF8"
-              stroke="#FFFDF8"
-              strokeWidth="9"
-              strokeLinejoin="round"
-            >
-              CasaMatch
-            </text>
-            <text
-              x="73"
-              y="52"
-              fontFamily="Outfit, system-ui, sans-serif"
-              fontWeight="900"
-              fontSize="45"
-              letterSpacing="-1.4"
-              fill="#35281F"
-            >
-              Casa<tspan fill="url(#casaWordSage)">Match</tspan>
-            </text>
-          </svg>
+      {/* Upper-Center: Glossy 3D Logo + Subtitle + Room Progress Card */}
+      <div className="relative z-10 w-full flex flex-col items-center px-4 pt-1 pb-2 text-center">
+        <div className="inline-flex items-center justify-center">
+          <TileAndStyleLogo />
         </div>
 
-        <p className="mt-0.5 text-[13px] font-bold text-[#493A2E] drop-shadow-[0_1px_5px_rgba(255,250,240,0.95)]">
+        <p
+          className="-mt-0.5 text-[14px] font-display font-extrabold text-[#4B2D16] tracking-tight"
+          style={{
+            textShadow: '0 1px 0 rgba(255,252,244,0.95), 0 2px 8px rgba(255,248,236,0.9)',
+          }}
+        >
           {t.tagline}
         </p>
 
-        {/* Live House + Room completion pill */}
+        {/* Warm Parchment Room Progress Card */}
         <div
           data-testid="hero-house-pill"
-          className="mt-2.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FFFDF8]/88 backdrop-blur-sm border-[1.8px] border-[#6C5644]/85 shadow-[0_4px_14px_rgba(56,38,22,0.14)]"
+          className="mt-2 w-full max-w-[332px] rounded-[20px] bg-gradient-to-b from-[#FFFBF2] to-[#F2DFC2] border-[2.5px] border-[#8D5A36] shadow-[0_4px_0_#6E4223,0_8px_18px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.9)] px-3.5 py-2 flex items-center gap-3 text-left"
         >
-          <Sparkles className="w-3.5 h-3.5 text-[#C58C35] shrink-0" />
-          <span className="text-[11px] font-display font-extrabold text-[#3A2F26] whitespace-nowrap">
-            {currentHouseName}
-          </span>
-          <span className="text-[#BDA992]">·</span>
-          <span className="text-[11px] font-bold text-[#6E5947] whitespace-nowrap">
-            {currentRoomName}
-          </span>
-          <div className="w-10 h-1.5 rounded-full bg-[#E3D6C3] overflow-hidden shrink-0">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#6BAE82] to-[#3D7A55]"
-              style={{ width: `${housePct}%` }}
-            />
+          <div className="w-9 h-9 rounded-xl bg-[#EFE0C7]/75 border border-[#D4B894] flex items-center justify-center shrink-0">
+            <Home className="w-5 h-5 text-[#7A4B26] stroke-[2.2]" />
           </div>
-          <span className="text-[10px] font-display font-extrabold text-[#3D7A55] tabular-nums">
-            {currentHouseFurnished}/{currentHouseTotal}
-          </span>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-[13px] font-black text-[#472913] truncate leading-tight">
+              {currentHouseName}: {currentRoomName}
+            </div>
+            <div className="flex items-center gap-2 mt-1">
+              <div className="flex-1 h-2.5 rounded-full bg-[#DFC8A6] border border-[#B99268] overflow-hidden shadow-[inset_0_1px_2px_rgba(74,46,20,0.2)]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#9EE45B] via-[#66C749] to-[#3B9642] transition-all duration-300"
+                  style={{ width: `${housePct}%` }}
+                />
+              </div>
+              <span className="font-display text-[12px] font-black text-[#4F6E32] tabular-nums leading-none shrink-0">
+                {currentHouseFurnished}/{currentHouseTotal}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Bottom warm tactile action deck */}
-      <div className="relative z-10 w-full flex flex-col items-center px-6 pb-7 pt-4 gap-2.5 mt-auto">
+      {/* Bottom Tactile Action Deck */}
+      <div className="relative z-10 w-full flex flex-col items-center px-4 pb-5 pt-2 gap-2.5 mt-auto">
+        {/* Normal vs Zamana Karşı Rounded Mode Toggle */}
+        <div className="w-full max-w-[344px] grid grid-cols-2 gap-1 p-1 rounded-full bg-gradient-to-b from-[#9E6A44] to-[#774B2A] border-[2.5px] border-[#5E381C] shadow-[0_4px_0_rgba(68,38,16,0.45),0_8px_18px_rgba(44,24,10,0.34),inset_0_2px_3px_rgba(40,20,6,0.25)]">
+          <button
+            type="button"
+            data-testid="mode-normal-btn"
+            onClick={() => onChangeGameMode('normal')}
+            className={`h-[38px] rounded-full font-display text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+              gameMode === 'normal'
+                ? 'bg-gradient-to-b from-[#FFFDF8] to-[#F4E1C3] text-[#462712] border border-[#D4B084] shadow-[0_2px_0_#A67D53]'
+                : 'text-[#F7E8D4] hover:text-white'
+            }`}
+          >
+            <Trophy
+              className={`w-4 h-4 shrink-0 ${
+                gameMode === 'normal' ? 'fill-[#F5C542] text-[#8F5A14]' : 'text-[#F5C542]'
+              }`}
+            />
+            <span>{t.normalMode}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mode-time-btn"
+            onClick={() => onChangeGameMode('time_attack')}
+            className={`h-[38px] rounded-full font-display text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+              gameMode === 'time_attack'
+                ? 'bg-gradient-to-b from-[#FFFDF8] to-[#F4E1C3] text-[#462712] border border-[#D4B084] shadow-[0_2px_0_#A67D53]'
+                : 'text-[#F7E8D4] hover:text-white'
+            }`}
+          >
+            <Clock
+              className={`w-4 h-4 shrink-0 ${
+                gameMode === 'time_attack' ? 'text-[#C85328]' : 'text-[#F5CE93]'
+              }`}
+            />
+            <span>{t.timeAttackMode}</span>
+          </button>
+        </div>
+
+        {/* Primary Emerald-Green Play CTA with Gold Bevel Rim */}
         <button
           type="button"
           data-start="true"
           data-testid="hero-play-btn"
           onClick={onPlay}
-          className="w-full max-w-[324px] h-[56px] px-6 rounded-[22px] text-[#FFFDF8] font-display text-lg font-extrabold flex items-center justify-center gap-2.5 cursor-pointer casa-btn-sage"
+          className="relative w-full max-w-[344px] h-[58px] px-5 rounded-full bg-gradient-to-b from-[#6ED663] via-[#41AA46] to-[#267A30] border-[3px] border-[#F6CA5E] ring-[2px] ring-[#664112] shadow-[0_5px_0_#1E5924,0_10px_22px_rgba(32,74,34,0.44),inset_0_2px_0_rgba(255,255,255,0.52)] hover:brightness-105 active:translate-y-[2px] text-[#FFFDF8] font-display flex items-center justify-center gap-2 cursor-pointer transition-all"
         >
-          <span>{hasProgress ? t.continuePlaying : t.play}</span>
-          <span className="px-2 py-0.5 rounded-full bg-[#244A32]/55 text-[11px] font-extrabold tabular-nums">
-            {formatStr(t.levelLabel, { lvl: currentLevelNumber })}
+          {/* Decorative corner sparkles */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-4 top-2.5 text-[11px] text-[#FFF7BA]/90 select-none"
+          >
+            ✦
           </span>
-          <ArrowRight className="w-5 h-5 stroke-[2.8]" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-4 bottom-2 text-[11px] text-[#FFF7BA]/90 select-none"
+          >
+            ✦
+          </span>
+
+          <span
+            className="text-[20px] font-black tracking-wide uppercase whitespace-nowrap"
+            style={{ textShadow: '0 2px 3px rgba(18, 66, 24, 0.6)' }}
+          >
+            {hasProgress ? t.continuePlaying : t.play}
+          </span>
+          <span
+            className="text-[15px] font-extrabold text-[#F5FFE8] tabular-nums whitespace-nowrap"
+            style={{ textShadow: '0 1px 2px rgba(18, 66, 24, 0.5)' }}
+          >
+            ({formatStr(t.levelLabel, { lvl: currentLevelNumber })})
+          </span>
+          <Play className="w-5 h-5 fill-[#FFFDF8] text-[#FFFDF8] ml-0.5 shrink-0 drop-shadow-[0_1px_2px_rgba(18,66,24,0.6)]" />
         </button>
 
-        <div className="w-full max-w-[324px] grid grid-cols-2 gap-2.5">
+        {/* Bottom 3 Warm-Cream Beveled Navigation Cards: Harita · Evim · Dükkan */}
+        <div className="w-full max-w-[344px] grid grid-cols-3 gap-2">
           <button
             type="button"
             data-testid="menu-levels-btn"
             onClick={onOpenMap}
-            className="h-12 px-2.5 rounded-[18px] text-[#493012] font-display text-[13px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer casa-btn-honey whitespace-nowrap shrink-0"
+            className="h-[48px] px-2 rounded-[16px] bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC2] hover:brightness-102 border-[2.2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_6px_12px_rgba(52,32,14,0.22),inset_0_2px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] text-[#4B2B14] font-display text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
           >
-            <Map className="w-4 h-4 stroke-[2.6] shrink-0" />
-            <span>{t.levelsMap}</span>
+            <Map className="w-[18px] h-[18px] text-[#CE8234] stroke-[2.4] shrink-0" />
+            <span>{t.mapNav}</span>
           </button>
+
           <button
             type="button"
             data-testid="menu-home-btn"
             onClick={onOpenHome}
-            className="h-12 px-2.5 rounded-[18px] text-[#3A2F26] font-display text-[13px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer casa-btn-cream whitespace-nowrap shrink-0"
+            className="h-[48px] px-2 rounded-[16px] bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC2] hover:brightness-102 border-[2.2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_6px_12px_rgba(52,32,14,0.22),inset_0_2px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] text-[#4B2B14] font-display text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
           >
-            <Home className="w-4 h-4 stroke-[2.6] text-[#3D7A55] shrink-0" />
-            <span>{t.myHome}</span>
+            <Home className="w-[18px] h-[18px] text-[#3E947B] stroke-[2.4] shrink-0" />
+            <span className="truncate">{t.myHome}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="menu-shop-btn"
+            onClick={onOpenShop}
+            className="h-[48px] px-2 rounded-[16px] bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC2] hover:brightness-102 border-[2.2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_6px_12px_rgba(52,32,14,0.22),inset_0_2px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] text-[#4B2B14] font-display text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
+          >
+            <ShoppingBag className="w-[18px] h-[18px] text-[#D85A4B] stroke-[2.4] shrink-0" />
+            <span className="truncate">{t.shop}</span>
           </button>
         </div>
       </div>

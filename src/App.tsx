@@ -1,29 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Clock,
   Flame,
-  Grid3x3,
   Hammer,
   Home,
   Lock,
   Map as MapIcon,
+  Paintbrush,
+  Play,
   Plus,
   Settings,
+  ShoppingBag,
   Shuffle,
   Star,
   Trophy,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { gameAudio } from './game/audio';
 import {
+  BOARD_BACKDROP_IMAGE,
   HOUSES,
   LEVELS,
   getFurnitureById,
   getHouseById,
   getHouseSlotIds,
   getLevelByIndex,
-  getLevelTitle,
   getRoomById,
   isHouseComplete,
   isHouseUnlocked,
@@ -35,15 +36,27 @@ import {
   calculateStreakMultiplier,
   canClaimEarlyWin,
   checkLevelOutcome,
+  checkTimeAttackOutcome,
   createInitialCrates,
   createInitialGrid,
   createInitialStones,
+  getTimeAttackDuration,
 } from './game/matchEngine';
-import { clearProgress, loadProgress, saveProgress } from './game/storage';
+import {
+  clearProgress,
+  getModeProgress,
+  loadProgress,
+  recordModeLevelLaunch,
+  recordModeLevelWin,
+  saveProgress,
+} from './game/storage';
 import {
   AppScreen,
+  BoosterInventory,
   CrateState,
+  ElementType,
   FurnitureSlotDef,
+  GameMode,
   GameOutcome,
   PersistedProgress,
   StoneState,
@@ -51,6 +64,7 @@ import {
   ViewMode,
 } from './game/types';
 import { FurnitureArt } from './components/FurnitureArt';
+import { ElementMiniIcon } from './components/GemTile';
 import { LevelMapModal } from './components/LevelMapModal';
 import {
   HouseCompleteModal,
@@ -58,6 +72,7 @@ import {
   OutOfMovesModal,
   PreLevelBriefModal,
   SettingsModal,
+  ShopModal,
 } from './components/Modals';
 import { PuzzleBoard } from './components/PuzzleBoard';
 import { RoomScene } from './components/RoomScene';
@@ -81,8 +96,9 @@ type ActiveModal =
   | { type: 'brief'; levelIndex: number; returnTo: 'map' | 'none' }
   | { type: 'win' }
   | { type: 'lost' }
+  | { type: 'shop'; returnTo?: 'map' | 'none' }
   | { type: 'houseComplete'; houseId: string }
-  | { type: 'settings' };
+  | { type: 'settings'; returnTo?: 'map' | 'none' };
 
 let flyIdCounter = 1;
 
@@ -95,16 +111,22 @@ export default function App() {
 
   const [progress, setProgress] = useState<PersistedProgress>(initialProgress);
   const lang = progress.language;
+  const gameMode = progress.preferredMode;
+  const activeModeProgress = useMemo(
+    () => getModeProgress(progress, gameMode),
+    [progress, gameMode]
+  );
   const t = getT(lang);
 
   const [screen, setScreen] = useState<AppScreen>(shouldAutostart ? 'playing' : 'title');
   const [viewMode, setViewMode] = useState<ViewMode>('puzzle');
-  const [activeLevelIdx, setActiveLevelIdx] = useState<number>(initialProgress.currentLevelIndex);
+  const [activeLevelIdx, setActiveLevelIdx] = useState<number>(() =>
+    Math.max(0, getModeProgress(initialProgress, initialProgress.preferredMode).currentLevel - 1)
+  );
   const [activeHouseIdx, setActiveHouseIdx] = useState<number>(initialProgress.currentHouseIndex);
   const [activeRoomId, setActiveRoomId] = useState<string>(initialProgress.currentRoomId);
 
   const currentLevel = getLevelByIndex(activeLevelIdx);
-  const currentLevelRoom = getRoomById(currentLevel.roomId);
   const currentHouse = HOUSES[Math.max(0, Math.min(activeHouseIdx, HOUSES.length - 1))];
   const currentRoom = currentHouse.roomIds.includes(activeRoomId)
     ? getRoomById(activeRoomId)
@@ -116,20 +138,29 @@ export default function App() {
   );
   const [stones, setStones] = useState<StoneState[]>(() => createInitialStones(currentLevel));
   const [movesLeft, setMovesLeft] = useState<number>(currentLevel.moves);
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => getTimeAttackDuration(currentLevel));
   const [levelScore, setLevelScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
+  const [chargedElements, setChargedElements] = useState<ElementType[]>([]);
   const [tokensThisLevel, setTokensThisLevel] = useState<number>(0);
   const [discoveredThisLevel, setDiscoveredThisLevel] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<GameOutcome>('playing');
 
+  const outcomeRef = useRef<GameOutcome>('playing');
   const levelScoreRef = useRef(0);
+  const secondsLeftRef = useRef(secondsLeft);
+  useEffect(() => {
+    secondsLeftRef.current = secondsLeft;
+  }, [secondsLeft]);
 
   // Boosters
   const [hammerActive, setHammerActive] = useState(false);
+  const [paintbrushActive, setPaintbrushActive] = useState(false);
   const [shuffleTrigger, setShuffleTrigger] = useState(0);
-  const [bonusMovesFlash, setBonusMovesFlash] = useState(false);
+  const [bonusFlash, setBonusFlash] = useState(false);
+  const [timeBonusBanner, setTimeBonusBanner] = useState<number | null>(null);
 
-  // Strict single-active modal state machine (eliminates any overlap / z-index collision)
+  // Strict single-active modal state machine
   const [selectedSlot, setSelectedSlot] = useState<FurnitureSlotDef | null>(null);
   const [recentlyPlacedId, setRecentlyPlacedId] = useState<string | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>({ type: 'none' });
@@ -138,6 +169,7 @@ export default function App() {
 
   const homeBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const timeBannerTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     gameAudio.setMuted(progress.muted);
@@ -157,7 +189,8 @@ export default function App() {
     } else if (
       activeModal.type === 'settings' ||
       activeModal.type === 'map' ||
-      activeModal.type === 'brief'
+      activeModal.type === 'brief' ||
+      activeModal.type === 'shop'
     ) {
       document.body.dataset.state = 'paused';
     } else if (
@@ -187,26 +220,55 @@ export default function App() {
     }));
   }, []);
 
+  const handleChangeGameMode = useCallback(
+    (mode: GameMode) => {
+      gameAudio.playUiToggle();
+      const targetModeProg = getModeProgress(progress, mode);
+      setProgress((prev) => ({
+        ...prev,
+        preferredMode: mode,
+      }));
+      setActiveModal((prevModal) => {
+        if (prevModal.type !== 'brief') return prevModal;
+        const maxIdx = Math.max(0, targetModeProg.maxUnlockedLevel - 1);
+        if (prevModal.levelIndex > maxIdx) {
+          return {
+            ...prevModal,
+            levelIndex: Math.max(0, Math.min(maxIdx, targetModeProg.currentLevel - 1)),
+          };
+        }
+        return prevModal;
+      });
+    },
+    [progress]
+  );
+
   const launchLevel = useCallback(
     (idx: number) => {
       const safeIdx = Math.max(0, Math.min(idx, LEVELS.length - 1));
       const lvl = getLevelByIndex(safeIdx);
+      const timeDur = getTimeAttackDuration(lvl);
       setActiveLevelIdx(safeIdx);
       setGrid(createInitialGrid(lvl));
       setCrates(createInitialCrates(lvl, new Set(progress.discoveredFurnitureIds)));
       setStones(createInitialStones(lvl));
       setMovesLeft(lvl.moves);
+      setSecondsLeft(timeDur);
+      secondsLeftRef.current = timeDur;
       levelScoreRef.current = 0;
       setLevelScore(0);
       setStreak(0);
+      setChargedElements([]);
       setTokensThisLevel(0);
       setDiscoveredThisLevel([]);
+      outcomeRef.current = 'playing';
       setOutcome('playing');
       setHammerActive(false);
+      setPaintbrushActive(false);
       setActiveModal({ type: 'none' });
       setScreen('playing');
       setViewMode('puzzle');
-      setProgress((prev) => ({ ...prev, currentLevelIndex: safeIdx }));
+      setProgress((prev) => recordModeLevelLaunch(prev, prev.preferredMode, safeIdx + 1));
     },
     [progress.discoveredFurnitureIds]
   );
@@ -214,17 +276,112 @@ export default function App() {
   const openLevelBrief = useCallback((idx: number, returnTo: 'map' | 'none' = 'none') => {
     gameAudio.playUiToggle();
     const safeIdx = Math.max(0, Math.min(idx, LEVELS.length - 1));
-    setOutcome('playing');
     setActiveModal({ type: 'brief', levelIndex: safeIdx, returnTo });
   }, []);
 
   const handleStartFromMenu = useCallback(() => {
     gameAudio.playUiToggle();
     (document.activeElement as HTMLElement | null)?.blur?.();
-    setActiveModal({ type: 'none' });
-    setScreen('playing');
-    setViewMode('puzzle');
-  }, []);
+    const targetIdx = Math.max(0, activeModeProgress.currentLevel - 1);
+    launchLevel(targetIdx);
+  }, [activeModeProgress.currentLevel, launchLevel]);
+
+  const finalizeWin = useCallback(
+    (
+      finalCrates: CrateState[],
+      finalMoves: number,
+      scoreAtFinish: number,
+      finalTimeLeft = secondsLeftRef.current
+    ) => {
+      if (outcomeRef.current !== 'playing') return;
+      outcomeRef.current = 'won';
+      const bonusPoints =
+        gameMode === 'time_attack'
+          ? Math.max(0, finalTimeLeft) * 60
+          : Math.max(0, finalMoves) * 120;
+      const finalLevelScore = scoreAtFinish + bonusPoints;
+      const earnedStars = Math.max(1, calculateStars(finalLevelScore, currentLevel.starThresholds));
+      levelScoreRef.current = finalLevelScore;
+      setLevelScore(finalLevelScore);
+      setOutcome('won');
+      setActiveModal({ type: 'win' });
+      const newIds = finalCrates.filter((c) => !c.isReplayToken).map((c) => c.furnitureId);
+      setDiscoveredThisLevel((prev) => Array.from(new Set([...prev, ...newIds])));
+      gameAudio.playLevelWin();
+
+      setProgress((prev) =>
+        recordModeLevelWin(prev, prev.preferredMode, {
+          levelId: currentLevel.id,
+          finalLevelScore,
+          bonusPoints,
+          earnedStars,
+          discoveredFurnitureIds: newIds,
+        })
+      );
+    },
+    [currentLevel, gameMode]
+  );
+
+  // Zamana Karşı (Time Attack) 1s countdown loop
+  useEffect(() => {
+    if (
+      screen !== 'playing' ||
+      viewMode !== 'puzzle' ||
+      gameMode !== 'time_attack' ||
+      activeModal.type !== 'none' ||
+      outcome !== 'playing'
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        const next = Math.max(0, prev - 1);
+        secondsLeftRef.current = next;
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [screen, viewMode, gameMode, activeModal.type, outcome]);
+
+  // Evaluate Time Attack when clock reaches 0
+  useEffect(() => {
+    if (
+      screen !== 'playing' ||
+      viewMode !== 'puzzle' ||
+      gameMode !== 'time_attack' ||
+      activeModal.type !== 'none' ||
+      outcome !== 'playing'
+    ) {
+      return;
+    }
+    if (secondsLeft <= 0) {
+      const nextOutcome = checkTimeAttackOutcome(
+        0,
+        crates,
+        currentLevel.starThresholds,
+        levelScoreRef.current
+      );
+      if (nextOutcome === 'won') {
+        finalizeWin(crates, movesLeft, levelScoreRef.current, 0);
+      } else {
+        outcomeRef.current = 'lost';
+        setOutcome('lost');
+        setActiveModal({ type: 'lost' });
+        gameAudio.playOutOfMoves();
+      }
+    }
+  }, [
+    secondsLeft,
+    screen,
+    viewMode,
+    gameMode,
+    activeModal.type,
+    outcome,
+    crates,
+    currentLevel.starThresholds,
+    movesLeft,
+    finalizeWin,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -244,11 +401,15 @@ export default function App() {
       if (e.key === 'Escape') {
         if (hammerActive) {
           setHammerActive(false);
+        } else if (paintbrushActive) {
+          setPaintbrushActive(false);
         } else if (selectedSlot) {
           setSelectedSlot(null);
         } else if (activeModal.type === 'brief') {
           setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' });
-        } else if (activeModal.type === 'map' || activeModal.type === 'settings') {
+        } else if (activeModal.type === 'shop' || activeModal.type === 'settings') {
+          setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' });
+        } else if (activeModal.type === 'map') {
           setActiveModal({ type: 'none' });
         } else if (screen === 'playing' && activeModal.type === 'none' && outcome === 'playing') {
           setActiveModal({ type: 'settings' });
@@ -257,7 +418,15 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, handleStartFromMenu, hammerActive, selectedSlot, activeModal, outcome]);
+  }, [
+    screen,
+    handleStartFromMenu,
+    hammerActive,
+    paintbrushActive,
+    selectedSlot,
+    activeModal,
+    outcome,
+  ]);
 
   const discoveredSet = useMemo(
     () => new Set(progress.discoveredFurnitureIds),
@@ -272,8 +441,8 @@ export default function App() {
   );
 
   const totalStarsEarned = useMemo(
-    () => Object.values(progress.levelStars).reduce((a, b) => a + b, 0),
-    [progress.levelStars]
+    () => Object.values(activeModeProgress.stars).reduce((a, b) => a + b, 0),
+    [activeModeProgress.stars]
   );
   const maxTotalStars = LEVELS.length * 3;
 
@@ -297,59 +466,7 @@ export default function App() {
   const canClaimWin =
     outcome === 'playing' &&
     canClaimEarlyWin(levelScore, currentLevel.starThresholds) &&
-    movesLeft > 0;
-
-  const finalizeWin = useCallback(
-    (finalCrates: CrateState[], finalMoves: number, scoreAtFinish: number) => {
-      const moveBonus = finalMoves * 120;
-      const finalLevelScore = scoreAtFinish + moveBonus;
-      const earnedStars = Math.max(1, calculateStars(finalLevelScore, currentLevel.starThresholds));
-      levelScoreRef.current = finalLevelScore;
-      setLevelScore(finalLevelScore);
-      setOutcome('won');
-      setActiveModal({ type: 'win' });
-      const newIds = finalCrates.filter((c) => !c.isReplayToken).map((c) => c.furnitureId);
-      setDiscoveredThisLevel((prev) => Array.from(new Set([...prev, ...newIds])));
-      gameAudio.playLevelWin();
-
-      setProgress((prev) => {
-        const prevStars = prev.levelStars[currentLevel.id] ?? 0;
-        const gotNewThreeStar = earnedStars === 3 && prevStars < 3;
-        const completedLevelIds = prev.completedLevelIds.includes(currentLevel.id)
-          ? prev.completedLevelIds
-          : [...prev.completedLevelIds, currentLevel.id];
-        const discovered = new Set(prev.discoveredFurnitureIds);
-        finalCrates.forEach((c) => {
-          if (!c.isReplayToken) discovered.add(c.furnitureId);
-        });
-        const bestForLevel = Math.max(prev.levelBestScores[currentLevel.id] ?? 0, finalLevelScore);
-        const totalScore = prev.score + moveBonus;
-        return {
-          ...prev,
-          completedLevelIds,
-          discoveredFurnitureIds: Array.from(discovered),
-          levelStars: {
-            ...prev.levelStars,
-            [currentLevel.id]: Math.max(prevStars, earnedStars),
-          },
-          levelBestScores: {
-            ...prev.levelBestScores,
-            [currentLevel.id]: bestForLevel,
-          },
-          boosters: gotNewThreeStar
-            ? { ...prev.boosters, hammer: prev.boosters.hammer + 1 }
-            : prev.boosters,
-          highestLevelUnlocked: Math.min(
-            LEVELS.length - 1,
-            Math.max(prev.highestLevelUnlocked, activeLevelIdx + 1)
-          ),
-          score: totalScore,
-          highScore: Math.max(prev.highScore, totalScore),
-        };
-      });
-    },
-    [activeLevelIdx, currentLevel]
-  );
+    (gameMode === 'time_attack' ? secondsLeft > 0 : movesLeft > 0);
 
   const handleFurnitureDiscovered = useCallback(
     (furnitureId: string, isReplayToken: boolean, originRect: DOMRect) => {
@@ -406,24 +523,53 @@ export default function App() {
     setStreak((prev) => (hadMatch ? prev + 1 : 0));
   }, []);
 
+  const handleFusionChestBurst = useCallback(() => {
+    setTokensThisLevel((n) => n + 1);
+    setProgress((prev) => ({
+      ...prev,
+      blueprintTokens: prev.blueprintTokens + 1,
+    }));
+    showToast(`${t.elementalFusionBanner} +1 ${t.tokens}`);
+  }, [showToast, t.elementalFusionBanner, t.tokens]);
+
+  const handleTimeBonus = useCallback((bonusSec: number) => {
+    if (bonusSec <= 0) return;
+    setSecondsLeft((prev) => {
+      const next = prev + bonusSec;
+      secondsLeftRef.current = next;
+      return next;
+    });
+    setTimeBonusBanner(bonusSec);
+    if (timeBannerTimerRef.current) window.clearTimeout(timeBannerTimerRef.current);
+    timeBannerTimerRef.current = window.setTimeout(() => {
+      setTimeBonusBanner(null);
+    }, 850);
+  }, []);
+
   const handleTurnSettled = useCallback(
     (finalCrates: CrateState[], finalMoves: number) => {
+      if (outcomeRef.current !== 'playing') return;
       const liveScore = levelScoreRef.current;
-      const nextOutcome = checkLevelOutcome(
-        finalMoves,
-        finalCrates,
-        currentLevel.starThresholds,
-        liveScore
-      );
+      const nextOutcome =
+        gameMode === 'time_attack'
+          ? checkTimeAttackOutcome(
+              secondsLeftRef.current,
+              finalCrates,
+              currentLevel.starThresholds,
+              liveScore
+            )
+          : checkLevelOutcome(finalMoves, finalCrates, currentLevel.starThresholds, liveScore);
+
       if (nextOutcome === 'won') {
-        finalizeWin(finalCrates, finalMoves, liveScore);
+        finalizeWin(finalCrates, finalMoves, liveScore, secondsLeftRef.current);
       } else if (nextOutcome === 'lost') {
+        outcomeRef.current = 'lost';
         setOutcome('lost');
         setActiveModal({ type: 'lost' });
         gameAudio.playOutOfMoves();
       }
     },
-    [currentLevel.starThresholds, finalizeWin]
+    [currentLevel.starThresholds, finalizeWin, gameMode]
   );
 
   // Boosters
@@ -435,10 +581,23 @@ export default function App() {
       return;
     }
     gameAudio.playUiToggle();
+    setPaintbrushActive(false);
     setHammerActive((prev) => !prev);
   }, [outcome, progress.boosters.hammer, showToast, t.noHammer]);
 
-  const handleUseExtraMoves = useCallback(() => {
+  const handleTogglePaintbrush = useCallback(() => {
+    if (outcome !== 'playing') return;
+    if (progress.boosters.paintbrush <= 0) {
+      gameAudio.playInvalid();
+      showToast(t.noPaintbrush);
+      return;
+    }
+    gameAudio.playUiToggle();
+    setHammerActive(false);
+    setPaintbrushActive((prev) => !prev);
+  }, [outcome, progress.boosters.paintbrush, showToast, t.noPaintbrush]);
+
+  const handleUseExtraMovesOrTime = useCallback(() => {
     if (progress.boosters.extraMoves <= 0) {
       gameAudio.playInvalid();
       showToast(t.noExtraMoves);
@@ -449,15 +608,33 @@ export default function App() {
       ...prev,
       boosters: { ...prev.boosters, extraMoves: Math.max(0, prev.boosters.extraMoves - 1) },
     }));
-    setMovesLeft((m) => m + 5);
-    setBonusMovesFlash(true);
+    if (gameMode === 'time_attack') {
+      setSecondsLeft((s) => {
+        const next = s + 10;
+        secondsLeftRef.current = next;
+        return next;
+      });
+      showToast(t.extraTimeAdded);
+    } else {
+      setMovesLeft((m) => m + 5);
+      showToast(t.extraMovesAdded);
+    }
+    setBonusFlash(true);
     if (outcome === 'lost') {
+      outcomeRef.current = 'playing';
       setOutcome('playing');
       setActiveModal({ type: 'none' });
     }
-    window.setTimeout(() => setBonusMovesFlash(false), 650);
-    showToast(t.extraMovesAdded);
-  }, [progress.boosters.extraMoves, outcome, showToast, t.extraMovesAdded, t.noExtraMoves]);
+    window.setTimeout(() => setBonusFlash(false), 650);
+  }, [
+    progress.boosters.extraMoves,
+    gameMode,
+    outcome,
+    showToast,
+    t.extraTimeAdded,
+    t.extraMovesAdded,
+    t.noExtraMoves,
+  ]);
 
   const handleUseShuffle = useCallback(() => {
     if (outcome !== 'playing') return;
@@ -467,12 +644,37 @@ export default function App() {
       return;
     }
     setHammerActive(false);
+    setPaintbrushActive(false);
     setProgress((prev) => ({
       ...prev,
       boosters: { ...prev.boosters, shuffle: Math.max(0, prev.boosters.shuffle - 1) },
     }));
     setShuffleTrigger((n) => n + 1);
   }, [outcome, progress.boosters.shuffle, showToast, t.noShuffle]);
+
+  const handleBuyBooster = useCallback(
+    (boosterKey: keyof BoosterInventory, cost: number) => {
+      if (progress.blueprintTokens < cost) {
+        gameAudio.playInvalid();
+        showToast(t.notEnoughTokens);
+        return;
+      }
+      gameAudio.playBooster();
+      setProgress((prev) => {
+        if (prev.blueprintTokens < cost) return prev;
+        return {
+          ...prev,
+          blueprintTokens: prev.blueprintTokens - cost,
+          boosters: {
+            ...prev.boosters,
+            [boosterKey]: (prev.boosters[boosterKey] ?? 0) + 1,
+          },
+        };
+      });
+      showToast(t.boosterBought);
+    },
+    [progress.blueprintTokens, showToast, t.boosterBought, t.notEnoughTokens]
+  );
 
   const handleChooseStyle = useCallback((slotId: string, styleIndex: number) => {
     gameAudio.playPlaceFurniture();
@@ -493,6 +695,7 @@ export default function App() {
         completedHouses.add(furn.houseId);
         nextBoosters = {
           hammer: prev.boosters.hammer + 1,
+          paintbrush: prev.boosters.paintbrush + 1,
           extraMoves: prev.boosters.extraMoves + 1,
           shuffle: prev.boosters.shuffle + 1,
         };
@@ -556,17 +759,23 @@ export default function App() {
     setActiveRoomId(HOUSES[0].roomIds[0]);
     setActiveLevelIdx(0);
     const lvl0 = getLevelByIndex(0);
+    const dur0 = getTimeAttackDuration(lvl0);
     setGrid(createInitialGrid(lvl0));
     setCrates(createInitialCrates(lvl0));
     setStones(createInitialStones(lvl0));
     setMovesLeft(lvl0.moves);
+    setSecondsLeft(dur0);
+    secondsLeftRef.current = dur0;
     levelScoreRef.current = 0;
     setLevelScore(0);
     setStreak(0);
+    setChargedElements([]);
     setTokensThisLevel(0);
     setDiscoveredThisLevel([]);
+    outcomeRef.current = 'playing';
     setOutcome('playing');
     setHammerActive(false);
+    setPaintbrushActive(false);
     setSelectedSlot(null);
     setActiveModal({ type: 'none' });
     setViewMode('puzzle');
@@ -574,12 +783,20 @@ export default function App() {
   }, [lang, showToast, t.progressReset]);
 
   const hasSavedProgress =
-    progress.score > 0 ||
-    progress.discoveredFurnitureIds.length > 0 ||
-    progress.currentLevelIndex > 0;
+    activeModeProgress.completedLevels.length > 0 ||
+    activeModeProgress.currentLevel > 1 ||
+    activeModeProgress.maxUnlockedLevel > 1 ||
+    Object.keys(activeModeProgress.bestScores).length > 0;
 
   const briefLevelDef =
     activeModal.type === 'brief' ? getLevelByIndex(activeModal.levelIndex) : null;
+
+  const isTimeMode = gameMode === 'time_attack';
+  const counterUrgent = isTimeMode ? secondsLeft <= 15 : movesLeft <= 4;
+
+  // Primary goal furniture icon for center HUD card
+  const primaryGoalCrate = crates.find((c) => !c.opened) ?? crates[0];
+  const primaryGoalFurn = primaryGoalCrate ? getFurnitureById(primaryGoalCrate.furnitureId) : null;
 
   return (
     <div className="w-full h-[100dvh] flex items-center justify-center bg-gradient-to-br from-[#DED2BF] via-[#ECE3D5] to-[#D9CBB5] sm:p-4 overflow-hidden">
@@ -587,15 +804,19 @@ export default function App() {
         {screen === 'title' ? (
           <TitleScreen
             lang={lang}
+            gameMode={gameMode}
             hasProgress={hasSavedProgress}
             totalStars={totalStarsEarned}
             maxStars={maxTotalStars}
+            blueprintTokens={progress.blueprintTokens}
+            unplacedCount={unplacedCount}
             currentHouseName={currentHouse.name[lang]}
             currentRoomName={currentRoom.name[lang]}
             currentHouseFurnished={currentHouseFurnishedCount}
             currentHouseTotal={currentHouseTotal}
-            currentLevelNumber={currentLevel.id}
+            currentLevelNumber={activeModeProgress.currentLevel}
             onToggleLanguage={toggleLanguage}
+            onChangeGameMode={handleChangeGameMode}
             onPlay={handleStartFromMenu}
             onOpenMap={() => {
               gameAudio.playUiToggle();
@@ -607,238 +828,345 @@ export default function App() {
               setScreen('playing');
               setViewMode('home');
             }}
+            onOpenShop={() => {
+              gameAudio.playUiToggle();
+              setActiveModal({ type: 'shop', returnTo: 'none' });
+            }}
             onOpenSettings={() => {
               gameAudio.playUiToggle();
-              setActiveModal({ type: 'settings' });
+              setActiveModal({ type: 'settings', returnTo: 'none' });
             }}
           />
         ) : (
           <>
-            {/* Compact Commercial Top Bar */}
-            <header className="relative z-20 px-3 py-2 shrink-0 bg-[#FFFDF8] border-b-[2px] border-[#C9B7A0] shadow-[0_2px_8px_rgba(68,50,34,0.06)]">
+            {/* Main Play Area (Sunlit Garden-Window Backdrop for Puzzle, or 4-House Interior for My Home) */}
+            <section className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-gradient-to-b from-[#F4ECDF] via-[#EFE5D6] to-[#E6D9C5]">
               {viewMode === 'puzzle' ? (
-                <div className="flex items-center justify-between gap-2">
-                  {/* Moves Counter */}
+                <div className="relative w-full h-full flex flex-col items-center justify-between pt-3 pb-2 px-2.5 overflow-hidden">
+                  {/* Warm Sunlit Garden-Window Living Room Backdrop */}
+                  <img
+                    src={BOARD_BACKDROP_IMAGE}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+                  />
                   <div
-                    className={`relative flex flex-col items-center justify-center min-w-[58px] px-2 py-1 rounded-[16px] border-[2px] ${
-                      movesLeft <= 4
-                        ? 'bg-gradient-to-b from-[#D96F5D] to-[#A84031] border-[#66251C] shadow-[0_3px_0_#592018]'
-                        : 'bg-gradient-to-b from-[#5A4738] to-[#3B2E24] border-[#2C221A] shadow-[0_3px_0_#261D16]'
-                    } ${bonusMovesFlash ? 'scale-110 transition-transform' : ''}`}
-                  >
-                    <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#F2E6D6] leading-none">
-                      {t.moves}
-                    </span>
-                    <span
-                      data-testid="moves-count"
-                      className={`font-display text-2xl font-extrabold leading-none mt-0.5 tabular-nums text-[#FFFDF8] ${
-                        movesLeft <= 4 ? 'anim-urgent' : ''
-                      }`}
-                    >
-                      {movesLeft}
-                    </span>
-                  </div>
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(255,248,236,0.28) 0%, rgba(255,246,232,0.12) 45%, rgba(44,30,18,0.22) 100%)',
+                    }}
+                  />
 
-                  {/* Level / Score / Target / Chests */}
-                  <div className="flex-1 min-w-0 flex flex-col items-start px-2.5 py-1 rounded-[16px] bg-[#F5EDE1] border-[1.5px] border-[#D8C9B5]">
-                    <div className="flex items-center gap-1.5 w-full">
-                      <span className="font-display text-xs font-extrabold text-[#3A2F26] whitespace-nowrap tabular-nums">
-                        {t.lvl} {currentLevel.id}
+                  {/* Top Peach-Salmon Beveled HUD Card + Overlapping 4 Circular Blue Boosters */}
+                  <div className="relative z-10 w-full max-w-[404px] shrink-0 pt-2">
+                    {/* Coral Level Banner Pill overlapping top border */}
+                    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-20 px-4 h-[26px] rounded-full bg-gradient-to-b from-[#FF8C73] to-[#D94D38] border-[2px] border-[#8A291B] shadow-[0_3px_0_rgba(104,28,16,0.42)] flex items-center gap-1.5 whitespace-nowrap">
+                      <span className="font-display text-xs font-extrabold text-white tracking-wide drop-shadow-[0_1px_1px_rgba(80,18,8,0.6)]">
+                        {formatStr(t.levelLabel, { lvl: currentLevel.id })}
                       </span>
-                      <span className="text-[#C7B6A0]">·</span>
-                      <span
-                        data-testid="puzzle-score"
-                        className="font-display text-sm font-extrabold text-[#3D7A55] tabular-nums truncate"
+                      {isTimeMode && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-[#245EB8] text-[9px] font-extrabold text-white inline-flex items-center gap-0.5">
+                          <Clock className="w-2.5 h-2.5" />
+                          {t.timeAttackMode}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Peach-Salmon HUD Card */}
+                    <div className="relative rounded-[24px] bg-gradient-to-b from-[#FFD2C1] via-[#FBB7A3] to-[#F39F88] border-[2.5px] border-[#C46B55] shadow-[0_5px_0_rgba(145,68,50,0.34),inset_0_2px_0_rgba(255,255,255,0.68)] px-2.5 pt-3.5 pb-6 flex items-center gap-2">
+                      {/* Left: Curved 1-2-3 Star Tube */}
+                      <VerticalStarMeter
+                        score={levelScore}
+                        thresholds={currentLevel.starThresholds}
+                        onStarEarned={(idx) => gameAudio.playStarEarned(idx)}
+                      />
+
+                      {/* Center: Warm Cream Elemental Target & Score Panel */}
+                      <div className="flex-1 min-w-0 rounded-[18px] bg-gradient-to-b from-[#FFF9EE] to-[#F8E7CE] border-[2px] border-[#C99B7B] shadow-[inset_0_2px_4px_rgba(130,86,52,0.12)] px-2 py-1.5 flex items-center gap-2">
+                        {/* Crate / Furniture Mini Emblem */}
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#E5A456] to-[#B06C28] border-[2px] border-[#784314] shadow-[0_2px_0_#63350D] p-1 flex items-center justify-center shrink-0">
+                          {primaryGoalFurn ? (
+                            <FurnitureArt
+                              kind={primaryGoalFurn.kind}
+                              style={primaryGoalFurn.styles[0]}
+                            />
+                          ) : (
+                            <Star className="w-5 h-5 fill-[#FFE58F] text-[#7A4B0C]" />
+                          )}
+                        </div>
+
+                        {/* Elemental Fusion Formula, Target Score & Live Progress */}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] font-display font-black text-[#6E3614] leading-tight truncate">
+                            {t.elementalGoal}
+                          </div>
+
+                          {/* Visual 4-Element Nexus Formula Bar */}
+                          <div
+                            data-testid="fusion-nexus-bar"
+                            aria-label={`${t.fireName} + ${t.waterName} + ${t.earthName} + ${t.airName} = ${t.nexusName}`}
+                            className="flex items-center gap-0.5 mt-0.5"
+                          >
+                            {(['fire', 'water', 'earth', 'air'] as const).map((el, idx) => {
+                              const lit = chargedElements.includes(el);
+                              const elLabel =
+                                el === 'fire'
+                                  ? t.fireName
+                                  : el === 'water'
+                                    ? t.waterName
+                                    : el === 'earth'
+                                      ? t.earthName
+                                      : t.airName;
+                              return (
+                                <div key={el} className="flex items-center gap-0.5">
+                                  {idx > 0 && (
+                                    <span className="text-[9px] font-black text-[#9A6E4E] leading-none">
+                                      +
+                                    </span>
+                                  )}
+                                  <span
+                                    title={elLabel}
+                                    data-element-lit={lit ? 'true' : 'false'}
+                                    className={`w-[18px] h-[18px] rounded-full flex items-center justify-center border transition-all ${
+                                      lit
+                                        ? 'bg-[#FFE7B3] border-[#D9821E] scale-110 shadow-[0_0_6px_rgba(240,170,40,0.75)]'
+                                        : 'bg-[#F0E0C8]/75 border-[#CEB497] opacity-60'
+                                    }`}
+                                  >
+                                    <ElementMiniIcon element={el} className="w-3.5 h-3.5" />
+                                  </span>
+                                </div>
+                              );
+                            })}
+                            <span className="text-[9px] font-black text-[#9A6E4E] leading-none mx-0.5">
+                              =
+                            </span>
+                            <span
+                              title={t.nexusName}
+                              className={`w-[19px] h-[19px] rounded-full flex items-center justify-center border transition-all ${
+                                chargedElements.length >= 3
+                                  ? 'bg-[#FFF3BF] border-[#C97C16] shadow-[0_0_8px_rgba(255,204,70,0.85)]'
+                                  : 'bg-[#EFE0CB] border-[#C7A987]'
+                              }`}
+                            >
+                              <ElementMiniIcon element="ether" className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1 mt-1 leading-none flex-wrap">
+                            <span
+                              data-testid="puzzle-score"
+                              className="font-display text-[11px] font-extrabold text-[#2F7A4A] tabular-nums"
+                            >
+                              {levelScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                            </span>
+                            <span className="text-[#B89D82] text-[10px]">/</span>
+                            <span
+                              data-testid="target-score-label"
+                              className={`font-display text-[11px] font-black tabular-nums ${
+                                currentStars >= 1 ? 'text-[#2F7A4A]' : 'text-[#4B2B11]'
+                              }`}
+                            >
+                              {currentLevel.starThresholds[0].toLocaleString(
+                                lang === 'tr' ? 'tr-TR' : 'en-US'
+                              )}{' '}
+                              {t.scoreUnit}
+                            </span>
+                            <span className="text-[#C7B099]">·</span>
+                            <span
+                              data-testid="crates-progress"
+                              className="text-[10px] font-extrabold text-[#8E5718] tabular-nums whitespace-nowrap"
+                            >
+                              {t.crates}: {foundInLevelCount}/{totalInLevelCount}
+                            </span>
+                          </div>
+
+                          {(streak >= 2 || canClaimWin) && (
+                            <div className="flex items-center gap-1 mt-1 flex-wrap">
+                              {streak >= 2 && (
+                                <span
+                                  data-testid="streak-badge"
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#F9E3C2] border border-[#D49A48] text-[9px] font-display font-extrabold text-[#8A5414] tabular-nums"
+                                >
+                                  <Flame className="w-2.5 h-2.5 fill-[#D9822B] text-[#8A5414]" />
+                                  {t.comboWord} {streakMultiplier}×!
+                                </span>
+                              )}
+                              {canClaimWin && (
+                                <button
+                                  type="button"
+                                  data-testid="claim-win-btn"
+                                  onClick={() =>
+                                    finalizeWin(
+                                      crates,
+                                      movesLeft,
+                                      levelScoreRef.current,
+                                      secondsLeftRef.current
+                                    )
+                                  }
+                                  className="px-2 py-0.5 rounded-md bg-[#3D7A55] hover:bg-[#316345] border border-[#224730] text-white font-display font-extrabold text-[9px] inline-flex items-center gap-0.5 shadow-xs cursor-pointer animate-pulse"
+                                >
+                                  <Trophy className="w-2.5 h-2.5" />
+                                  {t.claimWinBtn}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right: Circular Moves or Timer Medallion */}
+                      <div
+                        className={`relative w-[68px] h-[68px] rounded-full border-[3.5px] flex flex-col items-center justify-center shrink-0 transition-transform ${
+                          isTimeMode
+                            ? counterUrgent
+                              ? 'bg-gradient-to-b from-[#FF8B78] to-[#D6422F] border-[#FFFDF8] ring-2 ring-[#8A1F12] shadow-[0_4px_0_#7A1B10]'
+                              : 'bg-gradient-to-b from-[#72B7FF] to-[#2F75DF] border-[#FFFDF8] ring-2 ring-[#1D4E9E] shadow-[0_4px_0_#1D4E9E]'
+                            : counterUrgent
+                              ? 'bg-gradient-to-b from-[#FFE6E0] to-[#F6B7AB] border-[#D6422F] shadow-[0_4px_0_#9E2C1E]'
+                              : 'bg-gradient-to-b from-[#FFFDF8] to-[#FCEBDB] border-[#E87C64] shadow-[0_4px_0_#B55640]'
+                        } ${bonusFlash ? 'scale-110' : ''}`}
                       >
-                        {levelScore} {t.pts}
-                      </span>
-                      {streak >= 2 && (
                         <span
-                          data-testid="streak-badge"
-                          className="ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#F9E8CE] border border-[#D49A48] text-[10px] font-display font-extrabold text-[#8A5414] tabular-nums shrink-0"
+                          data-testid="moves-count"
+                          className={`font-display text-[26px] font-black leading-none tabular-nums ${
+                            isTimeMode
+                              ? 'text-white drop-shadow-[0_1px_2px_rgba(12,34,76,0.45)]'
+                              : counterUrgent
+                                ? 'text-[#B82818]'
+                                : 'text-[#5C2E20]'
+                          } ${counterUrgent ? 'anim-urgent' : ''}`}
                         >
-                          <Flame className="w-2.5 h-2.5 fill-[#D9822B] text-[#8A5414]" />
-                          {streakMultiplier}×
+                          {isTimeMode ? secondsLeft : movesLeft}
                         </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 w-full text-[10px] font-bold tabular-nums">
-                      <span
-                        data-testid="target-score-label"
-                        className={currentStars >= 1 ? 'text-[#3D7A55]' : 'text-[#6E5B49]'}
-                      >
-                        {t.target}: {currentLevel.starThresholds[0]}
-                      </span>
-                      <span className="text-[#C7B6A0]">|</span>
-                      <span
-                        data-testid="crates-progress"
-                        className="text-[#9E691D] whitespace-nowrap"
-                      >
-                        {t.crates}: {foundInLevelCount}/{totalInLevelCount}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Utility Icons */}
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      aria-label={progress.muted ? 'Unmute' : 'Mute'}
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        setProgress((prev) => ({ ...prev, muted: !prev.muted }));
-                      }}
-                      className="w-10 h-10 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] border-[1.8px] border-[#7D6652] text-[#3A2F26] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
-                    >
-                      {progress.muted ? (
-                        <VolumeX className="w-4 h-4 text-[#CC5E4B]" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      aria-label={t.settings}
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        setActiveModal({ type: 'settings' });
-                      }}
-                      className="w-10 h-10 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] border-[1.8px] border-[#7D6652] text-[#3A2F26] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
-                    >
-                      <Settings className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h1 className="font-display text-sm font-extrabold text-[#3A2F26] truncate leading-tight">
-                        {currentHouse.name[lang]} · {currentRoom.name[lang]}
-                      </h1>
-                      <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums mt-0.5">
-                        <span data-testid="room-progress-label" className="text-[#3D7A55]">
-                          {t.roomProgress}: {currentRoomFurnishedCount}/{currentRoomTotal}
+                        <span
+                          className={`text-[9px] font-display font-extrabold leading-none mt-0.5 ${
+                            isTimeMode
+                              ? 'text-[#EBF5FF]'
+                              : counterUrgent
+                                ? 'text-[#8F2115]'
+                                : 'text-[#7A4A3B]'
+                          }`}
+                        >
+                          {isTimeMode ? t.secondsShort : t.moves}
                         </span>
-                        <span className="text-[#C7B6A0]">·</span>
-                        <span data-testid="house-progress-label" className="text-[#A46E1B]">
-                          {t.houseProgress}: {currentHouseFurnishedCount}/{currentHouseTotal}
-                        </span>
+                        {timeBonusBanner !== null && isTimeMode && (
+                          <span className="absolute -bottom-2 px-1.5 py-0.5 rounded-full bg-[#369C57] border border-white text-white text-[9px] font-display font-black shadow-md anim-modal-pop">
+                            +{timeBonusBanner}
+                            {t.secondsShort}
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {progress.blueprintTokens > 0 && (
-                        <span className="px-2 py-1 rounded-xl bg-[#FCF2DC] border-[1.8px] border-[#D49F4F] text-[#7A5114] text-[11px] font-display font-extrabold tabular-nums">
-                          {progress.blueprintTokens}
-                        </span>
-                      )}
+
+                    {/* 4 Glossy Circular Blue Booster Buttons Overlapping Peach HUD Bottom Rim */}
+                    <div className="relative z-20 -mt-5 flex items-center justify-center gap-3.5 px-4">
+                      {/* 1. Shuffle */}
                       <button
                         type="button"
-                        tabIndex={-1}
-                        aria-label={t.settings}
-                        onClick={(e) => {
-                          e.currentTarget.blur();
-                          setActiveModal({ type: 'settings' });
-                        }}
-                        className="w-10 h-10 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] border-[1.8px] border-[#7D6652] text-[#3A2F26] flex items-center justify-center cursor-pointer"
+                        data-testid="booster-shuffle"
+                        aria-label={t.shuffle}
+                        title={t.shuffle}
+                        onClick={handleUseShuffle}
+                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                          progress.boosters.shuffle > 0
+                            ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
+                            : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                        }`}
                       >
-                        <Settings className="w-4 h-4" />
+                        <Shuffle className="w-5 h-5 stroke-[2.5]" />
+                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                          {progress.boosters.shuffle}
+                        </span>
+                      </button>
+
+                      {/* 2. Hammer */}
+                      <button
+                        type="button"
+                        data-testid="booster-hammer"
+                        aria-label={t.hammer}
+                        title={t.hammer}
+                        onClick={handleToggleHammer}
+                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                          hammerActive
+                            ? 'bg-gradient-to-b from-[#FFE270] to-[#D98418] border-[#FFFDF8] ring-4 ring-[#F6C84C] text-[#472706] shadow-[0_4px_0_#8C4B06] scale-105'
+                            : progress.boosters.hammer > 0
+                              ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
+                              : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                        }`}
+                      >
+                        <Hammer className="w-5 h-5 stroke-[2.5]" />
+                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                          {progress.boosters.hammer}
+                        </span>
+                      </button>
+
+                      {/* 3. Paintbrush */}
+                      <button
+                        type="button"
+                        data-testid="booster-paintbrush"
+                        aria-label={t.paintbrush}
+                        title={t.paintbrush}
+                        onClick={handleTogglePaintbrush}
+                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                          paintbrushActive
+                            ? 'bg-gradient-to-b from-[#DC9EFF] to-[#8C37C9] border-[#FFFDF8] ring-4 ring-[#D99EFF] text-white shadow-[0_4px_0_#591D87] scale-105'
+                            : progress.boosters.paintbrush > 0
+                              ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
+                              : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                        }`}
+                      >
+                        <Paintbrush className="w-5 h-5 stroke-[2.5]" />
+                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                          {progress.boosters.paintbrush}
+                        </span>
+                      </button>
+
+                      {/* 4. +5 Moves / +10s */}
+                      <button
+                        type="button"
+                        data-testid="booster-extra-moves"
+                        aria-label={isTimeMode ? t.extraTime : t.extraMoves}
+                        title={isTimeMode ? t.extraTime : t.extraMoves}
+                        onClick={handleUseExtraMovesOrTime}
+                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                          progress.boosters.extraMoves > 0
+                            ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
+                            : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                        }`}
+                      >
+                        <span className="font-display text-xs font-black tracking-tight flex items-center">
+                          <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                          {isTimeMode ? '10s' : '5'}
+                        </span>
+                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                          {progress.boosters.extraMoves}
+                        </span>
                       </button>
                     </div>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-[#E5D9C7] border-[1.5px] border-[#9C8770] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#6BAE82] to-[#3D7A55] transition-all duration-300"
-                      style={{
-                        width: `${Math.round((currentHouseFurnishedCount / Math.max(1, currentHouseTotal)) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-            </header>
 
-            {/* Main Play Area */}
-            <section className="relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden bg-gradient-to-b from-[#F4ECDF] via-[#EFE5D6] to-[#E6D9C5]">
-              {viewMode === 'puzzle' ? (
-                <div className="w-full h-full flex flex-col items-center justify-between py-2.5 px-2.5">
-                  {/* Objective Strip */}
-                  <div className="w-full max-w-[404px] flex flex-col items-center gap-1.5 shrink-0">
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#75614F] font-bold">
-                      <span>{currentLevelRoom.name[lang]}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#3A2F26]">{getLevelTitle(currentLevel, lang)}</span>
-                      {canClaimWin && (
-                        <button
-                          type="button"
-                          data-testid="claim-win-btn"
-                          onClick={() => finalizeWin(crates, movesLeft, levelScoreRef.current)}
-                          className="ml-2 px-2.5 py-0.5 rounded-lg bg-[#3D7A55] hover:bg-[#316345] border-[1.5px] border-[#224730] text-white font-display font-extrabold text-[10px] inline-flex items-center gap-1 shadow-sm cursor-pointer animate-pulse"
-                        >
-                          <Trophy className="w-3 h-3" />
-                          {t.claimWinBtn}
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                      {crates.map((crate) => {
-                        const furn = getFurnitureById(crate.furnitureId);
-                        if (!furn) return null;
-                        return (
-                          <div
-                            key={`obj-${crate.id}`}
-                            className={`flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-2xl border-[2px] transition-all ${
-                              crate.opened
-                                ? 'bg-[#E9F2EB] border-[#3D7A55] text-[#285238]'
-                                : 'bg-[#FFFDF8] border-[#C9913B] text-[#3A2F26] shadow-[0_2px_0_rgba(140,94,30,0.3)]'
-                            }`}
-                          >
-                            <div
-                              className={`w-6 h-6 rounded-lg p-0.5 flex items-center justify-center shrink-0 ${
-                                crate.opened ? 'bg-[#D6E9DC]' : 'bg-[#FAF0D9]'
-                              }`}
-                            >
-                              <FurnitureArt kind={furn.kind} style={furn.styles[0]} />
-                            </div>
-                            <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">
-                              {crate.isReplayToken ? t.tokens : furn.name[lang]}
-                            </span>
-                            {crate.opened ? (
-                              <span className="w-4 h-4 rounded-full bg-[#3D7A55] text-white flex items-center justify-center shrink-0">
-                                <Check className="w-2.5 h-2.5 stroke-[3]" />
-                              </span>
-                            ) : (
-                              <span className="text-[10px] font-extrabold text-[#593A0C] bg-[#F5D99D] border border-[#9E6B24] px-1 rounded-md tabular-nums">
-                                {crate.hp}×
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Board + Vertical Brass Star Meter */}
-                  <div className="w-full max-w-[408px] px-1 flex items-center justify-center gap-2.5 my-auto">
-                    <VerticalStarMeter
-                      score={levelScore}
-                      thresholds={currentLevel.starThresholds}
-                      onStarEarned={(idx) => gameAudio.playStarEarned(idx)}
-                    />
+                  {/* Dark Espresso-Walnut Framed Match-3 Board */}
+                  <div className="relative z-10 w-full max-w-[404px] flex-1 min-h-0 flex flex-col items-center justify-center my-1">
                     <PuzzleBoard
-                      key={currentLevel.id}
+                      key={`${currentLevel.id}-${gameMode}`}
                       lang={lang}
                       level={currentLevel}
+                      gameMode={gameMode}
                       grid={grid}
                       crates={crates}
                       stones={stones}
                       disabled={outcome !== 'playing' || activeModal.type !== 'none'}
                       hammerActive={hammerActive}
+                      paintbrushActive={paintbrushActive}
                       movesLeft={movesLeft}
                       streak={streak}
                       shuffleTrigger={shuffleTrigger}
+                      chargedElements={chargedElements}
+                      onChargedElementsChange={setChargedElements}
+                      onFusionChestBurst={handleFusionChestBurst}
                       onGridChange={setGrid}
                       onCratesChange={setCrates}
                       onStonesChange={setStones}
@@ -853,6 +1181,17 @@ export default function App() {
                           },
                         }));
                       }}
+                      onPaintbrushUsed={() => {
+                        setPaintbrushActive(false);
+                        setProgress((prev) => ({
+                          ...prev,
+                          boosters: {
+                            ...prev.boosters,
+                            paintbrush: Math.max(0, prev.boosters.paintbrush - 1),
+                          },
+                        }));
+                      }}
+                      onTimeBonus={handleTimeBonus}
                       onScoreAdd={handleScoreAdd}
                       onStreakChange={handleStreakChange}
                       onFurnitureDiscovered={handleFurnitureDiscovered}
@@ -860,200 +1199,181 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Bottom Boosters Dock (>=44px touch targets, clear counts & states) */}
-                  <div className="w-full max-w-[396px] shrink-0 space-y-1.5">
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        data-testid="booster-hammer"
-                        onClick={handleToggleHammer}
-                        className={`h-11 px-2.5 rounded-[15px] border-[2px] text-[11px] font-display font-extrabold flex items-center justify-between cursor-pointer transition-all active:translate-y-[1px] ${
-                          hammerActive
-                            ? 'bg-[#E5AA3C] border-[#593A0C] text-[#3B2608] shadow-[0_3px_0_#4F330A]'
-                            : progress.boosters.hammer > 0
-                              ? 'bg-[#FFFDF8] hover:bg-[#FCF3E0] border-[#B88338] text-[#6E4916] shadow-[0_3px_0_rgba(140,94,30,0.38)]'
-                              : 'bg-[#E7DEC9]/75 border-[#C4B49E] text-[#8E7D6B] opacity-75'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1 truncate">
-                          <Hammer className="w-3.5 h-3.5 shrink-0" />
-                          {t.hammer}
-                        </span>
-                        <span className="min-w-[20px] h-[20px] px-1 rounded-full bg-[#6E4916] text-[#FFFDF8] text-[10px] flex items-center justify-center tabular-nums">
-                          {progress.boosters.hammer}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="booster-extra-moves"
-                        onClick={handleUseExtraMoves}
-                        className={`h-11 px-2.5 rounded-[15px] border-[2px] text-[11px] font-display font-extrabold flex items-center justify-between cursor-pointer transition-all active:translate-y-[1px] ${
-                          progress.boosters.extraMoves > 0
-                            ? 'bg-[#FFFDF8] hover:bg-[#EAF3EC] border-[#3D7A55] text-[#285238] shadow-[0_3px_0_rgba(45,96,65,0.38)]'
-                            : 'bg-[#E7DEC9]/75 border-[#C4B49E] text-[#8E7D6B] opacity-75'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-0.5 truncate">
-                          <Plus className="w-3.5 h-3.5 shrink-0" />
-                          {t.extraMoves.replace('+', '')}
-                        </span>
-                        <span className="min-w-[20px] h-[20px] px-1 rounded-full bg-[#2E6142] text-[#FFFDF8] text-[10px] flex items-center justify-center tabular-nums">
-                          {progress.boosters.extraMoves}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="booster-shuffle"
-                        onClick={handleUseShuffle}
-                        className={`h-11 px-2.5 rounded-[15px] border-[2px] text-[11px] font-display font-extrabold flex items-center justify-between cursor-pointer transition-all active:translate-y-[1px] ${
-                          progress.boosters.shuffle > 0
-                            ? 'bg-[#FFFDF8] hover:bg-[#EBF2F7] border-[#4A7BC7] text-[#274B80] shadow-[0_3px_0_rgba(42,78,134,0.36)]'
-                            : 'bg-[#E7DEC9]/75 border-[#C4B49E] text-[#8E7D6B] opacity-75'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1 truncate">
-                          <Shuffle className="w-3.5 h-3.5 shrink-0" />
-                          {t.shuffle}
-                        </span>
-                        <span className="min-w-[20px] h-[20px] px-1 rounded-full bg-[#2D548E] text-[#FFFDF8] text-[10px] flex items-center justify-center tabular-nums">
-                          {progress.boosters.shuffle}
-                        </span>
-                      </button>
-                    </div>
-                    <p className="text-center text-[10px] font-semibold text-[#7A6756]">
-                      {t.boardHint}
-                    </p>
+                  {/* Compact Subtle Bottom Prompt */}
+                  <div className="relative z-10 px-3 py-0.5 rounded-full bg-[#FFFDF8]/88 border border-[#C9B7A0] text-[10px] font-bold text-[#5A4636] shadow-xs shrink-0 text-center max-w-[96%]">
+                    {isTimeMode ? t.boardHintTime : t.boardHint}
                   </div>
                 </div>
               ) : (
-                <div className="w-full h-full flex flex-col justify-between py-2 px-3">
-                  {/* 4-House Switcher with Cutaway Thumbnail Previews */}
-                  <div className="space-y-2 shrink-0 z-10">
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {HOUSES.map((house) => {
-                        const unlocked = isHouseUnlocked(house.index, progress.placedStyles);
-                        const isActive = house.index === activeHouseIdx;
-                        const done = isHouseComplete(house.id, progress.placedStyles);
-                        return (
-                          <button
-                            key={house.id}
-                            type="button"
-                            data-testid={`house-tab-${house.index}`}
-                            onClick={() => {
-                              if (!unlocked) {
-                                gameAudio.playInvalid();
-                                showToast(t.lockedHouseMsg);
-                                return;
-                              }
-                              gameAudio.playUiToggle();
-                              setActiveHouseIdx(house.index);
-                              setActiveRoomId(house.roomIds[0]);
-                              setSelectedSlot(null);
-                              setProgress((prev) => ({
-                                ...prev,
-                                currentHouseIndex: house.index,
-                                currentRoomId: house.roomIds[0],
-                              }));
-                            }}
-                            className={`relative overflow-hidden rounded-[13px] border-[2px] h-[48px] flex flex-col items-center justify-end p-1 transition-all cursor-pointer ${
-                              !unlocked
-                                ? 'border-[#C2B29C] opacity-72'
-                                : isActive
-                                  ? 'border-[#3D7A55] ring-2 ring-[#A9CEB3] shadow-sm'
-                                  : 'border-[#BFA98E] hover:border-[#8C735B]'
-                            }`}
-                          >
-                            <img
-                              src={house.thumbnail}
-                              alt=""
-                              referrerPolicy="no-referrer"
-                              className={`absolute inset-0 w-full h-full object-cover ${
-                                !unlocked ? 'grayscale opacity-65' : ''
-                              }`}
-                            />
-                            <div
-                              className="absolute inset-0 pointer-events-none"
-                              style={{
-                                background:
-                                  'linear-gradient(180deg, rgba(36,26,18,0.12) 0%, rgba(36,26,18,0.78) 100%)',
+                <div className="w-full h-full flex flex-col justify-between">
+                  {/* House / Room Header for My Home view */}
+                  <header className="relative z-20 px-3 py-2 shrink-0 bg-[#FFFDF8] border-b-[2px] border-[#C9B7A0] shadow-[0_2px_8px_rgba(68,50,34,0.06)]">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <h1 className="font-display text-sm font-extrabold text-[#3A2F26] truncate leading-tight">
+                            {currentHouse.name[lang]} · {currentRoom.name[lang]}
+                          </h1>
+                          <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums mt-0.5">
+                            <span data-testid="room-progress-label" className="text-[#3D7A55]">
+                              {t.roomProgress}: {currentRoomFurnishedCount}/{currentRoomTotal}
+                            </span>
+                            <span className="text-[#C7B6A0]">·</span>
+                            <span data-testid="house-progress-label" className="text-[#A46E1B]">
+                              {t.houseProgress}: {currentHouseFurnishedCount}/{currentHouseTotal}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {progress.blueprintTokens > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveModal({ type: 'shop', returnTo: 'none' })}
+                              className="px-2.5 py-1 rounded-xl bg-[#FCF2DC] border-[1.8px] border-[#D49F4F] text-[#7A5114] text-[11px] font-display font-extrabold tabular-nums cursor-pointer"
+                            >
+                              {progress.blueprintTokens} {t.tokens}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-[#E5D9C7] border-[1.5px] border-[#9C8770] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#6BAE82] to-[#3D7A55] transition-all duration-300"
+                          style={{
+                            width: `${Math.round((currentHouseFurnishedCount / Math.max(1, currentHouseTotal)) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </header>
+
+                  <div className="flex-1 min-h-0 flex flex-col justify-between py-2 px-3">
+                    {/* 4-House Switcher with Cutaway Thumbnail Previews */}
+                    <div className="space-y-2 shrink-0 z-10">
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {HOUSES.map((house) => {
+                          const unlocked = isHouseUnlocked(house.index, progress.placedStyles);
+                          const isActive = house.index === activeHouseIdx;
+                          const done = isHouseComplete(house.id, progress.placedStyles);
+                          return (
+                            <button
+                              key={house.id}
+                              type="button"
+                              data-testid={`house-tab-${house.index}`}
+                              onClick={() => {
+                                if (!unlocked) {
+                                  gameAudio.playInvalid();
+                                  showToast(t.lockedHouseMsg);
+                                  return;
+                                }
+                                gameAudio.playUiToggle();
+                                setActiveHouseIdx(house.index);
+                                setActiveRoomId(house.roomIds[0]);
+                                setSelectedSlot(null);
+                                setProgress((prev) => ({
+                                  ...prev,
+                                  currentHouseIndex: house.index,
+                                  currentRoomId: house.roomIds[0],
+                                }));
                               }}
-                            />
-                            {!unlocked && (
-                              <Lock className="relative z-10 w-3 h-3 text-[#FFFDF8] mb-0.5" />
-                            )}
-                            {done && (
-                              <span className="absolute top-1 right-1 z-10 w-4 h-4 rounded-full bg-[#2E6F49] border border-[#FFFDF8] flex items-center justify-center shadow-xs">
-                                <Check className="w-2.5 h-2.5 text-[#FFFDF8] stroke-[3]" />
+                              className={`relative overflow-hidden rounded-[13px] border-[2px] h-[48px] flex flex-col items-center justify-end p-1 transition-all cursor-pointer ${
+                                !unlocked
+                                  ? 'border-[#C2B29C] opacity-72'
+                                  : isActive
+                                    ? 'border-[#3D7A55] ring-2 ring-[#A9CEB3] shadow-sm'
+                                    : 'border-[#BFA98E] hover:border-[#8C735B]'
+                              }`}
+                            >
+                              <img
+                                src={house.thumbnail}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className={`absolute inset-0 w-full h-full object-cover ${
+                                  !unlocked ? 'grayscale opacity-65' : ''
+                                }`}
+                              />
+                              <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, rgba(36,26,18,0.12) 0%, rgba(36,26,18,0.78) 100%)',
+                                }}
+                              />
+                              {!unlocked && (
+                                <Lock className="relative z-10 w-3 h-3 text-[#FFFDF8] mb-0.5" />
+                              )}
+                              {done && (
+                                <span className="absolute top-1 right-1 z-10 w-4 h-4 rounded-full bg-[#2E6F49] border border-[#FFFDF8] flex items-center justify-center shadow-xs">
+                                  <Check className="w-2.5 h-2.5 text-[#FFFDF8] stroke-[3]" />
+                                </span>
+                              )}
+                              <span className="relative z-10 text-[9px] font-display font-extrabold text-[#FFFDF8] truncate w-full text-center leading-none">
+                                {house.name[lang].split(' ')[0]}
                               </span>
-                            )}
-                            <span className="relative z-10 text-[9px] font-display font-extrabold text-[#FFFDF8] truncate w-full text-center leading-none">
-                              {house.name[lang].split(' ')[0]}
-                            </span>
-                          </button>
-                        );
-                      })}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Multi-Room Switcher inside Active House */}
+                      <div className="flex items-center justify-center gap-1.5">
+                        {currentHouse.roomIds.map((rid) => {
+                          const rDef = getRoomById(rid);
+                          const active = rDef.id === currentRoom.id;
+                          const rDone = isRoomComplete(rDef.id, progress.placedStyles);
+                          const rCount = rDef.slotIds.filter(
+                            (id) => progress.placedStyles[id] !== undefined
+                          ).length;
+                          return (
+                            <button
+                              key={rid}
+                              type="button"
+                              data-testid={`room-tab-${rid}`}
+                              onClick={() => {
+                                gameAudio.playUiToggle();
+                                setActiveRoomId(rid);
+                                setSelectedSlot(null);
+                                setProgress((prev) => ({ ...prev, currentRoomId: rid }));
+                              }}
+                              className={`px-3 h-8 rounded-full border-[1.8px] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer transition-all tabular-nums whitespace-nowrap ${
+                                active
+                                  ? 'bg-[#3D7A55] border-[#244D34] text-[#FFFDF8] shadow-xs'
+                                  : 'bg-[#FFFDF8]/92 border-[#CBBBA5] text-[#594638] hover:bg-[#FFFDF8]'
+                              }`}
+                            >
+                              {rDone && <Check className="w-3 h-3" />}
+                              <span>{rDef.shortName[lang]}</span>
+                              <span className="opacity-80">
+                                {rCount}/{rDef.slotIds.length}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
-                    {/* Multi-Room Switcher inside Active House */}
-                    <div className="flex items-center justify-center gap-1.5">
-                      {currentHouse.roomIds.map((rid) => {
-                        const rDef = getRoomById(rid);
-                        const active = rDef.id === currentRoom.id;
-                        const rDone = isRoomComplete(rDef.id, progress.placedStyles);
-                        const rCount = rDef.slotIds.filter(
-                          (id) => progress.placedStyles[id] !== undefined
-                        ).length;
-                        return (
-                          <button
-                            key={rid}
-                            type="button"
-                            data-testid={`room-tab-${rid}`}
-                            onClick={() => {
-                              gameAudio.playUiToggle();
-                              setActiveRoomId(rid);
-                              setSelectedSlot(null);
-                              setProgress((prev) => ({ ...prev, currentRoomId: rid }));
-                            }}
-                            className={`px-3 h-8 rounded-full border-[1.8px] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer transition-all tabular-nums whitespace-nowrap ${
-                              active
-                                ? 'bg-[#3D7A55] border-[#244D34] text-[#FFFDF8] shadow-xs'
-                                : 'bg-[#FFFDF8]/92 border-[#CBBBA5] text-[#594638] hover:bg-[#FFFDF8]'
-                            }`}
-                          >
-                            {rDone && <Check className="w-3 h-3" />}
-                            <span>{rDef.shortName[lang]}</span>
-                            <span className="opacity-80">
-                              {rCount}/{rDef.slotIds.length}
-                            </span>
-                          </button>
-                        );
-                      })}
+                    <div className="flex-1 min-h-0 flex items-center justify-center">
+                      <RoomScene
+                        lang={lang}
+                        room={currentRoom}
+                        discoveredIds={discoveredSet}
+                        placedStyles={progress.placedStyles}
+                        selectedSlotId={selectedSlot?.id ?? null}
+                        recentlyPlacedId={recentlyPlacedId}
+                        onSelectSlot={(slot) => {
+                          gameAudio.playSelect();
+                          setSelectedSlot(slot);
+                        }}
+                        onLockedSlotClick={handleLockedSlotClick}
+                      />
                     </div>
-                  </div>
 
-                  <div className="flex-1 min-h-0 flex items-center justify-center">
-                    <RoomScene
-                      lang={lang}
-                      room={currentRoom}
-                      discoveredIds={discoveredSet}
-                      placedStyles={progress.placedStyles}
-                      selectedSlotId={selectedSlot?.id ?? null}
-                      recentlyPlacedId={recentlyPlacedId}
-                      onSelectSlot={(slot) => {
-                        gameAudio.playSelect();
-                        setSelectedSlot(slot);
-                      }}
-                      onLockedSlotClick={handleLockedSlotClick}
-                    />
+                    <p className="text-center text-xs font-semibold text-[#75614F] shrink-0 pb-1">
+                      {currentRoomFurnishedCount === currentRoomTotal
+                        ? t.allStyledHint
+                        : t.tapHotspots}
+                    </p>
                   </div>
-
-                  <p className="text-center text-xs font-semibold text-[#75614F] shrink-0 pb-1">
-                    {currentRoomFurnishedCount === currentRoomTotal
-                      ? t.allStyledHint
-                      : t.tapHotspots}
-                  </p>
                 </div>
               )}
 
@@ -1074,44 +1394,31 @@ export default function App() {
               />
             </section>
 
-            {/* Clean Bottom Navigation */}
+            {/* Bottom 5-Tab Navigation Dock (Harita, Evim, Center Oyna, Dükkan, Ayarlar) */}
             <nav
               aria-label="Game view switcher"
-              className="relative z-20 shrink-0 px-3 py-2 bg-[#FFFDF8] border-t-[2px] border-[#C9B7A0]"
+              className="relative z-20 shrink-0 px-2 py-1.5 bg-gradient-to-b from-[#FFFDF8] to-[#F4E4D1] border-t-[2.5px] border-[#C99B7B] shadow-[0_-3px_10px_rgba(72,44,24,0.12)]"
             >
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  data-testid="tab-puzzle"
-                  onClick={() => {
-                    gameAudio.playUiToggle();
-                    setSelectedSlot(null);
-                    setViewMode('puzzle');
-                  }}
-                  className={`h-11 px-2 rounded-[16px] font-display text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                    viewMode === 'puzzle'
-                      ? 'bg-[#4A3A2D] text-[#FFFDF8] border-[2px] border-[#33271E] shadow-[0_3px_0_#2A2018]'
-                      : 'bg-[#EFE6D8] text-[#594638] border-[1.8px] border-[#CBBBA5] hover:bg-[#E4D7C4]'
-                  }`}
-                >
-                  <Grid3x3 className="w-4 h-4" />
-                  <span>{t.puzzle}</span>
-                </button>
-
+              <div className="grid grid-cols-5 gap-1 items-end">
+                {/* 1. Harita */}
                 <button
                   type="button"
                   data-testid="tab-map"
                   onClick={() => {
                     gameAudio.playUiToggle();
                     setHammerActive(false);
+                    setPaintbrushActive(false);
                     setActiveModal({ type: 'map' });
                   }}
-                  className="h-11 px-2 rounded-[16px] text-[#4A3112] font-display text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer casa-btn-honey"
+                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#784A24] hover:bg-[#F5E6D4] cursor-pointer"
                 >
-                  <MapIcon className="w-4 h-4" />
-                  <span>{t.levels}</span>
+                  <MapIcon className="w-[18px] h-[18px] text-[#B8682C]" />
+                  <span className="text-[10px] font-display font-extrabold leading-none">
+                    {t.mapNav}
+                  </span>
                 </button>
 
+                {/* 2. Evim */}
                 <button
                   ref={homeBtnRef}
                   type="button"
@@ -1120,24 +1427,85 @@ export default function App() {
                     gameAudio.playUiToggle();
                     setSelectedSlot(null);
                     setHammerActive(false);
+                    setPaintbrushActive(false);
                     setViewMode('home');
                   }}
-                  className={`relative h-11 px-2 rounded-[16px] font-display text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                  className={`relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                     viewMode === 'home'
-                      ? 'bg-[#3D7A55] text-[#FFFDF8] border-[2px] border-[#254D34] shadow-[0_3px_0_#1E402B]'
-                      : 'bg-[#EAF3EC] text-[#2B593C] border-[1.8px] border-[#82AF90] hover:bg-[#DCECE0]'
+                      ? 'bg-[#E3F2E7] text-[#245937] border border-[#72B386]'
+                      : 'text-[#5A4636] hover:bg-[#F5E6D4]'
                   }`}
                 >
-                  <Home className="w-4 h-4" />
-                  <span>{t.myHome}</span>
+                  <Home className="w-[18px] h-[18px] text-[#3D7A55]" />
+                  <span className="text-[10px] font-display font-extrabold leading-none">
+                    {t.myHome}
+                  </span>
                   {unplacedCount > 0 && (
                     <span
                       data-testid="unplaced-badge"
-                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E5AA3C] border-[1.5px] border-[#6E471E] text-[#3B2608] text-[10px] font-extrabold flex items-center justify-center shadow-sm tabular-nums"
+                      className="absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E5AA3C] border-[1.5px] border-[#6E471E] text-[#3B2608] text-[9px] font-extrabold flex items-center justify-center shadow-xs tabular-nums"
                     >
                       {unplacedCount}
                     </span>
                   )}
+                </button>
+
+                {/* 3. Oversized Center Oyna */}
+                <button
+                  type="button"
+                  data-testid="tab-puzzle"
+                  onClick={() => {
+                    gameAudio.playUiToggle();
+                    setSelectedSlot(null);
+                    setViewMode('puzzle');
+                  }}
+                  className="relative -mt-3.5 h-[56px] rounded-[20px] bg-gradient-to-b from-[#FFE6D2] via-[#F9C69D] to-[#E69364] border-[2.5px] border-[#8A4423] shadow-[0_4px_0_#6B3318] flex flex-col items-center justify-center gap-0.5 cursor-pointer active:translate-y-[2px]"
+                >
+                  <span className="w-7 h-7 rounded-full bg-gradient-to-b from-[#77DAED] to-[#3495B6] border-[2px] border-[#FFFDF8] flex items-center justify-center shadow-xs">
+                    <Play className="w-3.5 h-3.5 fill-white text-white ml-0.5" />
+                  </span>
+                  <span className="text-[10px] font-display font-black text-[#4B230E] leading-none">
+                    {t.puzzle}
+                  </span>
+                </button>
+
+                {/* 4. Dükkan */}
+                <button
+                  type="button"
+                  data-testid="tab-shop"
+                  onClick={() => {
+                    gameAudio.playUiToggle();
+                    setHammerActive(false);
+                    setPaintbrushActive(false);
+                    setActiveModal({ type: 'shop', returnTo: 'none' });
+                  }}
+                  className="relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#784A24] hover:bg-[#F5E6D4] cursor-pointer"
+                >
+                  <ShoppingBag className="w-[18px] h-[18px] text-[#C4593C]" />
+                  <span className="text-[10px] font-display font-extrabold leading-none">
+                    {t.shop}
+                  </span>
+                  {progress.blueprintTokens > 0 && (
+                    <span className="absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#3C7EE3] border-[1.5px] border-[#FFFDF8] text-white text-[9px] font-extrabold flex items-center justify-center shadow-xs tabular-nums">
+                      {progress.blueprintTokens}
+                    </span>
+                  )}
+                </button>
+
+                {/* 5. Ayarlar */}
+                <button
+                  type="button"
+                  data-testid="tab-settings"
+                  onClick={() => {
+                    gameAudio.playUiToggle();
+                    setActiveModal({ type: 'settings', returnTo: 'none' });
+                  }}
+                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5A4636] hover:bg-[#F5E6D4] cursor-pointer"
+                >
+                  <Settings className="w-[18px] h-[18px] text-[#6B5A4D]" />
+                  <span className="text-[10px] font-display font-extrabold leading-none">
+                    {t.settings}
+                  </span>
                 </button>
               </div>
             </nav>
@@ -1174,13 +1542,27 @@ export default function App() {
         {activeModal.type === 'map' && (
           <LevelMapModal
             lang={lang}
-            highestLevelUnlocked={progress.highestLevelUnlocked}
-            currentLevelIndex={activeLevelIdx}
-            completedLevelIds={progress.completedLevelIds}
-            levelStars={progress.levelStars}
-            levelBestScores={progress.levelBestScores}
+            gameMode={gameMode}
+            highestLevelUnlocked={Math.max(0, activeModeProgress.maxUnlockedLevel - 1)}
+            currentLevelIndex={Math.max(0, activeModeProgress.currentLevel - 1)}
+            completedLevelIds={activeModeProgress.completedLevels}
+            levelStars={activeModeProgress.stars}
+            levelBestScores={activeModeProgress.bestScores}
+            placedStyles={progress.placedStyles}
             blueprintTokens={progress.blueprintTokens}
+            onChangeGameMode={handleChangeGameMode}
             onSelectLevel={(idx) => openLevelBrief(idx, 'map')}
+            onGoMenu={() => {
+              setActiveModal({ type: 'none' });
+              setScreen('title');
+            }}
+            onOpenHome={() => {
+              setActiveModal({ type: 'none' });
+              setScreen('playing');
+              setViewMode('home');
+            }}
+            onOpenShop={() => setActiveModal({ type: 'shop', returnTo: 'map' })}
+            onOpenSettings={() => setActiveModal({ type: 'settings', returnTo: 'map' })}
             onClose={() => setActiveModal({ type: 'none' })}
           />
         )}
@@ -1188,12 +1570,26 @@ export default function App() {
         {activeModal.type === 'brief' && briefLevelDef && (
           <PreLevelBriefModal
             lang={lang}
+            gameMode={gameMode}
             level={briefLevelDef}
-            bestScore={progress.levelBestScores[briefLevelDef.id] ?? 0}
-            earnedStars={progress.levelStars[briefLevelDef.id] ?? 0}
-            isReplay={progress.completedLevelIds.includes(briefLevelDef.id)}
+            bestScore={activeModeProgress.bestScores[briefLevelDef.id] ?? 0}
+            earnedStars={activeModeProgress.stars[briefLevelDef.id] ?? 0}
+            isReplay={activeModeProgress.completedLevels.includes(briefLevelDef.id)}
             boosters={progress.boosters}
+            onChangeGameMode={handleChangeGameMode}
             onStart={() => launchLevel(activeModal.levelIndex)}
+            onClose={() =>
+              setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' })
+            }
+          />
+        )}
+
+        {activeModal.type === 'shop' && (
+          <ShopModal
+            lang={lang}
+            tokens={progress.blueprintTokens}
+            boosters={progress.boosters}
+            onBuyBooster={handleBuyBooster}
             onClose={() =>
               setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' })
             }
@@ -1204,11 +1600,13 @@ export default function App() {
           <LevelWinModal
             key={`win-${currentLevel.id}`}
             lang={lang}
+            gameMode={gameMode}
             level={currentLevel}
             score={levelScore}
             starsEarned={Math.max(1, calculateStars(levelScore, currentLevel.starThresholds))}
-            bestScore={progress.levelBestScores[currentLevel.id] ?? levelScore}
+            bestScore={activeModeProgress.bestScores[currentLevel.id] ?? levelScore}
             movesLeft={movesLeft}
+            timeLeft={secondsLeft}
             tokensGained={tokensThisLevel}
             discoveredFurnitureIds={discoveredThisLevel}
             hasMoreLevels={activeLevelIdx < LEVELS.length - 1}
@@ -1241,12 +1639,13 @@ export default function App() {
         {activeModal.type === 'lost' && (
           <OutOfMovesModal
             lang={lang}
+            gameMode={gameMode}
             level={currentLevel}
             foundCount={foundInLevelCount}
             totalCount={totalInLevelCount}
             score={levelScore}
             extraMovesCount={progress.boosters.extraMoves}
-            onUseExtraMoves={handleUseExtraMoves}
+            onUseExtraMoves={handleUseExtraMovesOrTime}
             onRetry={() => launchLevel(activeLevelIdx)}
             onOpenMap={() => {
               setOutcome('playing');
@@ -1276,7 +1675,7 @@ export default function App() {
             lang={lang}
             muted={progress.muted}
             highScore={progress.highScore}
-            levelNumber={currentLevel.id}
+            levelNumber={screen === 'title' ? activeModeProgress.currentLevel : currentLevel.id}
             blueprintTokens={progress.blueprintTokens}
             onToggleLanguage={toggleLanguage}
             onToggleMute={() => setProgress((prev) => ({ ...prev, muted: !prev.muted }))}
@@ -1285,7 +1684,9 @@ export default function App() {
               setScreen('title');
             }}
             onResetProgress={handleResetProgress}
-            onClose={() => setActiveModal({ type: 'none' })}
+            onClose={() =>
+              setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' })
+            }
           />
         )}
       </main>

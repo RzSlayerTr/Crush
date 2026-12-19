@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
+  Clock,
   Globe,
   Grid3x3,
   Hammer,
   Home,
   Link2,
   Map,
+  Paintbrush,
   Play,
   Plus,
   RotateCcw,
   Shield,
+  ShoppingBag,
   Shuffle,
   Sparkles,
   Star,
@@ -22,7 +25,8 @@ import {
 } from 'lucide-react';
 import { getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
 import { formatStr, getT } from '../game/i18n';
-import { BoosterInventory, HouseDef, Language, LevelDef } from '../game/types';
+import { getTimeAttackDuration } from '../game/matchEngine';
+import { BoosterInventory, GameMode, HouseDef, Language, LevelDef } from '../game/types';
 import { FurnitureArt } from './FurnitureArt';
 
 const CONFETTI_COLORS = ['#479469', '#4A7BC7', '#DC9A2E', '#D1604D', '#8A63B0', '#398F8F'];
@@ -55,22 +59,26 @@ function ConfettiOverlay() {
 
 interface PreLevelBriefModalProps {
   lang: Language;
+  gameMode: GameMode;
   level: LevelDef;
   bestScore: number;
   earnedStars: number;
   isReplay: boolean;
   boosters: BoosterInventory;
+  onChangeGameMode: (mode: GameMode) => void;
   onStart: () => void;
   onClose: () => void;
 }
 
 export function PreLevelBriefModal({
   lang,
+  gameMode,
   level,
   bestScore,
   earnedStars,
   isReplay,
   boosters,
+  onChangeGameMode,
   onStart,
   onClose,
 }: PreLevelBriefModalProps) {
@@ -80,6 +88,7 @@ export function PreLevelBriefModal({
   const hasStones = (level.stones?.length ?? 0) > 0;
   const hasHoles = (level.holes?.length ?? 0) > 0;
   const hasConveyors = (level.conveyors?.length ?? 0) > 0;
+  const timeAttackSec = getTimeAttackDuration(level);
 
   return (
     <div
@@ -91,7 +100,7 @@ export function PreLevelBriefModal({
         role="dialog"
         data-testid="brief-modal"
         aria-label={formatStr(t.levelLabel, { lvl: level.id })}
-        className="w-full max-w-[348px] rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
+        className="w-full max-w-[356px] rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-2">
@@ -112,9 +121,40 @@ export function PreLevelBriefModal({
         <h2 className="font-display text-2xl font-extrabold text-[#3A2F26] leading-tight">
           {getLevelTitle(level, lang)}
         </h2>
-        <p className="text-xs font-semibold text-[#7A6756] mt-0.5">
-          {room.name[lang]} · {level.numColors} {t.colors} · {level.moves} {t.moves}
+        <p className="text-xs font-semibold text-[#7A6756] mt-0.5 tabular-nums">
+          {room.name[lang]} · {level.numColors} {t.colors} ·{' '}
+          {gameMode === 'time_attack'
+            ? `${timeAttackSec} ${t.secondsShort}`
+            : `${level.moves} ${t.moves}`}
         </p>
+
+        {/* Classic vs Time Attack Switcher inside Brief */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#EFE6D8] border border-[#D4C3AD] mt-2.5">
+          <button
+            type="button"
+            onClick={() => onChangeGameMode('normal')}
+            className={`h-8 rounded-xl font-display text-[11px] font-extrabold cursor-pointer transition-all ${
+              gameMode === 'normal'
+                ? 'bg-[#FFFDF8] text-[#3A2F26] shadow-xs'
+                : 'text-[#6E5B49] hover:text-[#3A2F26]'
+            }`}
+          >
+            {t.normalMode} ({level.moves})
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeGameMode('time_attack')}
+            className={`h-8 rounded-xl font-display text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-all ${
+              gameMode === 'time_attack'
+                ? 'bg-[#3C7EE3] text-[#FFFDF8] shadow-xs'
+                : 'text-[#6E5B49] hover:text-[#3A2F26]'
+            }`}
+          >
+            <Clock className="w-3 h-3" />
+            {t.timeAttackMode} ({timeAttackSec}
+            {t.secondsShort})
+          </button>
+        </div>
 
         <div className="grid grid-cols-3 gap-1.5 my-3">
           {[0, 1, 2].map((i) => {
@@ -204,12 +244,16 @@ export function PreLevelBriefModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 mb-4">
+        <div className="grid grid-cols-4 gap-1.5 mb-4">
           <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
             <Hammer className="w-3 h-3 text-[#A86F24]" /> {boosters.hammer}
           </div>
           <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
-            <Plus className="w-3 h-3 text-[#3D7A55]" />5 ({boosters.extraMoves})
+            <Paintbrush className="w-3 h-3 text-[#8E43BD]" /> {boosters.paintbrush}
+          </div>
+          <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
+            <Plus className="w-3 h-3 text-[#3D7A55]" />
+            {gameMode === 'time_attack' ? '10s' : '5'} ({boosters.extraMoves})
           </div>
           <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
             <Shuffle className="w-3 h-3 text-[#4A7BC7]" /> {boosters.shuffle}
@@ -233,11 +277,13 @@ export function PreLevelBriefModal({
 
 interface LevelWinModalProps {
   lang: Language;
+  gameMode: GameMode;
   level: LevelDef;
   score: number;
   starsEarned: number;
   bestScore: number;
   movesLeft: number;
+  timeLeft: number;
   tokensGained: number;
   discoveredFurnitureIds: string[];
   hasMoreLevels: boolean;
@@ -249,11 +295,13 @@ interface LevelWinModalProps {
 
 export function LevelWinModal({
   lang,
+  gameMode,
   level,
   score,
   starsEarned,
   bestScore,
   movesLeft,
+  timeLeft,
   tokensGained,
   discoveredFurnitureIds,
   hasMoreLevels,
@@ -359,10 +407,10 @@ export function LevelWinModal({
             <div className="w-px h-8 bg-[#D5C6B2]" />
             <div>
               <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
-                {t.bonusMoves}
+                {gameMode === 'time_attack' ? t.bonusTimeLeft : t.bonusMoves}
               </div>
               <div className="font-display text-xl font-extrabold text-[#3D7A55] tabular-nums">
-                +{movesLeft}
+                {gameMode === 'time_attack' ? `+${timeLeft}${t.secondsShort}` : `+${movesLeft}`}
               </div>
             </div>
           </div>
@@ -418,6 +466,7 @@ export function LevelWinModal({
 
 interface OutOfMovesModalProps {
   lang: Language;
+  gameMode: GameMode;
   level: LevelDef;
   foundCount: number;
   totalCount: number;
@@ -430,6 +479,7 @@ interface OutOfMovesModalProps {
 
 export function OutOfMovesModal({
   lang,
+  gameMode,
   level,
   foundCount,
   totalCount,
@@ -440,18 +490,21 @@ export function OutOfMovesModal({
   onOpenMap,
 }: OutOfMovesModalProps) {
   const t = getT(lang);
+  const isTimeMode = gameMode === 'time_attack';
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 p-5">
       <div
         role="dialog"
-        aria-label={t.outOfMoves}
+        aria-label={isTimeMode ? t.timeUp : t.outOfMoves}
         className="w-full max-w-[336px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
       >
         <div className="mx-auto mb-3 w-14 h-14 rounded-2xl bg-[#CC5E4B] border-[2px] border-[#6B281E] text-white flex items-center justify-center shadow-[0_4px_0_#5E2219]">
-          <RotateCcw className="w-7 h-7" />
+          {isTimeMode ? <Clock className="w-7 h-7" /> : <RotateCcw className="w-7 h-7" />}
         </div>
-        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">{t.outOfMoves}</h2>
+        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">
+          {isTimeMode ? t.timeUp : t.outOfMoves}
+        </h2>
         <p className="text-xs font-semibold text-[#75614F] mt-1">
           {formatStr(t.soClose, { lvl: level.id, score: level.starThresholds[0] })}
         </p>
@@ -484,7 +537,7 @@ export function OutOfMovesModal({
               className="w-full h-12 px-4 rounded-[18px] text-[#493012] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-honey"
             >
               <Sparkles className="w-4 h-4" />
-              {t.extraMoves} ({extraMovesCount})
+              {isTimeMode ? t.extraTime : t.extraMoves} ({extraMovesCount})
             </button>
           )}
           <button
@@ -504,6 +557,152 @@ export function OutOfMovesModal({
             {t.backToMap}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface ShopModalProps {
+  lang: Language;
+  tokens: number;
+  boosters: BoosterInventory;
+  onBuyBooster: (booster: keyof BoosterInventory, cost: number) => void;
+  onClose: () => void;
+}
+
+export function ShopModal({ lang, tokens, boosters, onBuyBooster, onClose }: ShopModalProps) {
+  const t = getT(lang);
+
+  const items: Array<{
+    key: keyof BoosterInventory;
+    label: string;
+    cost: number;
+    count: number;
+    icon: typeof Hammer;
+    bg: string;
+  }> = [
+    {
+      key: 'hammer',
+      label: t.hammer,
+      cost: 1,
+      count: boosters.hammer,
+      icon: Hammer,
+      bg: 'from-[#F8CE7B] to-[#D68B27]',
+    },
+    {
+      key: 'paintbrush',
+      label: t.paintbrush,
+      cost: 2,
+      count: boosters.paintbrush,
+      icon: Paintbrush,
+      bg: 'from-[#C884F4] to-[#8738C4]',
+    },
+    {
+      key: 'shuffle',
+      label: t.shuffle,
+      cost: 1,
+      count: boosters.shuffle,
+      icon: Shuffle,
+      bg: 'from-[#72B7FF] to-[#2F75DF]',
+    },
+    {
+      key: 'extraMoves',
+      label: `${t.extraMoves} / ${t.extraTime}`,
+      cost: 1,
+      count: boosters.extraMoves,
+      icon: Plus,
+      bg: 'from-[#76C88C] to-[#3B8254]',
+    },
+  ];
+
+  return (
+    <div
+      data-testid="shop-modal-backdrop"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        data-testid="shop-modal"
+        aria-label={t.shop}
+        className="w-full max-w-[354px] rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#72B7FF] to-[#2F75DF] border-[2px] border-[#1F4F9E] text-white flex items-center justify-center">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-extrabold text-[#3A2F26] leading-tight">
+                {t.shop}
+              </h2>
+              <p className="text-[11px] font-semibold text-[#75614F]">{t.shopSubtitle}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label={t.cancel}
+            onClick={onClose}
+            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4C3C2F] flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="my-3 px-3 py-2 rounded-2xl bg-[#FCF2DC] border-[1.8px] border-[#D99F42] flex items-center justify-between">
+          <span className="text-xs font-extrabold text-[#6E4916]">{t.tokens}</span>
+          <span
+            data-testid="shop-token-balance"
+            className="font-display text-lg font-black text-[#8A5410] tabular-nums"
+          >
+            {tokens}
+          </span>
+        </div>
+
+        <div className="space-y-2 mb-3">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const affordable = tokens >= item.cost;
+            return (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-[#F5EFE4] border-[1.8px] border-[#DED1BE]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl bg-gradient-to-b ${item.bg} border-[2px] border-white/80 shadow-xs text-white flex items-center justify-center shrink-0`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display text-xs font-extrabold text-[#3A2F26] truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#75614F] tabular-nums">
+                      ×{item.count}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid={`shop-buy-${item.key}`}
+                  onClick={() => onBuyBooster(item.key, item.cost)}
+                  className={`h-9 px-3 rounded-xl font-display text-xs font-extrabold shrink-0 cursor-pointer transition-all tabular-nums ${
+                    affordable
+                      ? 'casa-btn-sage text-[#FFFDF8]'
+                      : 'bg-[#E2D6C3] border border-[#BDA992] text-[#7D6A58] opacity-80'
+                  }`}
+                >
+                  {t.buy} · {item.cost}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="text-center text-[11px] font-semibold text-[#7A6756]">{t.earnTokensHint}</p>
       </div>
     </div>
   );
