@@ -279,13 +279,13 @@ export function TitleScreen({
         {gameMode === 'endless' ? (
           <div
             data-testid="hero-endless-pill"
-            className="mt-2 w-full max-w-[332px] rounded-[20px] bg-gradient-to-b from-[#FFFBF2] to-[#E8F1E8] border-[2.5px] border-[#4A7A63] shadow-[0_4px_0_#315746,0_8px_18px_rgba(32,62,48,0.22),inset_0_2px_0_rgba(255,255,255,0.9)] px-3.5 py-2 flex items-center gap-3 text-left"
+            className="mt-2 w-full max-w-[332px] rounded-[20px] ts-hud-card px-3.5 py-2 flex items-center gap-3 text-left"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#D7EBDF] border border-[#8BB59E] flex items-center justify-center shrink-0">
-              <InfinityIcon className="w-5 h-5 text-[#2E6B52] stroke-[2.5]" />
+            <div className="w-9 h-9 rounded-xl bg-[#E3F0E7] border-[1.5px] border-[#4A7E5E] flex items-center justify-center shrink-0">
+              <InfinityIcon className="w-5 h-5 text-[#2C6B47] stroke-[2.5]" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-display text-[13px] font-black text-[#264A3B] truncate leading-tight">
+              <div className="font-display text-[13px] font-black text-[#432712] truncate leading-tight">
                 {t.endlessMode} · {t.endlessBest}
               </div>
               <div className="flex items-center justify-between gap-2 mt-0.5 text-[12px] tabular-nums">
@@ -295,7 +295,7 @@ export function TitleScreen({
                 >
                   {endlessBestScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')} {t.scoreUnit}
                 </span>
-                <span className="font-bold text-[#4D6E5E] text-[11px]">
+                <span className="font-bold text-[#3D6E51] text-[11px]">
                   {t.endlessRuns}: {endlessRunCount}
                 </span>
               </div>

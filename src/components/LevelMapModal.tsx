@@ -159,19 +159,19 @@ export function LevelMapModal({
         className="relative flex flex-col w-full h-full bg-[#DCE9CD] anim-map-enter overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Peach/Cream Garden Estate HUD Bar */}
-        <div className="shrink-0 z-20 bg-gradient-to-b from-[#FFE6D8] to-[#F7C7B8] border-b-[2.5px] border-[#C98570] shadow-[0_3px_10px_rgba(72,40,26,0.16)] safe-top-pad pb-2">
+        {/* Top Warm Cream & Oak Garden Estate HUD Bar */}
+        <div className="shrink-0 z-20 bg-gradient-to-b from-[#FFFDF8] to-[#F3E4CE] border-b-[2px] border-[#5C3D24] shadow-[0_3px_12px_rgba(67,39,18,0.12)] safe-top-pad pb-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <div className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#FFFDF8] border-[2px] border-[#C98E3E] shadow-[0_2px_0_rgba(140,94,30,0.28)] shrink-0">
+              <div className="ts-hud-pill inline-flex items-center gap-1 px-2.5 h-8 rounded-full shrink-0">
                 <Star className="w-3.5 h-3.5 fill-[#F3B32A] text-[#8E5910]" />
-                <span className="font-display text-xs font-extrabold text-[#47311B] tabular-nums">
+                <span className="font-display text-xs font-extrabold text-[#432712] tabular-nums">
                   {totalStarsEarned}/{maxStars}
                 </span>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-[#EAF5E4] border-[2px] border-[#4A8A5D] shadow-[0_2px_0_rgba(45,96,65,0.22)] truncate">
-                <Home className="w-3.5 h-3.5 text-[#346E47] shrink-0" />
-                <span className="font-display text-[11px] font-extrabold text-[#265034] truncate tabular-nums">
+              <div className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-[#EAF3EC] border-[2px] border-[#37784E] shadow-[0_2.5px_0_rgba(36,82,53,0.3)] truncate">
+                <Home className="w-3.5 h-3.5 text-[#37784E] shrink-0" />
+                <span className="font-display text-[11px] font-extrabold text-[#245235] truncate tabular-nums">
                   {t.gardenProgressLabel}: %{gardenPct}
                 </span>
               </div>
@@ -179,7 +179,7 @@ export function LevelMapModal({
 
             <div className="flex items-center gap-1.5 shrink-0">
               {blueprintTokens > 0 && (
-                <div className="px-2 h-8 rounded-full bg-[#FFF4DC] border-[2px] border-[#C98E3E] text-[11px] font-display font-extrabold text-[#6E4716] flex items-center tabular-nums">
+                <div className="ts-hud-pill px-2.5 h-8 rounded-full text-[11px] font-display font-extrabold text-[#663F0A] flex items-center tabular-nums">
                   {blueprintTokens} {t.tokens}
                 </div>
               )}
@@ -187,24 +187,24 @@ export function LevelMapModal({
                 type="button"
                 aria-label={t.cancel}
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-[#FFFDF8] hover:bg-[#F5E8DC] border-[2px] border-[#785948] flex items-center justify-center cursor-pointer shadow-[0_2px_0_#594235]"
+                className="w-8 h-8 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F1DEC2] hover:brightness-97 border-[2px] border-[#5C3D24] flex items-center justify-center cursor-pointer shadow-[0_2.5px_0_rgba(76,48,25,0.44)] active:translate-y-[1px]"
               >
-                <X className="w-4 h-4 text-[#3A2F26]" />
+                <X className="w-4 h-4 text-[#432712]" />
               </button>
             </div>
           </div>
 
           {/* Mode Toggle + Chapter Quick-Jumps */}
           <div className="flex items-center justify-between gap-1.5 mt-2">
-            <div className="inline-flex p-0.5 rounded-xl bg-[#E8B1A0]/70 border border-[#BD7B67] shrink-0">
+            <div className="inline-flex p-0.5 rounded-xl bg-[#7D5230] border-[1.5px] border-[#4F311A] shadow-[inset_0_1px_2px_rgba(38,20,8,0.28)] shrink-0">
               <button
                 type="button"
                 data-testid="map-mode-normal"
                 onClick={() => onChangeGameMode('normal')}
                 className={`px-2 h-7 rounded-[9px] font-display text-[10px] font-extrabold cursor-pointer transition-all ${
                   gameMode === 'normal'
-                    ? 'bg-[#FFFDF8] text-[#3A2F26] shadow-xs'
-                    : 'text-[#6A3D2F] hover:text-[#3A2F26]'
+                    ? 'bg-[#FFFDF8] text-[#432712] shadow-xs'
+                    : 'text-[#F5E6D3] hover:text-white'
                 }`}
               >
                 {t.normalMode}
@@ -215,8 +215,8 @@ export function LevelMapModal({
                 onClick={() => onChangeGameMode('time_attack')}
                 className={`px-2 h-7 rounded-[9px] font-display text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${
                   gameMode === 'time_attack'
-                    ? 'bg-[#3C7EE3] text-[#FFFDF8] shadow-xs'
-                    : 'text-[#6A3D2F] hover:text-[#3A2F26]'
+                    ? 'bg-[#FFFDF8] text-[#2B5D8A] shadow-xs'
+                    : 'text-[#F5E6D3] hover:text-white'
                 }`}
               >
                 <Clock className="w-3 h-3" />
@@ -230,7 +230,7 @@ export function LevelMapModal({
                   key={`jump-${house.id}`}
                   type="button"
                   onClick={() => scrollToLevelIndex(firstIdx)}
-                  className="h-7 px-2 rounded-xl bg-[#FFFDF8]/92 hover:bg-[#FFFDF8] border-[1.5px] border-[#BD8B6F] text-[10px] font-display font-extrabold text-[#4A3628] tabular-nums flex items-center gap-1 cursor-pointer shrink-0"
+                  className="h-7 px-2 rounded-xl bg-[#FFFDF8] hover:bg-[#F5E8D5] border-[1.5px] border-[#5C3D24]/75 text-[10px] font-display font-extrabold text-[#432712] tabular-nums flex items-center gap-1 cursor-pointer shrink-0 shadow-[0_1.5px_0_rgba(76,48,25,0.2)]"
                 >
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
@@ -490,6 +490,8 @@ export function LevelMapModal({
               label: t.shop,
               icon: ShoppingBag,
               iconColorClass: 'text-[#C65848]',
+              badge: blueprintTokens,
+              badgeVariant: 'terracotta',
               onClick: onOpenShop,
             },
             {

@@ -5,6 +5,26 @@
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
+:root {
+  --ts-cream-top: #fffdf8;
+  --ts-cream-mid: #f7ecdc;
+  --ts-cream-bot: #eedbc0;
+  --ts-oak-border: #5c3d24;
+  --ts-oak-mid: #7d5230;
+  --ts-oak-soft: #b6906c;
+  --ts-ink: #432712;
+  --ts-ink-muted: #6c4f37;
+  --ts-sage-top: #559f6b;
+  --ts-sage-bot: #37784e;
+  --ts-sage-deep: #245235;
+  --ts-sage-tint: #eaf3ec;
+  --ts-terracotta: #c85b47;
+  --ts-terracotta-dark: #94392a;
+  --ts-honey-top: #f2cb6c;
+  --ts-honey-bot: #d49430;
+  --ts-honey-ink: #663f0a;
+}
+
 @layer base {
   html,
   body,
@@ -80,13 +100,74 @@
   display: none;
 }
 
-/* Warm tactile ceramic/walnut surfaces */
+/* Warm tactile ceramic/walnut surfaces shared across Main Menu, HUD, modals, and dock */
 .casa-panel {
-  border: 2px solid #594638;
+  border: 2px solid var(--ts-oak-border);
   box-shadow:
-    0 5px 0 rgba(74, 56, 42, 0.28),
+    0 5px 0 rgba(74, 52, 34, 0.28),
     0 12px 26px rgba(58, 43, 32, 0.16),
-    inset 0 2px 0 rgba(255, 255, 255, 0.85);
+    inset 0 2px 0 rgba(255, 255, 255, 0.88);
+}
+
+.ts-dock {
+  background: linear-gradient(180deg, #fffcf6 0%, #f4e6d2 100%);
+  border-top: 2px solid var(--ts-oak-mid);
+  box-shadow:
+    0 -5px 18px rgba(67, 39, 18, 0.11),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94);
+}
+
+.ts-dock-indicator {
+  background: linear-gradient(180deg, var(--ts-sage-top) 0%, var(--ts-sage-bot) 100%);
+  border: 1.5px solid var(--ts-sage-deep);
+  box-shadow:
+    0 2.5px 0 #1f472e,
+    0 5px 12px rgba(36, 82, 53, 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.4);
+}
+
+.ts-hud-card {
+  background: linear-gradient(
+    180deg,
+    var(--ts-cream-top) 0%,
+    var(--ts-cream-mid) 56%,
+    var(--ts-cream-bot) 100%
+  );
+  border: 2px solid var(--ts-oak-border);
+  box-shadow:
+    0 4px 0 rgba(76, 48, 25, 0.44),
+    0 10px 22px rgba(62, 38, 18, 0.15),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
+}
+
+.ts-hud-pill {
+  background: linear-gradient(180deg, var(--ts-cream-top) 0%, #f1dec2 100%);
+  border: 2px solid var(--ts-oak-border);
+  box-shadow:
+    0 3px 0 rgba(76, 48, 25, 0.46),
+    0 5px 12px rgba(62, 38, 18, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94);
+}
+
+.ts-booster-tray {
+  background: linear-gradient(180deg, #fffaf0 0%, #edd7b9 100%);
+  border: 2px solid var(--ts-oak-border);
+  box-shadow:
+    0 3.5px 0 rgba(76, 48, 25, 0.42),
+    0 8px 16px rgba(62, 38, 18, 0.13),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92);
+}
+
+.ts-badge-terracotta {
+  background: linear-gradient(180deg, #df705c 0%, var(--ts-terracotta-dark) 100%);
+  color: #fffdf9;
+  box-shadow: 0 1.5px 3px rgba(84, 28, 18, 0.34);
+}
+
+.ts-badge-honey {
+  background: linear-gradient(180deg, var(--ts-honey-top) 0%, var(--ts-honey-bot) 100%);
+  color: #3f2606;
+  box-shadow: 0 1.5px 3px rgba(84, 52, 12, 0.28);
 }
 
 .casa-btn {

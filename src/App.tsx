@@ -1116,7 +1116,7 @@ export default function App() {
               {viewMode === 'puzzle' ? (
                 <div
                   key="view-puzzle"
-                  className="relative w-full h-full flex flex-col items-center justify-between gap-[clamp(4px,1dvh,10px)] safe-top-pad pb-[clamp(4px,1dvh,8px)] overflow-hidden overflow-x-clip anim-view-enter"
+                  className="relative w-full h-full flex flex-col items-center justify-between gap-[clamp(4px,1dvh,10px)] safe-top-pad pb-[clamp(12px,2dvh,18px)] overflow-hidden overflow-x-clip anim-view-enter"
                   style={{
                     background:
                       'radial-gradient(circle at 22% 8%, rgba(255,252,243,0.92) 0%, rgba(255,252,243,0) 56%), radial-gradient(circle at 82% 85%, rgba(212,181,138,0.22) 0%, rgba(212,181,138,0) 50%), linear-gradient(180deg, #FBF5EA 0%, #F1E3CE 52%, #E4CFB2 100%)',
@@ -1125,11 +1125,11 @@ export default function App() {
                   {/* Top Warm Cream Bevelled HUD Card + Floating Level Pill + Tactile 4-Booster Tray */}
                   <div className="relative z-10 w-full max-w-[404px] shrink-0 pt-3.5 flex flex-col items-center">
                     {/* Floating Oak-Rimmed Level / Endless Pill straddling top border */}
-                    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-20 px-4 h-[29px] rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC2] border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.18),inset_0_2px_0_rgba(255,255,255,0.92)] flex items-center gap-1.5 whitespace-nowrap">
+                    <div className="ts-hud-pill absolute top-0 left-1/2 -translate-x-1/2 z-20 px-4 h-[29px] rounded-full flex items-center gap-1.5 whitespace-nowrap">
                       {isEndlessMode ? (
                         <>
-                          <InfinityIcon className="w-4 h-4 text-[#2E6B52] stroke-[2.5]" />
-                          <span className="font-display text-[14px] font-black text-[#264A3B] tracking-tight leading-none">
+                          <InfinityIcon className="w-4 h-4 text-[#37784E] stroke-[2.5]" />
+                          <span className="font-display text-[14px] font-black text-[#432712] tracking-tight leading-none">
                             {t.endlessMode}
                           </span>
                           {endlessIsNewRecord && (
@@ -1158,21 +1158,21 @@ export default function App() {
 
                     {/* Warm Cream Bevelled HUD Card */}
                     {isEndlessMode ? (
-                      <div className="relative w-full rounded-[22px] sm:rounded-[24px] bg-gradient-to-b from-[#FFFDF6] via-[#F2F7F3] to-[#E3EEE7] border-[2px] border-[#4A7A63] shadow-[0_4px_0_#315746,0_10px_22px_rgba(32,62,48,0.16),inset_0_2px_0_rgba(255,255,255,0.94)] px-[clamp(10px,3vw,14px)] pt-[clamp(16px,2.2dvh,18px)] pb-[clamp(9px,1.3dvh,11px)] flex items-center gap-[clamp(8px,2.2vw,12px)]">
+                      <div className="ts-hud-card relative w-full rounded-[22px] sm:rounded-[24px] px-[clamp(10px,3vw,14px)] pt-[clamp(16px,2.2dvh,18px)] pb-[clamp(9px,1.3dvh,11px)] flex items-center gap-[clamp(8px,2.2vw,12px)] overflow-hidden">
                         {/* Left: Live Score + Calm Milestone Tier Bar */}
                         <div className="w-[clamp(108px,31vw,132px)] shrink-0 flex flex-col">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4C7A63]">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#37784E]">
                             {t.score}
                           </div>
                           <div
                             data-testid="puzzle-score"
-                            className="font-display text-[21px] font-black text-[#264A3B] leading-tight tabular-nums"
+                            className="font-display text-[21px] font-black text-[#432712] leading-tight tabular-nums"
                           >
                             {levelScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
                           </div>
-                          <div className="mt-1 h-2 w-full rounded-full bg-[#CCE0D4] border border-[#84AD96] overflow-hidden">
+                          <div className="mt-1 h-2 w-full rounded-full bg-[#DCE9DF] border border-[#6E9E7F] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#72C296] to-[#3B825D] transition-all duration-300"
+                              className="h-full rounded-full bg-gradient-to-r from-[#559F6B] to-[#37784E] transition-all duration-300"
                               style={{ width: `${endlessTier.progressPct}%` }}
                             />
                           </div>
@@ -1180,7 +1180,7 @@ export default function App() {
 
                         <span
                           aria-hidden="true"
-                          className="w-[1.5px] self-stretch my-1 bg-[#B3CEC0] shrink-0 rounded-full"
+                          className="w-[1.5px] self-stretch my-1 bg-[#B6906C]/55 shrink-0 rounded-full"
                         />
 
                         {/* Center: Best Score, Calm Rank & Optional Combo Badge */}
@@ -1197,7 +1197,7 @@ export default function App() {
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                            <span className="text-[10.5px] font-bold text-[#4D6E5E] truncate">
+                            <span className="text-[10.5px] font-bold text-[#6C4F37] truncate">
                               {t[endlessTier.labelKey]}
                             </span>
                             {streak >= 2 && (
@@ -1222,16 +1222,16 @@ export default function App() {
                             setPaintbrushActive(false);
                             setActiveModal({ type: 'endlessSummary' });
                           }}
-                          className="h-[54px] px-3 rounded-2xl bg-gradient-to-b from-[#FFFDF7] to-[#E6F1EA] hover:brightness-98 border-[2px] border-[#4A7A63] shadow-[0_3px_0_#315746,inset_0_2px_0_rgba(255,255,255,0.92)] flex flex-col items-center justify-center shrink-0 cursor-pointer active:translate-y-[1px]"
+                          className="h-[52px] px-3 rounded-2xl bg-gradient-to-b from-[#EAF3EC] to-[#D4E6D9] hover:brightness-98 border-[2px] border-[#37784E] shadow-[0_3px_0_#245235,inset_0_1.5px_0_rgba(255,255,255,0.85)] flex flex-col items-center justify-center shrink-0 cursor-pointer active:translate-y-[1px]"
                         >
-                          <InfinityIcon className="w-4 h-4 text-[#2E6B52] stroke-[2.5]" />
-                          <span className="font-display text-[11px] font-black text-[#264A3B] leading-tight mt-0.5">
+                          <InfinityIcon className="w-4 h-4 text-[#245235] stroke-[2.5]" />
+                          <span className="font-display text-[11px] font-black text-[#245235] leading-tight mt-0.5">
                             {t.endlessFinishBtn}
                           </span>
                         </button>
                       </div>
                     ) : (
-                    <div className="relative w-full rounded-[22px] sm:rounded-[24px] bg-gradient-to-b from-[#FFFDF6] via-[#FAF0DF] to-[#F0DEC3] border-[2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_10px_22px_rgba(62,38,18,0.16),inset_0_2px_0_rgba(255,255,255,0.94)] px-[clamp(8px,2.8vw,12px)] pt-[clamp(14px,2dvh,16px)] pb-[clamp(8px,1.2dvh,10px)] flex items-center gap-[clamp(6px,2vw,10px)]">
+                    <div className="ts-hud-card relative w-full rounded-[22px] sm:rounded-[24px] px-[clamp(8px,2.8vw,12px)] pt-[clamp(14px,2dvh,16px)] pb-[clamp(8px,1.2dvh,10px)] flex items-center gap-[clamp(6px,2vw,10px)]">
                       {/* Left: Glossy Gold/Amber Star Progress Bar + Dynamic Score */}
                       <div className="w-[clamp(96px,28vw,120px)] shrink-0 flex flex-col items-center">
                         <VerticalStarMeter
@@ -1390,7 +1390,7 @@ export default function App() {
                               : 'bg-gradient-to-b from-[#DCEEFB] to-[#98C4E5] border-[#38668D] shadow-[0_3px_0_#2A4F6E,inset_0_2px_0_rgba(255,255,255,0.9)]'
                             : counterUrgent
                               ? 'bg-gradient-to-b from-[#FDE2DA] to-[#EA9684] border-[#8F3524] shadow-[0_3px_0_#702516,inset_0_2px_0_rgba(255,255,255,0.85)]'
-                              : 'bg-gradient-to-b from-[#FFFDF7] to-[#EBD3B1] border-[#8D5A36] shadow-[0_3px_0_#6B4122,inset_0_2px_0_rgba(255,255,255,0.92)]'
+                              : 'bg-gradient-to-b from-[#FFFDF7] to-[#EBD3B1] border-[#5C3D24] shadow-[0_3px_0_rgba(76,48,25,0.44),inset_0_2px_0_rgba(255,255,255,0.92)]'
                         } ${bonusFlash ? 'scale-110' : ''}`}
                       >
                         <span
@@ -1427,7 +1427,7 @@ export default function App() {
                     )}
 
                     {/* Warm Oak & Parchment Tray with 4 Chunky 3D-Lite Studio Booster Buttons */}
-                    <div className="relative z-20 mt-[clamp(6px,1.2dvh,10px)] inline-flex items-center justify-center gap-[clamp(7px,2.4vw,10px)] px-[clamp(9px,2.8vw,12px)] py-[clamp(6px,0.95dvh,8px)] rounded-[20px] bg-gradient-to-b from-[#FFF9EE] to-[#EED9BC] border-[2px] border-[#8D5A36] shadow-[0_3.5px_0_#6B4122,0_8px_16px_rgba(62,38,18,0.14),inset_0_2px_0_rgba(255,255,255,0.92)]">
+                    <div className="ts-booster-tray relative z-20 mt-[clamp(6px,1.2dvh,10px)] inline-flex items-center justify-center gap-[clamp(7px,2.4vw,10px)] px-[clamp(9px,2.8vw,12px)] py-[clamp(6px,0.95dvh,8px)] rounded-[20px]">
                       {/* 1. Shuffle (Sky-Slate 3D-Lite) */}
                       <button
                         type="button"
@@ -1442,7 +1442,7 @@ export default function App() {
                         }`}
                       >
                         <Shuffle className="w-[19px] h-[19px] stroke-[2.4] drop-shadow-[0_1px_1px_rgba(24,48,68,0.45)]" />
-                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#5C3D24] text-[#432712] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_rgba(76,48,25,0.45)] tabular-nums">
                           {progress.boosters.shuffle}
                         </span>
                       </button>
@@ -1463,7 +1463,7 @@ export default function App() {
                         }`}
                       >
                         <Hammer className="w-[19px] h-[19px] stroke-[2.3] drop-shadow-[0_1px_1px_rgba(88,24,14,0.45)]" />
-                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#5C3D24] text-[#432712] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_rgba(76,48,25,0.45)] tabular-nums">
                           {progress.boosters.hammer}
                         </span>
                       </button>
@@ -1484,7 +1484,7 @@ export default function App() {
                         }`}
                       >
                         <Paintbrush className="w-[19px] h-[19px] stroke-[2.3] drop-shadow-[0_1px_1px_rgba(20,54,24,0.45)]" />
-                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#5C3D24] text-[#432712] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_rgba(76,48,25,0.45)] tabular-nums">
                           {progress.boosters.paintbrush}
                         </span>
                       </button>
@@ -1507,7 +1507,7 @@ export default function App() {
                             <Plus className="w-3.5 h-3.5 stroke-[3]" />
                             {isTimeMode ? `10${t.secondsShort}` : '5'}
                           </span>
-                          <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
+                          <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#5C3D24] text-[#432712] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_rgba(76,48,25,0.45)] tabular-nums">
                             {progress.boosters.extraMoves}
                           </span>
                         </button>
@@ -1568,7 +1568,7 @@ export default function App() {
                   </div>
 
                   {/* Clean Subtle Bottom Prompt */}
-                  <p className="relative z-10 px-2 py-0.5 text-[11.5px] font-bold text-[#5E412A] shrink-0 text-center max-w-[94%] leading-snug">
+                  <p className="relative z-10 px-3 pt-0.5 pb-1 text-[11.5px] font-bold text-[#6C4F37] shrink-0 text-center max-w-[94%] leading-snug">
                     {isEndlessMode
                       ? t.boardHintEndless
                       : isTimeMode
@@ -1582,7 +1582,7 @@ export default function App() {
                   className="w-full h-full flex flex-col justify-between overflow-x-clip anim-view-enter"
                 >
                   {/* House / Room Header for My Home view */}
-                  <header className="relative z-20 safe-top-pad pb-2 shrink-0 bg-[#FFFDF8] border-b-[2px] border-[#C9B7A0] shadow-[0_2px_8px_rgba(68,50,34,0.06)]">
+                  <header className="relative z-20 safe-top-pad pb-2 shrink-0 bg-gradient-to-b from-[#FFFDF8] to-[#F7ECDC] border-b-[2px] border-[#7D5230]/55 shadow-[0_3px_10px_rgba(67,39,18,0.08)]">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -1825,7 +1825,7 @@ export default function App() {
                   icon: ShoppingBag,
                   iconColorClass: 'text-[#C65848]',
                   badge: progress.blueprintTokens,
-                  badgeVariant: 'honey',
+                  badgeVariant: 'terracotta',
                   testId: 'tab-shop',
                   onClick: () => {
                     gameAudio.playUiToggle();
