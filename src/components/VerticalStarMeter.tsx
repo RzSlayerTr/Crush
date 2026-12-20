@@ -8,11 +8,11 @@ interface VerticalStarMeterProps {
 }
 
 /**
- * Curved vertical 1-2-3 Star Meter embedded in the left side of the peach HUD card,
- * matching attachment_4a160a_copy.jpg with liquid progress fill and numbered star medallions.
+ * Horizontal 1-2-3 Star Progress Meter in warm cream-and-gold aesthetic,
+ * matching image_4644a3.jpg with crisp threshold stars and animated honey-gold fill.
  */
 export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalStarMeterProps) {
-  const maxScore = thresholds[2];
+  const maxScore = Math.max(1, thresholds[2]);
   const pct = Math.min(100, Math.max(0, (score / maxScore) * 100));
   const earned = calculateStars(score, thresholds);
   const prevEarnedRef = useRef(0);
@@ -35,94 +35,81 @@ export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalS
     }
   }, [earned, score, onStarEarned]);
 
-  // Curved S/arc tube geometry inside 54x94 box
-  const fillHeight = (pct / 100) * 80;
-  const fillY = 87 - fillHeight;
-
-  const starPositions = [
-    { num: 1, x: 32, y: 74, active: score >= thresholds[0] },
-    { num: 2, x: 35, y: 47, active: score >= thresholds[1] },
-    { num: 3, x: 32, y: 18, active: score >= thresholds[2] },
+  const starStops = [
+    {
+      num: 1,
+      pct: Math.min(44, Math.max(28, (thresholds[0] / maxScore) * 100)),
+      active: score >= thresholds[0],
+    },
+    {
+      num: 2,
+      pct: Math.min(72, Math.max(56, (thresholds[1] / maxScore) * 100)),
+      active: score >= thresholds[1],
+    },
+    { num: 3, pct: 95, active: score >= thresholds[2] },
   ];
 
   return (
     <div
       data-testid="star-meter"
       aria-label={`Star progress: ${earned} of 3 stars`}
-      className="relative w-[54px] h-[94px] rounded-[16px] bg-[#FFF4E3] border-[2px] border-[#D88D73] shadow-[inset_0_2px_4px_rgba(140,68,45,0.14)] shrink-0 select-none overflow-visible"
+      className="relative w-full select-none px-1.5 pt-3.5 pb-0.5"
     >
-      <svg viewBox="0 0 54 94" className="w-full h-full overflow-visible" aria-hidden="true">
-        <defs>
-          <clipPath id="curvedTubeClip">
-            <path d="M19 7 C11 28 11 66 19 87 L29 87 C22 66 22 28 29 7 Z" />
-          </clipPath>
-          <linearGradient id="curvedFillGrad" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stopColor="#3B9AE8" />
-            <stop offset="50%" stopColor="#F5B335" />
-            <stop offset="100%" stopColor="#E65D45" />
-          </linearGradient>
-        </defs>
-
-        {/* Tube outer recess */}
-        <path
-          d="M19 7 C11 28 11 66 19 87 L29 87 C22 66 22 28 29 7 Z"
-          fill="#634034"
-          stroke="#4A2D23"
-          strokeWidth="2.4"
-          strokeLinejoin="round"
-        />
-
-        {/* Rising liquid fill clipped to curved tube */}
-        <g clipPath="url(#curvedTubeClip)">
-          <rect
-            x="6"
-            y={fillY}
-            width="36"
-            height={fillHeight + 4}
-            fill="url(#curvedFillGrad)"
-            className="transition-all duration-300 ease-out"
-          />
-          {/* Specular glass reflection streak */}
-          <path
-            d="M20 11 C14 30 14 64 20 83"
-            fill="none"
-            stroke="rgba(255,255,255,0.48)"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </g>
-
-        {/* 1, 2, 3 Star Medallions */}
-        {starPositions.map((st, idx) => {
+      {/* 3 Threshold Stars positioned along the bar */}
+      <div className="relative w-full h-0">
+        {starStops.map((st, idx) => {
           const flashing = flashStar === idx;
           return (
-            <g
+            <div
               key={st.num}
-              transform={`translate(${st.x}, ${st.y})`}
-              className={flashing ? 'anim-star-flash' : ''}
+              style={{ left: `${st.pct}%` }}
+              className={`absolute -top-[16px] -translate-x-1/2 w-[19px] h-[19px] flex items-center justify-center ${
+                flashing ? 'anim-star-flash' : ''
+              }`}
             >
-              <path
-                d="M0 -10.5 L3 -3.5 L10.5 -2.6 L5 2.6 L6.4 10 L0 6.3 L-6.4 10 L-5 2.6 L-10.5 -2.6 L-3 -3.5 Z"
-                fill={st.active ? '#FFD34D' : '#D5DCE2'}
-                stroke={st.active ? '#8F570B' : '#6F7B87'}
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              />
-              <text
-                x="0"
-                y="3.6"
-                textAnchor="middle"
-                fontFamily="Outfit, system-ui, sans-serif"
-                fontWeight="900"
-                fontSize="8.8"
-                fill={st.active ? '#663B05' : '#4E5863'}
+              <svg
+                viewBox="0 0 24 24"
+                className="w-full h-full overflow-visible drop-shadow-[0_1.5px_1.5px_rgba(78,46,12,0.28)]"
+                aria-hidden="true"
               >
-                {st.num}
-              </text>
-            </g>
+                <path
+                  d="M12 2.2 L14.9 8.2 L21.5 9.1 L16.7 13.8 L17.9 20.4 L12 17.2 L6.1 20.4 L7.3 13.8 L2.5 9.1 L9.1 8.2 Z"
+                  fill={st.active ? '#FFC940' : '#F4E6D0'}
+                  stroke={st.active ? '#7A480B' : '#8D6A46'}
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                {st.active ? (
+                  <path d="M12 4.5 L14.1 8.6 L11.5 11 L9.1 9.1 Z" fill="#FFF7CC" opacity="0.82" />
+                ) : (
+                  <path d="M12 5 L13.4 8.2 L11.4 9.8 L10 8.5 Z" fill="#FFFDF8" opacity="0.65" />
+                )}
+              </svg>
+            </div>
           );
         })}
-      </svg>
+      </div>
+
+      {/* Horizontal Oak-Rimmed Cream Capsule Track */}
+      <div className="relative h-[12px] w-full rounded-full bg-[#DFCBB0] border-[1.5px] border-[#9E7852] shadow-[inset_0_2px_3px_rgba(88,58,28,0.24)] overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-300 ease-out"
+          style={{
+            width: `${pct}%`,
+            background: 'linear-gradient(180deg, #FFE47A 0%, #F5B932 52%, #D98218 100%)',
+            boxShadow: 'inset 0 1.5px 0 rgba(255,253,235,0.85)',
+          }}
+        />
+        {/* Subtle segment tick dividers */}
+        {starStops.slice(0, 2).map((st) => (
+          <span
+            key={`tick-${st.num}`}
+            aria-hidden="true"
+            style={{ left: `${st.pct}%` }}
+            className="pointer-events-none absolute top-0 bottom-0 w-[1.5px] bg-[#9E7852]/70"
+          />
+        ))}
+      </div>
     </div>
   );
 }

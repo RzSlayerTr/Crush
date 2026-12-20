@@ -562,19 +562,19 @@ test('Time Attack mode duration, time bonuses, outcome, and Paintbrush booster w
   assert.ok(findMatches(painted.grid).length > 0);
 });
 
-test('Elemental Fusion system maps all 5 elements, triggers pair reactions, and unleashes 4-element Nexus Chest', () => {
+test('Decor combo system maps all 5 groups, triggers pair bonuses, and unleashes Room Bonus chest', () => {
   assert.equal(getElementForColor('ruby'), 'fire');
   assert.equal(getElementForColor('sapphire'), 'water');
   assert.equal(getElementForColor('emerald'), 'earth');
   assert.equal(getElementForColor('teal'), 'air');
   assert.equal(getElementForColor('amber'), 'ether');
 
-  assert.equal(getElementalBoosterTitle('ruby', 'line_h', 'tr'), 'ATEŞ PATLAMASI!');
-  assert.equal(getElementalBoosterTitle('sapphire', 'line_v', 'tr'), 'SU DALGASI!');
-  assert.equal(getElementalBoosterTitle('emerald', 'line_h', 'tr'), 'TOPRAK DEPREMİ!');
-  assert.equal(getElementalBoosterTitle('teal', 'line_v', 'tr'), 'HORTUM!');
+  assert.equal(getElementalBoosterTitle('ruby', 'line_h', 'tr'), 'DEKOR KOMBO!');
+  assert.equal(getElementalBoosterTitle('sapphire', 'line_v', 'tr'), 'TASARIM PATLAMASI!');
+  assert.equal(getElementalBoosterTitle('emerald', 'line_h', 'tr'), 'UYUMLU SERİ!');
+  assert.equal(getElementalBoosterTitle('teal', 'line_v', 'tr'), 'STİL DALGASI!');
 
-  // 4-match Fire touching Water produces Steam Burst (+650 FÜZYON!)
+  // 4-match Armchair touching Cushion produces Decor Combo (+650 BONUS!)
   const grid = makeGridFromStrings(['RRRR', 'SSET', 'EATR', 'TSRE']);
   const matched = new Set(['0,0', '0,1', '0,2', '0,3']);
   const pairRes = resolveElementalFusion(grid, matched, ['ruby'], [], 1);

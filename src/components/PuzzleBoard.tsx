@@ -53,6 +53,7 @@ interface Particle {
   ty: number;
   color: string;
   size: number;
+  sparkle: boolean;
 }
 
 interface FloatingText {
@@ -293,21 +294,23 @@ export function PuzzleBoard({
         if (count >= 14) break;
         const { row, col } = parseCellKey(k);
         const tile = gridRef.current[row]?.[col];
-        const baseColor = colorOverride ?? (tile ? GEM_META[tile.color].color : '#FBBF24');
+        const baseColor = colorOverride ?? (tile ? GEM_META[tile.color].color : '#F4C754');
         const cx = (col + 0.5) * cellW;
         const cy = (row + 0.5) * cellH;
-        const perTile = keys.size > 8 ? 3 : 4;
+        const perTile = keys.size > 8 ? 3 : 5;
         for (let i = 0; i < perTile; i++) {
           const angle = (Math.PI * 2 * i) / perTile + Math.random() * 0.6;
-          const dist = 22 + Math.random() * 32;
+          const dist = 20 + Math.random() * 32;
+          const isSpark = i % 2 === 0;
           created.push({
             id: fxIdCounter++,
             x: cx,
             y: cy,
             tx: Math.cos(angle) * dist,
             ty: Math.sin(angle) * dist,
-            color: i % 2 === 0 ? baseColor : '#FFFFFF',
-            size: 5 + Math.random() * 4,
+            color: isSpark ? '#FFE175' : baseColor,
+            size: isSpark ? 11 + Math.random() * 5 : 5.5 + Math.random() * 3.5,
+            sparkle: isSpark,
           });
         }
         count++;
@@ -377,8 +380,8 @@ export function PuzzleBoard({
         if (tile && (tile.chainHp ?? 0) > 0) {
           tile.chainHp = 0;
           gameAudio.playChainBreak();
-          spawnParticlesForCells(new Set([k]), '#CBD5E1');
-          spawnFloatingText({ row, col }, t.unlockedToast, '#334155');
+          spawnParticlesForCells(new Set([k]), '#E8DFD2');
+          spawnFloatingText({ row, col }, t.unlockedToast, '#7A5838');
           if (!directHammer) {
             clearedKeys.delete(k);
           }
@@ -396,7 +399,7 @@ export function PuzzleBoard({
         if (nextHp <= 0) {
           openedCount++;
           gameAudio.playCrateOpen();
-          spawnParticlesForCells(new Set([cellKey(crate.row, crate.col)]), '#F59E0B');
+          spawnParticlesForCells(new Set([cellKey(crate.row, crate.col)]), '#E8B84E');
           if (rect) {
             const cw = rect.width / level.cols;
             const ch = rect.height / level.rows;
@@ -416,14 +419,14 @@ export function PuzzleBoard({
               : furn
                 ? `${t.foundToast} ${furn.name[lang]}`
                 : t.foundToast,
-            '#B45309',
+            '#8F5718',
             true
           );
           return { ...crate, hp: 0, opened: true };
         }
         gameAudio.playCrateCrack();
-        spawnParticlesForCells(new Set([cellKey(crate.row, crate.col)]), '#FBBF24');
-        spawnFloatingText({ row: crate.row, col: crate.col }, t.crackToast, '#D97706');
+        spawnParticlesForCells(new Set([cellKey(crate.row, crate.col)]), '#E5B968');
+        spawnFloatingText({ row: crate.row, col: crate.col }, t.crackToast, '#9E6019');
         return { ...crate, hp: nextHp };
       });
 
@@ -433,10 +436,10 @@ export function PuzzleBoard({
         if (!impactedStoneIds.includes(stone.id) || stone.cleared) return stone;
         const nextHp = stone.hp - 1;
         gameAudio.playStoneCrack();
-        spawnParticlesForCells(new Set([cellKey(stone.row, stone.col)]), '#64748B');
+        spawnParticlesForCells(new Set([cellKey(stone.row, stone.col)]), '#B5A796');
         if (nextHp <= 0) {
           stonesClearedCount++;
-          spawnFloatingText({ row: stone.row, col: stone.col }, t.smashToast, '#475569');
+          spawnFloatingText({ row: stone.row, col: stone.col }, t.smashToast, '#6E5B49');
           return { ...stone, hp: 0, cleared: true };
         }
         return { ...stone, hp: nextHp };
@@ -606,7 +609,7 @@ export function PuzzleBoard({
             spawnFloatingText(
               { row: Math.max(0, firstGroup.anchor.row - 1), col: firstGroup.anchor.col },
               `+${bonusSec}${t.secondsShort}`,
-              '#34D399',
+              '#3D7A55',
               true
             );
           }
@@ -622,10 +625,10 @@ export function PuzzleBoard({
           firstGroup.anchor,
           tag,
           fusionEval.fusion
-            ? '#FFE066'
+            ? '#B5630A'
             : comboDepth > 1 || activeStreakMultiplier > 1
-              ? '#FDE047'
-              : '#FFFDF8',
+              ? '#9E5410'
+              : '#6E4722',
           maxMatchSize >= 4 || comboDepth >= 2 || Boolean(fusionEval.fusion)
         );
 
@@ -649,7 +652,7 @@ export function PuzzleBoard({
           spawnFloatingText(
             sp.coord,
             getElementalBoosterTitle(sp.color, sp.special, lang),
-            sp.special === 'rainbow' ? '#FFE066' : GEM_META[sp.color].glow,
+            sp.special === 'rainbow' ? '#9E6116' : '#8A4F22',
             true
           );
         }
@@ -721,7 +724,7 @@ export function PuzzleBoard({
       if (expanded.beams.length > 0) flashBeams(expanded.beams);
 
       setPoppingKeys(new Set(expanded.clearedKeys));
-      spawnParticlesForCells(expanded.clearedKeys, '#F59E0B');
+      spawnParticlesForCells(expanded.clearedKeys, '#E8B84E');
 
       const haz = applyHazardDamage(
         cratesRef.current,
@@ -743,7 +746,7 @@ export function PuzzleBoard({
         1
       );
       onScoreAdd(pts);
-      spawnFloatingText(coord, `${t.smashToast} +${pts}`, '#D97706', true);
+      spawnFloatingText(coord, `${t.smashToast} +${pts}`, '#8F5218', true);
 
       await sleep(200);
       if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
@@ -808,7 +811,7 @@ export function PuzzleBoard({
       onGridChange(result.grid);
       gridRef.current = result.grid;
       spawnParticlesForCells(result.paintedKeys, GEM_META[result.targetColor].color);
-      spawnFloatingText(coord, t.paintToast, '#FFFDF8', true);
+      spawnFloatingText(coord, t.paintToast, '#3D7A55', true);
       await sleep(220);
       if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
@@ -946,7 +949,7 @@ export function PuzzleBoard({
         triggerShake();
         setPoppingKeys(new Set(specialBlast.clearedKeys));
         spawnParticlesForCells(specialBlast.clearedKeys);
-        spawnFloatingText(b, specialBlast.comboLabel, '#7C3AED', true);
+        spawnFloatingText(b, specialBlast.comboLabel, '#9C4C28', true);
         await sleep(220);
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
@@ -1112,13 +1115,13 @@ export function PuzzleBoard({
   return (
     <div className="relative w-full max-w-[392px] mx-auto">
       {hammerActive && (
-        <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-amber-400 border-[2px] border-amber-900 text-amber-950 text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-md whitespace-nowrap anim-hammer-pulse pointer-events-none">
+        <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1 rounded-full bg-gradient-to-b from-[#FCE6DF] to-[#F6C8BC] border-[2px] border-[#8C3724] text-[#5E1D11] text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-[0_2px_0_#6B2415] whitespace-nowrap anim-hammer-pulse pointer-events-none">
           <Hammer className="w-3.5 h-3.5" />
           {t.tapToSmash}
         </div>
       )}
       {!hammerActive && paintbrushActive && (
-        <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-[#3895EC] border-[2px] border-[#154275] text-white text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-md whitespace-nowrap anim-hammer-pulse pointer-events-none">
+        <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1 rounded-full bg-gradient-to-b from-[#E1F3DF] to-[#C2E3BF] border-[2px] border-[#2E6235] text-[#1D4A22] text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-[0_2px_0_#1E4424] whitespace-nowrap anim-hammer-pulse pointer-events-none">
           <Paintbrush className="w-3.5 h-3.5" />
           {t.tapToPaint}
         </div>
@@ -1127,44 +1130,21 @@ export function PuzzleBoard({
       <div
         ref={boardRef}
         data-testid="puzzle-board"
-        className={`relative aspect-square w-full rounded-[22px] p-2.5 touch-none select-none border-[4px] border-[#38312A] shadow-[0_10px_26px_rgba(20,14,10,0.52),inset_0_2px_0_rgba(255,236,204,0.22)] ${
+        className={`relative aspect-square w-full rounded-[24px] p-2.5 touch-none select-none border-[3px] border-[#7D532F] shadow-[0_6px_0_#6B4423,0_16px_30px_rgba(58,36,18,0.22),inset_0_2px_0_rgba(255,248,232,0.78)] ${
           shakeBoard ? 'anim-board-shake' : ''
-        } ${hammerActive ? 'ring-4 ring-[#F4B942]/90' : paintbrushActive ? 'ring-4 ring-[#4EB2F7]/90' : ''}`}
+        } ${hammerActive ? 'ring-4 ring-[#CF6249]/85' : paintbrushActive ? 'ring-4 ring-[#519459]/85' : ''}`}
         style={{
-          background: 'linear-gradient(155deg, #6E6256 0%, #4F453C 52%, #3D352E 100%)',
+          background: 'linear-gradient(160deg, #E7C69A 0%, #CEA06B 50%, #B17E4C 100%)',
         }}
       >
-        {/* Ancient Rune Frame Inlays: 4 Emerald Corner Gems & 4 Glowing Sky-Blue Edge Pointers */}
+        {/* Subtle inner oak chamfer ring */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-0.5 left-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0.5 right-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0.5 left-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0.5 right-0.5 w-3 h-3 rounded-sm bg-gradient-to-br from-[#6EE875] to-[#237A32] border border-[#1B4A22] shadow-[0_0_6px_rgba(110,232,117,0.7)] z-20"
-        />
-        {/* Glowing Top & Bottom Blue Elemental Rune Triangles */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 w-3.5 h-2.5 bg-[#53C4FF] border border-[#FFFDF8]/75 shadow-[0_0_8px_#53C4FF] z-20"
-          style={{ clipPath: 'polygon(50% 0%, 0% 100%, 100% 100%)' }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 w-3.5 h-2.5 bg-[#53C4FF] border border-[#FFFDF8]/75 shadow-[0_0_8px_#53C4FF] z-20"
-          style={{ clipPath: 'polygon(0% 0%, 100% 0%, 50% 100%)' }}
+          className="pointer-events-none absolute inset-[4px] rounded-[19px] border border-[#FFF5E2]/55"
         />
 
         <div
-          className="relative w-full h-full grid gap-[3px] p-[2px] rounded-[14px] bg-[#2D251F]/80"
+          className="relative w-full h-full grid gap-[3px] p-[3.5px] rounded-[15px] bg-[#D6BE9F] shadow-[inset_0_3px_7px_rgba(78,52,26,0.28)]"
           style={{
             gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${level.rows}, minmax(0, 1fr))`,
@@ -1175,20 +1155,20 @@ export function PuzzleBoard({
             <div
               key={`conv-track-${conv.row}`}
               data-testid={`conveyor-row-${conv.row}`}
-              className="pointer-events-none absolute inset-x-0 z-20 rounded-lg border-[1.8px] border-[#5BB7F7]/75 bg-[#2B689C]/35"
+              className="pointer-events-none absolute inset-x-0 z-20 rounded-lg border-[1.8px] border-[#78A8CE]/85 bg-[#CEE3F4]/45"
               style={{
                 top: `${(conv.row / level.rows) * 100}%`,
                 height: `${(1 / level.rows) * 100}%`,
               }}
             >
-              <span className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-l-full bg-[#3895EC] border-[1.8px] border-r-0 border-[#154275] text-white shadow flex items-center justify-center">
+              <span className="absolute -left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-l-full bg-[#92BDE0] border-[1.5px] border-r-0 border-[#5884AA] text-[#284E70] shadow flex items-center justify-center">
                 {conv.direction === 'left' ? (
                   <ChevronLeft className="w-3 h-3 stroke-[3]" />
                 ) : (
                   <ChevronRight className="w-3 h-3 stroke-[3]" />
                 )}
               </span>
-              <span className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-r-full bg-[#3895EC] border-[1.8px] border-l-0 border-[#154275] text-white shadow flex items-center justify-center">
+              <span className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-6 rounded-r-full bg-[#92BDE0] border-[1.5px] border-l-0 border-[#5884AA] text-[#284E70] shadow flex items-center justify-center">
                 {conv.direction === 'left' ? (
                   <ChevronLeft className="w-3 h-3 stroke-[3]" />
                 ) : (
@@ -1224,23 +1204,24 @@ export function PuzzleBoard({
                     background:
                       conv && !crate
                         ? isAltBg
-                          ? 'rgba(54, 118, 168, 0.58)'
-                          : 'rgba(42, 95, 138, 0.65)'
+                          ? 'rgba(202, 224, 243, 0.9)'
+                          : 'rgba(181, 210, 234, 0.92)'
                         : isAltBg
-                          ? 'linear-gradient(155deg, #62554B 0%, #4E4239 100%)'
-                          : 'linear-gradient(155deg, #54483F 0%, #433931 100%)',
-                    boxShadow:
-                      conv && !crate
-                        ? 'inset 0 0 0 1.4px rgba(130,205,255,0.42)'
-                        : 'inset 0 1.5px 0 rgba(255,235,212,0.14), inset 0 -2px 3px rgba(18,12,8,0.48)',
+                          ? 'linear-gradient(160deg, #FDF9F2 0%, #F4E8D7 100%)'
+                          : 'linear-gradient(160deg, #F6ECDC 0%, #EAD9C2 100%)',
+                    boxShadow: isPopping
+                      ? 'inset 0 0 12px rgba(246,196,69,0.75), 0 0 8px rgba(246,196,69,0.45)'
+                      : conv && !crate
+                        ? 'inset 0 0 0 1.4px rgba(84,136,182,0.55)'
+                        : 'inset 0 1px 0 rgba(255,255,255,0.92), inset 0 -1.5px 3px rgba(108,76,44,0.14)',
                   }}
                 >
                   {conv && !crate && (
-                    <span className="pointer-events-none absolute inset-x-0 bottom-0.5 flex items-center justify-center opacity-70 z-0">
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0.5 flex items-center justify-center opacity-65 z-0">
                       {conv.direction === 'left' ? (
-                        <ChevronLeft className="w-2.5 h-2.5 text-[#BAE6FD]" />
+                        <ChevronLeft className="w-2.5 h-2.5 text-[#3B6D96]" />
                       ) : (
-                        <ChevronRight className="w-2.5 h-2.5 text-[#BAE6FD]" />
+                        <ChevronRight className="w-2.5 h-2.5 text-[#3B6D96]" />
                       )}
                     </span>
                   )}
@@ -1300,11 +1281,13 @@ export function PuzzleBoard({
                           hammerActive || paintbrushActive
                             ? 'cursor-crosshair hover:scale-105'
                             : 'cursor-pointer'
-                        } ${crate ? 'w-[74%] h-[74%]' : 'w-[94%] h-[94%]'} ${
-                          isPopping ? 'anim-tile-pop' : ''
-                        } ${isInvalid ? 'anim-invalid-shake' : ''} ${
-                          tile.isNew ? 'anim-tile-spawn' : ''
-                        }`}
+                        } ${
+                          crate
+                            ? 'w-[68%] h-[68%] bg-[#FFFDF8]/45 rounded-[8px] shadow-[0_1px_2px_rgba(92,64,34,0.18)]'
+                            : 'w-[94%] h-[94%]'
+                        } ${isPopping ? 'anim-tile-pop' : ''} ${
+                          isInvalid ? 'anim-invalid-shake' : ''
+                        } ${tile.isNew ? 'anim-tile-spawn' : ''}`}
                       >
                         <GemTile
                           color={tile.color}
@@ -1318,13 +1301,13 @@ export function PuzzleBoard({
                   )}
 
                   {crate && (
-                    <div className="pointer-events-none absolute -top-1 -right-1 z-20 flex items-center justify-center w-[20px] h-[20px] rounded-full bg-[#FFE066] text-[#4E320C] border-[1.8px] border-[#6E471E] shadow-sm">
+                    <div className="pointer-events-none absolute -top-1 -right-1 z-20 flex items-center justify-center w-[19px] h-[19px] rounded-full bg-[#FFF4CF] text-[#6B471A] border-[1.5px] border-[#A87A42] shadow-xs">
                       {crate.hp > 1 ? (
                         <span className="text-[10px] font-display font-extrabold leading-none tabular-nums">
                           {crate.hp}
                         </span>
                       ) : furn ? (
-                        <Package className="w-2.5 h-2.5 stroke-[2.8]" />
+                        <Package className="w-2.5 h-2.5 stroke-[2.6]" />
                       ) : (
                         <Sparkles className="w-2.5 h-2.5" />
                       )}
@@ -1369,7 +1352,7 @@ export function PuzzleBoard({
           })}
         </div>
 
-        {/* Pop Particles Layer */}
+        {/* Pop Particles & Cozy Sparkle Bursts Layer */}
         <div className="pointer-events-none absolute inset-0 overflow-visible z-40">
           {particles.map((p) => (
             <span
@@ -1380,10 +1363,16 @@ export function PuzzleBoard({
                 width: p.size,
                 height: p.size,
                 backgroundColor: p.color,
+                clipPath: p.sparkle
+                  ? 'polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%)'
+                  : undefined,
+                boxShadow: p.sparkle ? '0 0 8px rgba(246, 196, 69, 0.85)' : undefined,
                 ['--tx' as string]: `${p.tx}px`,
                 ['--ty' as string]: `${p.ty}px`,
               }}
-              className="absolute rounded-full shadow-sm anim-particle -translate-x-1/2 -translate-y-1/2"
+              className={`absolute anim-particle -translate-x-1/2 -translate-y-1/2 ${
+                p.sparkle ? '' : 'rounded-full shadow-xs'
+              }`}
             />
           ))}
         </div>
@@ -1397,7 +1386,7 @@ export function PuzzleBoard({
                 left: f.x,
                 top: f.y,
                 color: f.color,
-                textShadow: '0 2px 3px rgba(24,14,8,0.85), 0 0 6px rgba(24,14,8,0.6)',
+                textShadow: '0 1.5px 0 rgba(255,253,249,0.95), 0 2px 6px rgba(82,54,26,0.28)',
               }}
               className={`absolute font-display font-black whitespace-nowrap anim-float-score tabular-nums ${
                 f.big ? 'text-[17px]' : 'text-[14px]'
@@ -1408,7 +1397,7 @@ export function PuzzleBoard({
           ))}
         </div>
 
-        {/* Elemental Fusion Burst & 4-Stream Nexus Chest Overlay */}
+        {/* Cozy Room Bonus Burst Overlay */}
         {fusionOverlay && (
           <div
             data-testid="elemental-fusion-banner"
@@ -1416,112 +1405,76 @@ export function PuzzleBoard({
           >
             {fusionOverlay.fusion.isNexusChest ? (
               <div className="relative flex flex-col items-center justify-center">
-                {/* 4 Swirling Elemental Streams converging on the Golden Fusion Chest */}
                 <svg
                   viewBox="0 0 220 180"
-                  className="w-[210px] h-[170px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.65)]"
+                  className="w-[200px] h-[160px] drop-shadow-[0_6px_14px_rgba(120,84,42,0.32)]"
                   aria-hidden="true"
                 >
-                  {/* Top-Left Fire Stream */}
                   <path
                     d="M18 22 Q68 28 96 76"
                     fill="none"
-                    stroke="#FF6B24"
-                    strokeWidth="12"
+                    stroke="#E46C5C"
+                    strokeWidth="10"
                     strokeLinecap="round"
-                    opacity="0.9"
+                    opacity="0.85"
                   />
-                  <path
-                    d="M24 24 Q68 30 96 76"
-                    fill="none"
-                    stroke="#FFE066"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  />
-                  {/* Top-Right Water Stream */}
                   <path
                     d="M202 22 Q152 28 124 76"
                     fill="none"
-                    stroke="#2B9AF0"
-                    strokeWidth="12"
+                    stroke="#88BCE2"
+                    strokeWidth="10"
                     strokeLinecap="round"
-                    opacity="0.9"
+                    opacity="0.85"
                   />
-                  <path
-                    d="M196 24 Q152 30 124 76"
-                    fill="none"
-                    stroke="#C2F0FF"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  />
-                  {/* Bottom-Left Earth Vine Stream */}
                   <path
                     d="M24 156 Q72 132 96 102"
                     fill="none"
-                    stroke="#38A84F"
-                    strokeWidth="11"
+                    stroke="#6AA855"
+                    strokeWidth="9"
                     strokeLinecap="round"
-                    opacity="0.9"
+                    opacity="0.85"
                   />
-                  <path
-                    d="M28 152 Q72 130 96 102"
-                    fill="none"
-                    stroke="#A6FA84"
-                    strokeWidth="4.5"
-                    strokeLinecap="round"
-                  />
-                  {/* Bottom-Right Air Vortex Stream */}
                   <path
                     d="M196 156 Q148 132 124 102"
                     fill="none"
-                    stroke="#B8E7FA"
-                    strokeWidth="11"
+                    stroke="#C29FDB"
+                    strokeWidth="9"
                     strokeLinecap="round"
-                    opacity="0.9"
+                    opacity="0.85"
                   />
-                  <path
-                    d="M192 152 Q148 130 124 102"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth="4.5"
-                    strokeLinecap="round"
-                  />
-                  {/* Radiant Halo */}
-                  <circle cx="110" cy="88" r="46" fill="rgba(255, 224, 102, 0.38)" />
-                  {/* Golden Elemental Fusion Chest */}
+                  <circle cx="110" cy="88" r="44" fill="rgba(255, 240, 178, 0.72)" />
                   <rect
                     x="74"
-                    y="66"
+                    y="64"
                     width="72"
                     height="48"
                     rx="10"
-                    fill="#9C541B"
-                    stroke="#FFD54F"
-                    strokeWidth="5"
+                    fill="#E5C294"
+                    stroke="#8A6038"
+                    strokeWidth="3.8"
+                  />
+                  <rect
+                    x="81"
+                    y="71"
+                    width="58"
+                    height="34"
+                    rx="5"
+                    fill="#F3DAB4"
+                    stroke="#A7794B"
+                    strokeWidth="2"
                   />
                   <path
-                    d="M74 82 Q110 56 146 82 Z"
-                    fill="#C9742A"
-                    stroke="#FFE885"
-                    strokeWidth="4"
-                  />
-                  <polygon
-                    points="110,74 120,89 110,104 100,89"
-                    fill="#96E4FF"
-                    stroke="#FFFDF8"
-                    strokeWidth="2.5"
+                    d="M110 77 L113.8 84.8 L122.4 86 L116.2 92 L117.7 100.4 L110 96.4 L102.3 100.4 L103.8 92 L97.6 86 L106.2 84.8 Z"
+                    fill="#F6C244"
+                    stroke="#9F681A"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
                   />
                 </svg>
-                <div
-                  className="-mt-38 px-3 py-1 rounded-full bg-[#3A220D]/90 border-[2px] border-[#FFD54F] text-[#FFE57F] font-display text-sm font-black tracking-wide shadow-xl text-center"
-                  style={{ textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}
-                >
+                <div className="-mt-36 px-3.5 py-1 rounded-full bg-[#FFFDF9]/95 border-[1.8px] border-[#D6B07B] text-[#7D4D1E] font-display text-sm font-black tracking-wide shadow-md text-center">
                   {lang === 'tr' ? fusionOverlay.fusion.titleTr : fusionOverlay.fusion.titleEn}
                 </div>
-                <div
-                  className="mt-20 px-3 py-0.5 rounded-full bg-[#3A220D]/90 border border-[#FFD54F] text-[#FFF4B8] font-display text-base font-black shadow-lg tabular-nums"
-                  style={{ textShadow: '0 2px 3px rgba(0,0,0,0.85)' }}
-                >
+                <div className="mt-20 px-3 py-0.5 rounded-full bg-[#FFF5D6]/95 border border-[#D6B07B] text-[#7D4D1E] font-display text-base font-black shadow-sm tabular-nums">
                   +
                   {fusionOverlay.fusion.bonusPoints.toLocaleString(
                     lang === 'tr' ? 'tr-TR' : 'en-US'
@@ -1530,11 +1483,11 @@ export function PuzzleBoard({
                 </div>
               </div>
             ) : (
-              <div className="px-4 py-2 rounded-2xl bg-[#2C1E14]/92 border-[2px] border-[#FFD54F] shadow-2xl text-center">
-                <div className="font-display text-sm font-black text-[#FFE066] tracking-wide">
+              <div className="px-4 py-2 rounded-2xl bg-[#FFFDF9]/95 border-[1.8px] border-[#D8B584] shadow-lg text-center">
+                <div className="font-display text-sm font-black text-[#8F591E] tracking-wide">
                   {lang === 'tr' ? fusionOverlay.fusion.titleTr : fusionOverlay.fusion.titleEn}
                 </div>
-                <div className="font-display text-xs font-extrabold text-[#FFFDF8] tabular-nums">
+                <div className="font-display text-xs font-extrabold text-[#5E4531] tabular-nums">
                   +
                   {fusionOverlay.fusion.bonusPoints.toLocaleString(
                     lang === 'tr' ? 'tr-TR' : 'en-US'
@@ -1547,8 +1500,8 @@ export function PuzzleBoard({
         )}
 
         {shufflingNotice && (
-          <div className="absolute inset-0 z-50 rounded-[20px] bg-slate-900/55 flex items-center justify-center pointer-events-none">
-            <div className="px-5 py-2.5 rounded-2xl bg-amber-400 border-[2.5px] border-amber-900 text-amber-950 font-display font-extrabold text-sm shadow-xl">
+          <div className="absolute inset-0 z-50 rounded-[20px] bg-[#F7EFE3]/75 flex items-center justify-center pointer-events-none">
+            <div className="px-5 py-2.5 rounded-2xl bg-[#FFFDF9] border-[2px] border-[#D6B07B] text-[#6E4922] font-display font-extrabold text-sm shadow-lg">
               {t.shuffling}
             </div>
           </div>

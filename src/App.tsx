@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { gameAudio } from './game/audio';
 import {
-  BOARD_BACKDROP_IMAGE,
   HOUSES,
   LEVELS,
   getFurnitureById,
@@ -64,7 +63,6 @@ import {
   ViewMode,
 } from './game/types';
 import { FurnitureArt } from './components/FurnitureArt';
-import { ElementMiniIcon } from './components/GemTile';
 import { LevelMapModal } from './components/LevelMapModal';
 import {
   HouseCompleteModal,
@@ -842,218 +840,211 @@ export default function App() {
             {/* Main Play Area (Sunlit Garden-Window Backdrop for Puzzle, or 4-House Interior for My Home) */}
             <section className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-gradient-to-b from-[#F4ECDF] via-[#EFE5D6] to-[#E6D9C5]">
               {viewMode === 'puzzle' ? (
-                <div className="relative w-full h-full flex flex-col items-center justify-between pt-3 pb-2 px-2.5 overflow-hidden">
-                  {/* Warm Sunlit Garden-Window Living Room Backdrop */}
-                  <img
-                    src={BOARD_BACKDROP_IMAGE}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                      background:
-                        'linear-gradient(180deg, rgba(255,248,236,0.28) 0%, rgba(255,246,232,0.12) 45%, rgba(44,30,18,0.22) 100%)',
-                    }}
-                  />
-
-                  {/* Top Peach-Salmon Beveled HUD Card + Overlapping 4 Circular Blue Boosters */}
-                  <div className="relative z-10 w-full max-w-[404px] shrink-0 pt-2">
-                    {/* Coral Level Banner Pill overlapping top border */}
-                    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-20 px-4 h-[26px] rounded-full bg-gradient-to-b from-[#FF8C73] to-[#D94D38] border-[2px] border-[#8A291B] shadow-[0_3px_0_rgba(104,28,16,0.42)] flex items-center gap-1.5 whitespace-nowrap">
-                      <span className="font-display text-xs font-extrabold text-white tracking-wide drop-shadow-[0_1px_1px_rgba(80,18,8,0.6)]">
+                <div
+                  className="relative w-full h-full flex flex-col items-center justify-between pt-2.5 pb-2 px-3 overflow-hidden"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 22% 8%, rgba(255,252,243,0.92) 0%, rgba(255,252,243,0) 56%), radial-gradient(circle at 82% 85%, rgba(212,181,138,0.22) 0%, rgba(212,181,138,0) 50%), linear-gradient(180deg, #FBF5EA 0%, #F1E3CE 52%, #E4CFB2 100%)',
+                  }}
+                >
+                  {/* Top Warm Cream Bevelled HUD Card + Floating Level Pill + Tactile 4-Booster Tray */}
+                  <div className="relative z-10 w-full max-w-[404px] shrink-0 pt-3.5 flex flex-col items-center">
+                    {/* Floating Oak-Rimmed Level Pill straddling top border */}
+                    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-20 px-5 h-[29px] rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC2] border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.18),inset_0_2px_0_rgba(255,255,255,0.92)] flex items-center gap-1.5 whitespace-nowrap">
+                      <span className="font-display text-[15px] font-black text-[#472913] tracking-tight leading-none">
                         {formatStr(t.levelLabel, { lvl: currentLevel.id })}
                       </span>
                       {isTimeMode && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#245EB8] text-[9px] font-extrabold text-white inline-flex items-center gap-0.5">
+                        <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#69A4D2] to-[#4178A4] border border-[#295070] text-[9px] font-extrabold text-white inline-flex items-center gap-0.5 shadow-xs">
                           <Clock className="w-2.5 h-2.5" />
                           {t.timeAttackMode}
                         </span>
                       )}
                     </div>
 
-                    {/* Peach-Salmon HUD Card */}
-                    <div className="relative rounded-[24px] bg-gradient-to-b from-[#FFD2C1] via-[#FBB7A3] to-[#F39F88] border-[2.5px] border-[#C46B55] shadow-[0_5px_0_rgba(145,68,50,0.34),inset_0_2px_0_rgba(255,255,255,0.68)] px-2.5 pt-3.5 pb-6 flex items-center gap-2">
-                      {/* Left: Curved 1-2-3 Star Tube */}
-                      <VerticalStarMeter
-                        score={levelScore}
-                        thresholds={currentLevel.starThresholds}
-                        onStarEarned={(idx) => gameAudio.playStarEarned(idx)}
-                      />
-
-                      {/* Center: Warm Cream Elemental Target & Score Panel */}
-                      <div className="flex-1 min-w-0 rounded-[18px] bg-gradient-to-b from-[#FFF9EE] to-[#F8E7CE] border-[2px] border-[#C99B7B] shadow-[inset_0_2px_4px_rgba(130,86,52,0.12)] px-2 py-1.5 flex items-center gap-2">
-                        {/* Crate / Furniture Mini Emblem */}
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#E5A456] to-[#B06C28] border-[2px] border-[#784314] shadow-[0_2px_0_#63350D] p-1 flex items-center justify-center shrink-0">
-                          {primaryGoalFurn ? (
-                            <FurnitureArt
-                              kind={primaryGoalFurn.kind}
-                              style={primaryGoalFurn.styles[0]}
-                            />
-                          ) : (
-                            <Star className="w-5 h-5 fill-[#FFE58F] text-[#7A4B0C]" />
-                          )}
-                        </div>
-
-                        {/* Elemental Fusion Formula, Target Score & Live Progress */}
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[10px] font-display font-black text-[#6E3614] leading-tight truncate">
-                            {t.elementalGoal}
-                          </div>
-
-                          {/* Visual 4-Element Nexus Formula Bar */}
-                          <div
-                            data-testid="fusion-nexus-bar"
-                            aria-label={`${t.fireName} + ${t.waterName} + ${t.earthName} + ${t.airName} = ${t.nexusName}`}
-                            className="flex items-center gap-0.5 mt-0.5"
+                    {/* Warm Cream Bevelled HUD Card */}
+                    <div className="relative w-full rounded-[24px] bg-gradient-to-b from-[#FFFDF6] via-[#FAF0DF] to-[#F0DEC3] border-[2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_10px_22px_rgba(62,38,18,0.16),inset_0_2px_0_rgba(255,255,255,0.94)] px-3 pt-4 pb-2.5 flex items-center gap-2.5">
+                      {/* Left: Glossy Gold/Amber Star Progress Bar + Dynamic Score */}
+                      <div className="w-[112px] sm:w-[120px] shrink-0 flex flex-col items-center">
+                        <VerticalStarMeter
+                          score={levelScore}
+                          thresholds={currentLevel.starThresholds}
+                          onStarEarned={(idx) => gameAudio.playStarEarned(idx)}
+                        />
+                        <div className="flex items-center justify-center gap-1 mt-1.5 leading-none text-[11.5px] tabular-nums whitespace-nowrap">
+                          <span
+                            data-testid="puzzle-score"
+                            className={`font-display font-black ${
+                              currentStars >= 1 ? 'text-[#2D6E44]' : 'text-[#472913]'
+                            }`}
                           >
-                            {(['fire', 'water', 'earth', 'air'] as const).map((el, idx) => {
-                              const lit = chargedElements.includes(el);
-                              const elLabel =
-                                el === 'fire'
-                                  ? t.fireName
-                                  : el === 'water'
-                                    ? t.waterName
-                                    : el === 'earth'
-                                      ? t.earthName
-                                      : t.airName;
-                              return (
-                                <div key={el} className="flex items-center gap-0.5">
-                                  {idx > 0 && (
-                                    <span className="text-[9px] font-black text-[#9A6E4E] leading-none">
-                                      +
-                                    </span>
-                                  )}
-                                  <span
-                                    title={elLabel}
-                                    data-element-lit={lit ? 'true' : 'false'}
-                                    className={`w-[18px] h-[18px] rounded-full flex items-center justify-center border transition-all ${
-                                      lit
-                                        ? 'bg-[#FFE7B3] border-[#D9821E] scale-110 shadow-[0_0_6px_rgba(240,170,40,0.75)]'
-                                        : 'bg-[#F0E0C8]/75 border-[#CEB497] opacity-60'
-                                    }`}
-                                  >
-                                    <ElementMiniIcon element={el} className="w-3.5 h-3.5" />
-                                  </span>
-                                </div>
-                              );
-                            })}
-                            <span className="text-[9px] font-black text-[#9A6E4E] leading-none mx-0.5">
-                              =
-                            </span>
-                            <span
-                              title={t.nexusName}
-                              className={`w-[19px] h-[19px] rounded-full flex items-center justify-center border transition-all ${
-                                chargedElements.length >= 3
-                                  ? 'bg-[#FFF3BF] border-[#C97C16] shadow-[0_0_8px_rgba(255,204,70,0.85)]'
-                                  : 'bg-[#EFE0CB] border-[#C7A987]'
-                              }`}
-                            >
-                              <ElementMiniIcon element="ether" className="w-3.5 h-3.5" />
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1 mt-1 leading-none flex-wrap">
-                            <span
-                              data-testid="puzzle-score"
-                              className="font-display text-[11px] font-extrabold text-[#2F7A4A] tabular-nums"
-                            >
-                              {levelScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
-                            </span>
-                            <span className="text-[#B89D82] text-[10px]">/</span>
-                            <span
-                              data-testid="target-score-label"
-                              className={`font-display text-[11px] font-black tabular-nums ${
-                                currentStars >= 1 ? 'text-[#2F7A4A]' : 'text-[#4B2B11]'
-                              }`}
-                            >
-                              {currentLevel.starThresholds[0].toLocaleString(
-                                lang === 'tr' ? 'tr-TR' : 'en-US'
-                              )}{' '}
-                              {t.scoreUnit}
-                            </span>
-                            <span className="text-[#C7B099]">·</span>
-                            <span
-                              data-testid="crates-progress"
-                              className="text-[10px] font-extrabold text-[#8E5718] tabular-nums whitespace-nowrap"
-                            >
-                              {t.crates}: {foundInLevelCount}/{totalInLevelCount}
-                            </span>
-                          </div>
-
-                          {(streak >= 2 || canClaimWin) && (
-                            <div className="flex items-center gap-1 mt-1 flex-wrap">
-                              {streak >= 2 && (
-                                <span
-                                  data-testid="streak-badge"
-                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#F9E3C2] border border-[#D49A48] text-[9px] font-display font-extrabold text-[#8A5414] tabular-nums"
-                                >
-                                  <Flame className="w-2.5 h-2.5 fill-[#D9822B] text-[#8A5414]" />
-                                  {t.comboWord} {streakMultiplier}×!
-                                </span>
-                              )}
-                              {canClaimWin && (
-                                <button
-                                  type="button"
-                                  data-testid="claim-win-btn"
-                                  onClick={() =>
-                                    finalizeWin(
-                                      crates,
-                                      movesLeft,
-                                      levelScoreRef.current,
-                                      secondsLeftRef.current
-                                    )
-                                  }
-                                  className="px-2 py-0.5 rounded-md bg-[#3D7A55] hover:bg-[#316345] border border-[#224730] text-white font-display font-extrabold text-[9px] inline-flex items-center gap-0.5 shadow-xs cursor-pointer animate-pulse"
-                                >
-                                  <Trophy className="w-2.5 h-2.5" />
-                                  {t.claimWinBtn}
-                                </button>
-                              )}
-                            </div>
-                          )}
+                            {levelScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                          </span>
+                          <span className="text-[#9E7E5E] font-bold">/</span>
+                          <span
+                            data-testid="target-score-label"
+                            className="font-bold text-[#614228]"
+                          >
+                            {currentLevel.starThresholds[0].toLocaleString(
+                              lang === 'tr' ? 'tr-TR' : 'en-US'
+                            )}{' '}
+                            {t.scoreUnit}
+                          </span>
                         </div>
                       </div>
 
-                      {/* Right: Circular Moves or Timer Medallion */}
+                      {/* Hairline Warm Walnut Vertical Divider */}
+                      <span
+                        aria-hidden="true"
+                        className="w-[1.5px] self-stretch my-1 bg-[#D2B796] shrink-0 rounded-full"
+                      />
+
+                      {/* Center: Dynamic Furniture Goal, Mini Crate Icon & Counter */}
+                      <div className="flex-1 min-w-0 flex flex-col justify-center">
+                        <div className="text-[12px] font-display font-black text-[#472913] leading-tight truncate">
+                          {t.target}: {primaryGoalFurn ? primaryGoalFurn.name[lang] : t.crates}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+                            {primaryGoalFurn ? (
+                              <FurnitureArt
+                                kind={primaryGoalFurn.kind}
+                                style={primaryGoalFurn.styles[0]}
+                              />
+                            ) : (
+                              <Star className="w-5 h-5 fill-[#FFC940] text-[#7A480B]" />
+                            )}
+                          </div>
+
+                          {/* Mini Oak Crate Glyph */}
+                          <svg viewBox="0 0 28 28" className="w-6 h-6 shrink-0" aria-hidden="true">
+                            <rect
+                              x="2"
+                              y="2"
+                              width="24"
+                              height="24"
+                              rx="3"
+                              fill="#E5C294"
+                              stroke="#7D532F"
+                              strokeWidth="1.7"
+                            />
+                            <rect
+                              x="5.5"
+                              y="5.5"
+                              width="17"
+                              height="17"
+                              rx="2"
+                              fill="#F6E5CC"
+                              stroke="#9E7144"
+                              strokeWidth="1.1"
+                            />
+                            <path
+                              d="M9.5 13 C9.5 10.5 11 9.5 14 9.5 C17 9.5 18.5 10.5 18.5 13 L18.5 17 L9.5 17 Z"
+                              fill="#C79663"
+                              stroke="#6B4423"
+                              strokeWidth="1.1"
+                            />
+                            <rect
+                              x="8.2"
+                              y="13"
+                              width="2.4"
+                              height="4.6"
+                              rx="1"
+                              fill="#B8834E"
+                              stroke="#6B4423"
+                              strokeWidth="1"
+                            />
+                            <rect
+                              x="17.4"
+                              y="13"
+                              width="2.4"
+                              height="4.6"
+                              rx="1"
+                              fill="#B8834E"
+                              stroke="#6B4423"
+                              strokeWidth="1"
+                            />
+                          </svg>
+
+                          <span
+                            data-testid="crates-progress"
+                            className="text-[11.5px] font-extrabold text-[#573B23] tabular-nums whitespace-nowrap"
+                          >
+                            {t.crates}: {foundInLevelCount}/{totalInLevelCount}
+                          </span>
+                        </div>
+
+                        {(streak >= 2 || canClaimWin) && (
+                          <div className="flex items-center gap-1 mt-1 flex-wrap">
+                            {streak >= 2 && (
+                              <span
+                                data-testid="streak-badge"
+                                className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-b from-[#FFE69D] to-[#F0BA45] border-[1.5px] border-[#8F5A12] text-[9.5px] font-display font-black text-[#4E2C04] shadow-[0_1.5px_0_#7A4B0C] tabular-nums"
+                              >
+                                <Flame className="w-2.5 h-2.5 fill-[#D96B27] text-[#7A340B]" />
+                                {t.comboWord} {streakMultiplier}×!
+                              </span>
+                            )}
+                            {canClaimWin && (
+                              <button
+                                type="button"
+                                data-testid="claim-win-btn"
+                                onClick={() =>
+                                  finalizeWin(
+                                    crates,
+                                    movesLeft,
+                                    levelScoreRef.current,
+                                    secondsLeftRef.current
+                                  )
+                                }
+                                className="px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#66BA6E] to-[#3B8249] hover:brightness-105 border-[1.5px] border-[#22522B] text-[#FFFDF8] font-display font-black text-[9.5px] inline-flex items-center gap-1 shadow-[0_1.5px_0_#1A4021] cursor-pointer"
+                              >
+                                <Trophy className="w-2.5 h-2.5" />
+                                {t.claimWinBtn}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right: Tactile Bevelled Moves / Timer Medallion */}
                       <div
-                        className={`relative w-[68px] h-[68px] rounded-full border-[3.5px] flex flex-col items-center justify-center shrink-0 transition-transform ${
+                        className={`relative w-[62px] h-[62px] rounded-full border-[2.2px] flex flex-col items-center justify-center shrink-0 transition-transform ${
                           isTimeMode
                             ? counterUrgent
-                              ? 'bg-gradient-to-b from-[#FF8B78] to-[#D6422F] border-[#FFFDF8] ring-2 ring-[#8A1F12] shadow-[0_4px_0_#7A1B10]'
-                              : 'bg-gradient-to-b from-[#72B7FF] to-[#2F75DF] border-[#FFFDF8] ring-2 ring-[#1D4E9E] shadow-[0_4px_0_#1D4E9E]'
+                              ? 'bg-gradient-to-b from-[#FDE2DA] to-[#EA9684] border-[#8F3524] shadow-[0_3px_0_#702516,inset_0_2px_0_rgba(255,255,255,0.85)]'
+                              : 'bg-gradient-to-b from-[#DCEEFB] to-[#98C4E5] border-[#38668D] shadow-[0_3px_0_#2A4F6E,inset_0_2px_0_rgba(255,255,255,0.9)]'
                             : counterUrgent
-                              ? 'bg-gradient-to-b from-[#FFE6E0] to-[#F6B7AB] border-[#D6422F] shadow-[0_4px_0_#9E2C1E]'
-                              : 'bg-gradient-to-b from-[#FFFDF8] to-[#FCEBDB] border-[#E87C64] shadow-[0_4px_0_#B55640]'
+                              ? 'bg-gradient-to-b from-[#FDE2DA] to-[#EA9684] border-[#8F3524] shadow-[0_3px_0_#702516,inset_0_2px_0_rgba(255,255,255,0.85)]'
+                              : 'bg-gradient-to-b from-[#FFFDF7] to-[#EBD3B1] border-[#8D5A36] shadow-[0_3px_0_#6B4122,inset_0_2px_0_rgba(255,255,255,0.92)]'
                         } ${bonusFlash ? 'scale-110' : ''}`}
                       >
                         <span
                           data-testid="moves-count"
-                          className={`font-display text-[26px] font-black leading-none tabular-nums ${
-                            isTimeMode
-                              ? 'text-white drop-shadow-[0_1px_2px_rgba(12,34,76,0.45)]'
-                              : counterUrgent
-                                ? 'text-[#B82818]'
-                                : 'text-[#5C2E20]'
-                          } ${counterUrgent ? 'anim-urgent' : ''}`}
+                          className={`font-display text-[24px] font-black leading-none tabular-nums ${
+                            counterUrgent
+                              ? 'text-[#7F1D11] anim-urgent'
+                              : isTimeMode
+                                ? 'text-[#1D4466]'
+                                : 'text-[#472913]'
+                          }`}
                         >
                           {isTimeMode ? secondsLeft : movesLeft}
                         </span>
                         <span
-                          className={`text-[9px] font-display font-extrabold leading-none mt-0.5 ${
-                            isTimeMode
-                              ? 'text-[#EBF5FF]'
-                              : counterUrgent
-                                ? 'text-[#8F2115]'
-                                : 'text-[#7A4A3B]'
+                          className={`text-[10px] font-extrabold leading-none mt-0.5 ${
+                            counterUrgent
+                              ? 'text-[#7F1D11]'
+                              : isTimeMode
+                                ? 'text-[#2D5A80]'
+                                : 'text-[#6B4A2E]'
                           }`}
                         >
                           {isTimeMode ? t.secondsShort : t.moves}
                         </span>
                         {timeBonusBanner !== null && isTimeMode && (
-                          <span className="absolute -bottom-2 px-1.5 py-0.5 rounded-full bg-[#369C57] border border-white text-white text-[9px] font-display font-black shadow-md anim-modal-pop">
+                          <span className="absolute -bottom-2 px-1.5 py-0.5 rounded-full bg-[#3D7A55] border border-[#FFFDF8] text-white text-[9px] font-display font-black shadow-md anim-modal-pop">
                             +{timeBonusBanner}
                             {t.secondsShort}
                           </span>
@@ -1061,95 +1052,95 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* 4 Glossy Circular Blue Booster Buttons Overlapping Peach HUD Bottom Rim */}
-                    <div className="relative z-20 -mt-5 flex items-center justify-center gap-3.5 px-4">
-                      {/* 1. Shuffle */}
+                    {/* Warm Oak & Parchment Tray with 4 Chunky 3D-Lite Studio Booster Buttons */}
+                    <div className="relative z-20 mt-2.5 inline-flex items-center justify-center gap-2.5 px-3 py-2 rounded-[20px] bg-gradient-to-b from-[#FFF9EE] to-[#EED9BC] border-[2px] border-[#8D5A36] shadow-[0_3.5px_0_#6B4122,0_8px_16px_rgba(62,38,18,0.14),inset_0_2px_0_rgba(255,255,255,0.92)]">
+                      {/* 1. Shuffle (Sky-Slate 3D-Lite) */}
                       <button
                         type="button"
                         data-testid="booster-shuffle"
                         aria-label={t.shuffle}
                         title={t.shuffle}
                         onClick={handleUseShuffle}
-                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                        className={`relative w-[58px] h-[40px] rounded-[13px] border-[2px] flex items-center justify-center cursor-pointer transition-all active:translate-y-[2px] ${
                           progress.boosters.shuffle > 0
-                            ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
-                            : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                            ? 'bg-gradient-to-b from-[#7AAAD0] via-[#598CB4] to-[#3E6E94] border-[#294E6B] text-[#FFFDF9] shadow-[0_4px_0_#21415A,0_5px_10px_rgba(33,65,90,0.22),inset_0_2px_0_rgba(255,255,255,0.52)] hover:brightness-105'
+                            : 'bg-gradient-to-b from-[#DDD3C5] to-[#BFB2A0] border-[#8A7863] text-[#5E4E3D] opacity-80 shadow-[0_3px_0_#73624F]'
                         }`}
                       >
-                        <Shuffle className="w-5 h-5 stroke-[2.5]" />
-                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                        <Shuffle className="w-[19px] h-[19px] stroke-[2.4] drop-shadow-[0_1px_1px_rgba(24,48,68,0.45)]" />
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
                           {progress.boosters.shuffle}
                         </span>
                       </button>
 
-                      {/* 2. Hammer */}
+                      {/* 2. Hammer (Terracotta 3D-Lite) */}
                       <button
                         type="button"
                         data-testid="booster-hammer"
                         aria-label={t.hammer}
                         title={t.hammer}
                         onClick={handleToggleHammer}
-                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                        className={`relative w-[58px] h-[40px] rounded-[13px] border-[2px] flex items-center justify-center cursor-pointer transition-all active:translate-y-[2px] ${
                           hammerActive
-                            ? 'bg-gradient-to-b from-[#FFE270] to-[#D98418] border-[#FFFDF8] ring-4 ring-[#F6C84C] text-[#472706] shadow-[0_4px_0_#8C4B06] scale-105'
+                            ? 'bg-gradient-to-b from-[#F09A84] via-[#D8694F] to-[#B64830] border-[#752919] ring-3 ring-[#F5C542] text-[#FFFDF9] shadow-[0_4px_0_#612013,inset_0_2px_0_rgba(255,255,255,0.62)] scale-105'
                             : progress.boosters.hammer > 0
-                              ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
-                              : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                              ? 'bg-gradient-to-b from-[#E5836B] via-[#CD6047] to-[#AE452E] border-[#752919] text-[#FFFDF9] shadow-[0_4px_0_#612013,0_5px_10px_rgba(97,32,19,0.24),inset_0_2px_0_rgba(255,255,255,0.5)] hover:brightness-105'
+                              : 'bg-gradient-to-b from-[#DDD3C5] to-[#BFB2A0] border-[#8A7863] text-[#5E4E3D] opacity-80 shadow-[0_3px_0_#73624F]'
                         }`}
                       >
-                        <Hammer className="w-5 h-5 stroke-[2.5]" />
-                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                        <Hammer className="w-[19px] h-[19px] stroke-[2.3] drop-shadow-[0_1px_1px_rgba(88,24,14,0.45)]" />
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
                           {progress.boosters.hammer}
                         </span>
                       </button>
 
-                      {/* 3. Paintbrush */}
+                      {/* 3. Paintbrush (Sage Botanical 3D-Lite) */}
                       <button
                         type="button"
                         data-testid="booster-paintbrush"
                         aria-label={t.paintbrush}
                         title={t.paintbrush}
                         onClick={handleTogglePaintbrush}
-                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                        className={`relative w-[58px] h-[40px] rounded-[13px] border-[2px] flex items-center justify-center cursor-pointer transition-all active:translate-y-[2px] ${
                           paintbrushActive
-                            ? 'bg-gradient-to-b from-[#DC9EFF] to-[#8C37C9] border-[#FFFDF8] ring-4 ring-[#D99EFF] text-white shadow-[0_4px_0_#591D87] scale-105'
+                            ? 'bg-gradient-to-b from-[#89CB8F] via-[#5BA463] to-[#418249] border-[#234E29] ring-3 ring-[#F5C542] text-[#FFFDF9] shadow-[0_4px_0_#1B3E20,inset_0_2px_0_rgba(255,255,255,0.62)] scale-105'
                             : progress.boosters.paintbrush > 0
-                              ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
-                              : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                              ? 'bg-gradient-to-b from-[#74B67B] via-[#4F9257] to-[#397341] border-[#234E29] text-[#FFFDF9] shadow-[0_4px_0_#1B3E20,0_5px_10px_rgba(27,62,32,0.24),inset_0_2px_0_rgba(255,255,255,0.5)] hover:brightness-105'
+                              : 'bg-gradient-to-b from-[#DDD3C5] to-[#BFB2A0] border-[#8A7863] text-[#5E4E3D] opacity-80 shadow-[0_3px_0_#73624F]'
                         }`}
                       >
-                        <Paintbrush className="w-5 h-5 stroke-[2.5]" />
-                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                        <Paintbrush className="w-[19px] h-[19px] stroke-[2.3] drop-shadow-[0_1px_1px_rgba(20,54,24,0.45)]" />
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
                           {progress.boosters.paintbrush}
                         </span>
                       </button>
 
-                      {/* 4. +5 Moves / +10s */}
+                      {/* 4. +5 Moves / +10s (Warm Honey Gold 3D-Lite) */}
                       <button
                         type="button"
                         data-testid="booster-extra-moves"
                         aria-label={isTimeMode ? t.extraTime : t.extraMoves}
                         title={isTimeMode ? t.extraTime : t.extraMoves}
                         onClick={handleUseExtraMovesOrTime}
-                        className={`relative w-[48px] h-[48px] rounded-full border-[2.5px] flex items-center justify-center cursor-pointer transition-transform active:translate-y-[2px] ${
+                        className={`relative w-[58px] h-[40px] rounded-[13px] border-[2px] flex items-center justify-center cursor-pointer transition-all active:translate-y-[2px] ${
                           progress.boosters.extraMoves > 0
-                            ? 'bg-gradient-to-b from-[#77C0FF] via-[#408AE8] to-[#235EB5] border-[#FFFDF8] ring-2 ring-[#244E8C] text-white shadow-[0_4px_0_#1D4178]'
-                            : 'bg-gradient-to-b from-[#C7D3DF] to-[#98A9BA] border-[#F0F4F8] ring-2 ring-[#768594] text-white/85 opacity-85'
+                            ? 'bg-gradient-to-b from-[#FAD165] via-[#E5A732] to-[#C88218] border-[#7B4B0C] text-[#472705] shadow-[0_4px_0_#663D08,0_5px_10px_rgba(102,61,8,0.24),inset_0_2px_0_rgba(255,255,255,0.68)] hover:brightness-105'
+                            : 'bg-gradient-to-b from-[#DDD3C5] to-[#BFB2A0] border-[#8A7863] text-[#5E4E3D] opacity-80 shadow-[0_3px_0_#73624F]'
                         }`}
                       >
-                        <span className="font-display text-xs font-black tracking-tight flex items-center">
+                        <span className="font-display text-[15.5px] font-black tracking-tight flex items-center drop-shadow-[0_1px_0_rgba(255,248,215,0.65)]">
                           <Plus className="w-3.5 h-3.5 stroke-[3]" />
                           {isTimeMode ? '10s' : '5'}
                         </span>
-                        <span className="absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#E53E30] border-[1.8px] border-[#FFFDF8] text-white font-display text-[10px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                        <span className="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#FFFDF8] to-[#F2DFC2] border-[1.8px] border-[#6B4122] text-[#472913] font-display text-[10.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#59351B] tabular-nums">
                           {progress.boosters.extraMoves}
                         </span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Dark Espresso-Walnut Framed Match-3 Board */}
-                  <div className="relative z-10 w-full max-w-[404px] flex-1 min-h-0 flex flex-col items-center justify-center my-1">
+                  {/* Natural Oak Wood Match-3 Board */}
+                  <div className="relative z-10 w-full max-w-[404px] shrink-0 flex flex-col items-center justify-center">
                     <PuzzleBoard
                       key={`${currentLevel.id}-${gameMode}`}
                       lang={lang}
@@ -1199,10 +1190,10 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Compact Subtle Bottom Prompt */}
-                  <div className="relative z-10 px-3 py-0.5 rounded-full bg-[#FFFDF8]/88 border border-[#C9B7A0] text-[10px] font-bold text-[#5A4636] shadow-xs shrink-0 text-center max-w-[96%]">
+                  {/* Clean Subtle Bottom Prompt */}
+                  <p className="relative z-10 px-2 py-0.5 text-[11.5px] font-bold text-[#5E412A] shrink-0 text-center max-w-[94%] leading-snug">
                     {isTimeMode ? t.boardHintTime : t.boardHint}
-                  </div>
+                  </p>
                 </div>
               ) : (
                 <div className="w-full h-full flex flex-col justify-between">
@@ -1394,10 +1385,10 @@ export default function App() {
               />
             </section>
 
-            {/* Bottom 5-Tab Navigation Dock (Harita, Evim, Center Oyna, Dükkan, Ayarlar) */}
+            {/* Warm Cream & Oak 5-Tab Navigation Dock (Harita, Evim, Tactile 3D Oyna Medallion, Dükkan, Ayarlar) */}
             <nav
               aria-label="Game view switcher"
-              className="relative z-20 shrink-0 px-2 py-1.5 bg-gradient-to-b from-[#FFFDF8] to-[#F4E4D1] border-t-[2.5px] border-[#C99B7B] shadow-[0_-3px_10px_rgba(72,44,24,0.12)]"
+              className="relative z-20 shrink-0 px-2 pt-1.5 pb-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC4] border-t-[2.5px] border-[#8D5A36] shadow-[0_-4px_14px_rgba(62,38,18,0.14),inset_0_1.5px_0_rgba(255,255,255,0.9)]"
             >
               <div className="grid grid-cols-5 gap-1 items-end">
                 {/* 1. Harita */}
@@ -1410,10 +1401,10 @@ export default function App() {
                     setPaintbrushActive(false);
                     setActiveModal({ type: 'map' });
                   }}
-                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#784A24] hover:bg-[#F5E6D4] cursor-pointer"
+                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5E412A] hover:bg-[#EAD4B6]/60 cursor-pointer transition-colors"
                 >
-                  <MapIcon className="w-[18px] h-[18px] text-[#B8682C]" />
-                  <span className="text-[10px] font-display font-extrabold leading-none">
+                  <MapIcon className="w-[19px] h-[19px] stroke-[2.2] text-[#BD6D28]" />
+                  <span className="text-[10.5px] font-display font-extrabold leading-none">
                     {t.mapNav}
                   </span>
                 </button>
@@ -1432,25 +1423,25 @@ export default function App() {
                   }}
                   className={`relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                     viewMode === 'home'
-                      ? 'bg-[#E3F2E7] text-[#245937] border border-[#72B386]'
-                      : 'text-[#5A4636] hover:bg-[#F5E6D4]'
+                      ? 'bg-[#DDF0E0] text-[#225433] border-[1.5px] border-[#4A8F5C] shadow-xs'
+                      : 'text-[#5E412A] hover:bg-[#EAD4B6]/60'
                   }`}
                 >
-                  <Home className="w-[18px] h-[18px] text-[#3D7A55]" />
-                  <span className="text-[10px] font-display font-extrabold leading-none">
+                  <Home className="w-[19px] h-[19px] stroke-[2.2] text-[#3B875B]" />
+                  <span className="text-[10.5px] font-display font-extrabold leading-none">
                     {t.myHome}
                   </span>
                   {unplacedCount > 0 && (
                     <span
                       data-testid="unplaced-badge"
-                      className="absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E5AA3C] border-[1.5px] border-[#6E471E] text-[#3B2608] text-[9px] font-extrabold flex items-center justify-center shadow-xs tabular-nums"
+                      className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-[#E5735F] to-[#C84A35] border-[1.5px] border-[#FFFDF9] text-[#FFFDF9] text-[9.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#7D2719] tabular-nums"
                     >
                       {unplacedCount}
                     </span>
                   )}
                 </button>
 
-                {/* 3. Oversized Center Oyna */}
+                {/* 3. Prominent Tactile 3D Center Play Medallion (Oyna) */}
                 <button
                   type="button"
                   data-testid="tab-puzzle"
@@ -1459,12 +1450,28 @@ export default function App() {
                     setSelectedSlot(null);
                     setViewMode('puzzle');
                   }}
-                  className="relative -mt-3.5 h-[56px] rounded-[20px] bg-gradient-to-b from-[#FFE6D2] via-[#F9C69D] to-[#E69364] border-[2.5px] border-[#8A4423] shadow-[0_4px_0_#6B3318] flex flex-col items-center justify-center gap-0.5 cursor-pointer active:translate-y-[2px]"
+                  className="relative flex flex-col items-center justify-end gap-0.5 cursor-pointer group"
                 >
-                  <span className="w-7 h-7 rounded-full bg-gradient-to-b from-[#77DAED] to-[#3495B6] border-[2px] border-[#FFFDF8] flex items-center justify-center shadow-xs">
-                    <Play className="w-3.5 h-3.5 fill-white text-white ml-0.5" />
+                  <span
+                    className={`w-[54px] h-[54px] -mt-5 rounded-full flex items-center justify-center transition-all group-active:translate-y-[2px] ${
+                      viewMode === 'puzzle'
+                        ? 'bg-gradient-to-b from-[#6ED663] via-[#41AA46] to-[#267A30] border-[2.5px] border-[#F6CA5E] ring-[1.8px] ring-[#664112] shadow-[0_4px_0_#1E5924,0_6px_14px_rgba(32,74,34,0.34),inset_0_2px_0_rgba(255,255,255,0.55)]'
+                        : 'bg-gradient-to-b from-[#FFFDF7] to-[#EBD3B1] border-[2.2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_6px_12px_rgba(62,38,18,0.2),inset_0_2px_0_rgba(255,255,255,0.9)]'
+                    }`}
+                  >
+                    <Play
+                      className={`w-[22px] h-[22px] ml-0.5 ${
+                        viewMode === 'puzzle'
+                          ? 'fill-[#FFFDF8] text-[#FFFDF8] drop-shadow-[0_1.5px_2px_rgba(18,66,24,0.55)]'
+                          : 'fill-[#472913] text-[#472913]'
+                      }`}
+                    />
                   </span>
-                  <span className="text-[10px] font-display font-black text-[#4B230E] leading-none">
+                  <span
+                    className={`text-[10.5px] font-display font-black leading-none ${
+                      viewMode === 'puzzle' ? 'text-[#24592C]' : 'text-[#5E412A]'
+                    }`}
+                  >
                     {t.puzzle}
                   </span>
                 </button>
@@ -1479,14 +1486,14 @@ export default function App() {
                     setPaintbrushActive(false);
                     setActiveModal({ type: 'shop', returnTo: 'none' });
                   }}
-                  className="relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#784A24] hover:bg-[#F5E6D4] cursor-pointer"
+                  className="relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5E412A] hover:bg-[#EAD4B6]/60 cursor-pointer transition-colors"
                 >
-                  <ShoppingBag className="w-[18px] h-[18px] text-[#C4593C]" />
-                  <span className="text-[10px] font-display font-extrabold leading-none">
+                  <ShoppingBag className="w-[19px] h-[19px] stroke-[2.2] text-[#C94D3D]" />
+                  <span className="text-[10.5px] font-display font-extrabold leading-none">
                     {t.shop}
                   </span>
                   {progress.blueprintTokens > 0 && (
-                    <span className="absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#3C7EE3] border-[1.5px] border-[#FFFDF8] text-white text-[9px] font-extrabold flex items-center justify-center shadow-xs tabular-nums">
+                    <span className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-[#F5B932] to-[#D48216] border-[1.5px] border-[#FFFDF9] text-[#472705] text-[9.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#7D4A0A] tabular-nums">
                       {progress.blueprintTokens}
                     </span>
                   )}
@@ -1500,10 +1507,10 @@ export default function App() {
                     gameAudio.playUiToggle();
                     setActiveModal({ type: 'settings', returnTo: 'none' });
                   }}
-                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5A4636] hover:bg-[#F5E6D4] cursor-pointer"
+                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5E412A] hover:bg-[#EAD4B6]/60 cursor-pointer transition-colors"
                 >
-                  <Settings className="w-[18px] h-[18px] text-[#6B5A4D]" />
-                  <span className="text-[10px] font-display font-extrabold leading-none">
+                  <Settings className="w-[19px] h-[19px] stroke-[2.2] text-[#6B4E37]" />
+                  <span className="text-[10.5px] font-display font-extrabold leading-none">
                     {t.settings}
                   </span>
                 </button>

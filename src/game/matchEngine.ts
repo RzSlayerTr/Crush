@@ -351,7 +351,7 @@ export function getSpecialSwapBlast(
         { type: 'row', index: b.row, color: 'amethyst' },
         { type: 'col', index: b.col, color: 'sapphire' },
       ],
-      comboLabel: 'PRISM NOVA!',
+      comboLabel: 'GRAND DESIGN!',
     };
   }
 
@@ -374,7 +374,7 @@ export function getSpecialSwapBlast(
     return {
       clearedKeys: expanded.clearedKeys,
       beams: [...beams, ...expanded.beams],
-      comboLabel: 'MEGA BLAST!',
+      comboLabel: 'STYLE SWEEP!',
     };
   }
 
@@ -393,7 +393,7 @@ export function getSpecialSwapBlast(
     return {
       clearedKeys: expanded.clearedKeys,
       beams: expanded.beams,
-      comboLabel: 'COLOR BURST!',
+      comboLabel: 'DECOR BURST!',
     };
   }
 
@@ -409,7 +409,7 @@ export function getSpecialSwapBlast(
         { type: 'col', index: b.col, color: tileB.color },
         ...expanded.beams,
       ],
-      comboLabel: 'CROSS BLAST!',
+      comboLabel: 'ROOM SWEEP!',
     };
   }
 
@@ -923,23 +923,22 @@ export function getElementalBoosterTitle(
   lang: 'tr' | 'en'
 ): string {
   if (special === 'rainbow') {
-    return 'ELEMENTAL NEXUS!';
+    return lang === 'tr' ? 'YILDIZ DEKOR!' : 'STAR DECOR!';
   }
   const el = getElementForColor(color);
-  if (el === 'fire') return lang === 'tr' ? 'ATEŞ PATLAMASI!' : 'FIRE BLAST!';
-  if (el === 'water') return lang === 'tr' ? 'SU DALGASI!' : 'WATER SPLASH!';
-  if (el === 'earth') return lang === 'tr' ? 'TOPRAK DEPREMİ!' : 'EARTH QUAKE!';
-  if (el === 'air') return lang === 'tr' ? 'HORTUM!' : 'TORNADO!';
-  return lang === 'tr' ? 'IŞIK FÜZYONU!' : 'ETHER BLAST!';
+  if (el === 'fire') return lang === 'tr' ? 'DEKOR KOMBO!' : 'DECOR COMBO!';
+  if (el === 'water') return lang === 'tr' ? 'TASARIM PATLAMASI!' : 'STYLE BURST!';
+  if (el === 'earth') return lang === 'tr' ? 'UYUMLU SERİ!' : 'MATCH STREAK!';
+  if (el === 'air') return lang === 'tr' ? 'STİL DALGASI!' : 'COZY WAVE!';
+  return lang === 'tr' ? 'ODA BONUSU!' : 'ROOM BONUS!';
 }
 
 export const PRIMAL_ELEMENTS: ElementType[] = ['fire', 'water', 'earth', 'air'];
 
 /**
- * Evaluates Elemental Fusion ("Element Birleştirme") reactions during a clear wave.
- * - Charging all 4 primal elements (Fire, Water, Earth, Air) unleashes the Elemental Fusion Chest (+1,200 FÜZYON!).
- * - Matching 4+ elements or multi-element cascades triggers pair reactions (Steam, Bloom, Firestorm, Cyclone, Magma)
- *   with bonus points and extra target clears.
+ * Evaluates cozy Decor Combo & Room Bonus reactions during a clear wave.
+ * - Completing all 4 main decor sets unlocks the Room Bonus (+1,200 BONUS!).
+ * - Matching 4+ decor pieces or cascades triggers warm Style Burst bonuses with extra clears.
  */
 export function resolveElementalFusion(
   grid: (Tile | null)[][],
@@ -1007,18 +1006,18 @@ export function resolveElementalFusion(
       nextCharged: [],
       fusion: {
         kind: 'nexus',
-        titleTr: 'ELEMENTAL BİRLEŞME!',
-        titleEn: 'ELEMENTAL FUSION!',
+        titleTr: 'ODA BONUSU!',
+        titleEn: 'ROOM BONUS!',
         bonusPoints: 1200,
         extraClearKeys: pickExtraTargets(5),
-        accentColor: '#FFD84D',
+        accentColor: '#E8B84E',
         elementsInvolved: ['fire', 'water', 'earth', 'air'],
         isNexusChest: true,
       },
     };
   }
 
-  // Trigger secondary pair fusion on 4+ clears, cascades (combo >= 2), or multi-element waves
+  // Trigger secondary decor burst on 4+ clears, cascades (combo >= 2), or multi-piece waves
   const shouldTriggerReaction = matchedKeys.size >= 4 || comboDepth >= 2 || waveElements.size >= 2;
   if (!shouldTriggerReaction) {
     return { nextCharged: Array.from(chargedSet), fusion: null };
@@ -1030,11 +1029,11 @@ export function resolveElementalFusion(
       nextCharged: Array.from(chargedSet),
       fusion: {
         kind: 'steam',
-        titleTr: 'BUHAR PATLAMASI!',
-        titleEn: 'STEAM BURST!',
+        titleTr: 'DEKOR KOMBO!',
+        titleEn: 'DECOR COMBO!',
         bonusPoints: 650,
         extraClearKeys: pickExtraTargets(3),
-        accentColor: '#75D1FF',
+        accentColor: '#E49B7A',
         elementsInvolved: ['fire', 'water'],
         isNexusChest: false,
       },
@@ -1045,11 +1044,11 @@ export function resolveElementalFusion(
       nextCharged: Array.from(chargedSet),
       fusion: {
         kind: 'bloom',
-        titleTr: 'DOĞA FİLİZLENMESİ!',
-        titleEn: 'EARTH BLOOM!',
+        titleTr: 'DOĞAL UYUM!',
+        titleEn: 'BOTANIC MATCH!',
         bonusPoints: 650,
         extraClearKeys: pickExtraTargets(3),
-        accentColor: '#7AE36E',
+        accentColor: '#76B362',
         elementsInvolved: ['earth', 'water'],
         isNexusChest: false,
       },
@@ -1060,11 +1059,11 @@ export function resolveElementalFusion(
       nextCharged: Array.from(chargedSet),
       fusion: {
         kind: 'firestorm',
-        titleTr: 'ATEŞ FIRTINASI!',
-        titleEn: 'FIRESTORM!',
+        titleTr: 'TASARIM PATLAMASI!',
+        titleEn: 'STYLE BURST!',
         bonusPoints: 750,
         extraClearKeys: pickExtraTargets(4),
-        accentColor: '#FF8A3D',
+        accentColor: '#E46C5C',
         elementsInvolved: ['air', 'fire'],
         isNexusChest: false,
       },
@@ -1075,11 +1074,11 @@ export function resolveElementalFusion(
       nextCharged: Array.from(chargedSet),
       fusion: {
         kind: 'cyclone',
-        titleTr: 'HORTUM DALGASI!',
-        titleEn: 'CYCLONE SPLASH!',
+        titleTr: 'UYUMLU SERİ!',
+        titleEn: 'MATCH STREAK!',
         bonusPoints: 650,
         extraClearKeys: pickExtraTargets(3),
-        accentColor: '#8ED3F2',
+        accentColor: '#88BCE2',
         elementsInvolved: ['air', 'water'],
         isNexusChest: false,
       },
@@ -1090,11 +1089,11 @@ export function resolveElementalFusion(
       nextCharged: Array.from(chargedSet),
       fusion: {
         kind: 'magma',
-        titleTr: 'TOPRAK DEPREMİ!',
-        titleEn: 'MAGMA QUAKE!',
+        titleTr: 'SICAK STİL!',
+        titleEn: 'WARM PALETTE!',
         bonusPoints: 750,
         extraClearKeys: pickExtraTargets(4),
-        accentColor: '#F59E0B',
+        accentColor: '#D99B4E',
         elementsInvolved: ['earth', 'fire'],
         isNexusChest: false,
       },
@@ -1105,11 +1104,11 @@ export function resolveElementalFusion(
     nextCharged: Array.from(chargedSet),
     fusion: {
       kind: 'firestorm',
-      titleTr: 'ELEMENTAL FÜZYON!',
-      titleEn: 'ELEMENTAL SURGE!',
+      titleTr: 'DEKOR SERİSİ!',
+      titleEn: 'STYLE STREAK!',
       bonusPoints: 650,
       extraClearKeys: pickExtraTargets(2),
-      accentColor: '#FFD84D',
+      accentColor: '#E8B84E',
       elementsInvolved: Array.from(waveElements),
       isNexusChest: false,
     },

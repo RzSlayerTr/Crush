@@ -22,7 +22,7 @@ export const ALL_GEM_COLORS: GemColor[] = [
   'amethyst',
 ];
 
-/** Magical Elemental Crystal metadata matching the Elemental Fusion system */
+/** Cozy interior-design piece metadata matching the warm Scandinavian decor palette */
 export const GEM_META: Record<
   GemColor,
   {
@@ -33,29 +33,47 @@ export const GEM_META: Record<
     labelTr: string;
   }
 > = {
-  ruby: { color: '#F04E23', glow: '#FF8A3D', element: 'fire', label: 'Fire', labelTr: 'Ateş' },
-  sapphire: { color: '#279AF1', glow: '#75D1FF', element: 'water', label: 'Water', labelTr: 'Su' },
-  emerald: {
-    color: '#3CA84B',
-    glow: '#7AE36E',
-    element: 'earth',
-    label: 'Earth',
-    labelTr: 'Toprak',
+  ruby: {
+    color: '#E46C5C',
+    glow: '#F29B8E',
+    element: 'fire',
+    label: 'Armchair',
+    labelTr: 'Koltuk',
   },
-  teal: { color: '#8ED3F2', glow: '#E6F8FF', element: 'air', label: 'Air', labelTr: 'Hava' },
+  sapphire: {
+    color: '#88BCE2',
+    glow: '#B8DCF5',
+    element: 'water',
+    label: 'Cushion',
+    labelTr: 'Yastık',
+  },
+  emerald: {
+    color: '#6AA855',
+    glow: '#9BD484',
+    element: 'earth',
+    label: 'Plant',
+    labelTr: 'Bitki',
+  },
+  teal: {
+    color: '#C29FDB',
+    glow: '#DFC7EF',
+    element: 'air',
+    label: 'Coffee Cup',
+    labelTr: 'Fincan',
+  },
   amber: {
-    color: '#E8A838',
-    glow: '#FFD97D',
+    color: '#E8B84E',
+    glow: '#FAE09B',
     element: 'ether',
-    label: 'Light / Ether',
-    labelTr: 'Işık / Eter',
+    label: 'Table Lamp',
+    labelTr: 'Abajur',
   },
   amethyst: {
-    color: '#A34CE6',
-    glow: '#DF9EFF',
+    color: '#B375CC',
+    glow: '#DDB5EE',
     element: 'ether',
-    label: 'Arcane Ether',
-    labelTr: 'Kozmik Eter',
+    label: 'Candle',
+    labelTr: 'Mum',
   },
 };
 
