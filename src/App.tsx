@@ -62,6 +62,7 @@ import {
   Tile,
   ViewMode,
 } from './game/types';
+import { BottomNavBar } from './components/BottomNavBar';
 import { FurnitureArt } from './components/FurnitureArt';
 import { LevelMapModal } from './components/LevelMapModal';
 import {
@@ -1385,137 +1386,84 @@ export default function App() {
               />
             </section>
 
-            {/* Warm Cream & Oak 5-Tab Navigation Dock (Harita, Evim, Tactile 3D Oyna Medallion, Dükkan, Ayarlar) */}
-            <nav
-              aria-label="Game view switcher"
-              className="relative z-20 shrink-0 px-2 pt-1.5 pb-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#F2DFC4] border-t-[2.5px] border-[#8D5A36] shadow-[0_-4px_14px_rgba(62,38,18,0.14),inset_0_1.5px_0_rgba(255,255,255,0.9)]"
-            >
-              <div className="grid grid-cols-5 gap-1 items-end">
-                {/* 1. Harita */}
-                <button
-                  type="button"
-                  data-testid="tab-map"
-                  onClick={() => {
+            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock */}
+            <BottomNavBar
+              ariaLabel="Game view switcher"
+              items={[
+                {
+                  id: 'map',
+                  label: t.mapNav,
+                  icon: MapIcon,
+                  iconColorClass: 'text-[#C47B34]',
+                  testId: 'tab-map',
+                  onClick: () => {
                     gameAudio.playUiToggle();
                     setHammerActive(false);
                     setPaintbrushActive(false);
                     setActiveModal({ type: 'map' });
-                  }}
-                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5E412A] hover:bg-[#EAD4B6]/60 cursor-pointer transition-colors"
-                >
-                  <MapIcon className="w-[19px] h-[19px] stroke-[2.2] text-[#BD6D28]" />
-                  <span className="text-[10.5px] font-display font-extrabold leading-none">
-                    {t.mapNav}
-                  </span>
-                </button>
-
-                {/* 2. Evim */}
-                <button
-                  ref={homeBtnRef}
-                  type="button"
-                  data-testid="tab-home"
-                  onClick={() => {
+                  },
+                },
+                {
+                  id: 'home',
+                  label: t.myHome,
+                  icon: Home,
+                  iconColorClass: 'text-[#3B856E]',
+                  active: viewMode === 'home',
+                  badge: unplacedCount,
+                  badgeVariant: 'terracotta',
+                  badgeTestId: 'unplaced-badge',
+                  testId: 'tab-home',
+                  buttonRef: homeBtnRef,
+                  onClick: () => {
                     gameAudio.playUiToggle();
                     setSelectedSlot(null);
                     setHammerActive(false);
                     setPaintbrushActive(false);
                     setViewMode('home');
-                  }}
-                  className={`relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                    viewMode === 'home'
-                      ? 'bg-[#DDF0E0] text-[#225433] border-[1.5px] border-[#4A8F5C] shadow-xs'
-                      : 'text-[#5E412A] hover:bg-[#EAD4B6]/60'
-                  }`}
-                >
-                  <Home className="w-[19px] h-[19px] stroke-[2.2] text-[#3B875B]" />
-                  <span className="text-[10.5px] font-display font-extrabold leading-none">
-                    {t.myHome}
-                  </span>
-                  {unplacedCount > 0 && (
-                    <span
-                      data-testid="unplaced-badge"
-                      className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-[#E5735F] to-[#C84A35] border-[1.5px] border-[#FFFDF9] text-[#FFFDF9] text-[9.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#7D2719] tabular-nums"
-                    >
-                      {unplacedCount}
-                    </span>
-                  )}
-                </button>
-
-                {/* 3. Prominent Tactile 3D Center Play Medallion (Oyna) */}
-                <button
-                  type="button"
-                  data-testid="tab-puzzle"
-                  onClick={() => {
+                  },
+                },
+                {
+                  id: 'puzzle',
+                  label: t.puzzle,
+                  icon: Play,
+                  iconColorClass: 'text-[#5C3B22]',
+                  fillIconWhenActive: true,
+                  active: viewMode === 'puzzle',
+                  testId: 'tab-puzzle',
+                  onClick: () => {
                     gameAudio.playUiToggle();
                     setSelectedSlot(null);
                     setViewMode('puzzle');
-                  }}
-                  className="relative flex flex-col items-center justify-end gap-0.5 cursor-pointer group"
-                >
-                  <span
-                    className={`w-[54px] h-[54px] -mt-5 rounded-full flex items-center justify-center transition-all group-active:translate-y-[2px] ${
-                      viewMode === 'puzzle'
-                        ? 'bg-gradient-to-b from-[#6ED663] via-[#41AA46] to-[#267A30] border-[2.5px] border-[#F6CA5E] ring-[1.8px] ring-[#664112] shadow-[0_4px_0_#1E5924,0_6px_14px_rgba(32,74,34,0.34),inset_0_2px_0_rgba(255,255,255,0.55)]'
-                        : 'bg-gradient-to-b from-[#FFFDF7] to-[#EBD3B1] border-[2.2px] border-[#8D5A36] shadow-[0_4px_0_#6B4122,0_6px_12px_rgba(62,38,18,0.2),inset_0_2px_0_rgba(255,255,255,0.9)]'
-                    }`}
-                  >
-                    <Play
-                      className={`w-[22px] h-[22px] ml-0.5 ${
-                        viewMode === 'puzzle'
-                          ? 'fill-[#FFFDF8] text-[#FFFDF8] drop-shadow-[0_1.5px_2px_rgba(18,66,24,0.55)]'
-                          : 'fill-[#472913] text-[#472913]'
-                      }`}
-                    />
-                  </span>
-                  <span
-                    className={`text-[10.5px] font-display font-black leading-none ${
-                      viewMode === 'puzzle' ? 'text-[#24592C]' : 'text-[#5E412A]'
-                    }`}
-                  >
-                    {t.puzzle}
-                  </span>
-                </button>
-
-                {/* 4. Dükkan */}
-                <button
-                  type="button"
-                  data-testid="tab-shop"
-                  onClick={() => {
+                  },
+                },
+                {
+                  id: 'shop',
+                  label: t.shop,
+                  icon: ShoppingBag,
+                  iconColorClass: 'text-[#C65848]',
+                  badge: progress.blueprintTokens,
+                  badgeVariant: 'honey',
+                  testId: 'tab-shop',
+                  onClick: () => {
                     gameAudio.playUiToggle();
                     setHammerActive(false);
                     setPaintbrushActive(false);
                     setActiveModal({ type: 'shop', returnTo: 'none' });
-                  }}
-                  className="relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5E412A] hover:bg-[#EAD4B6]/60 cursor-pointer transition-colors"
-                >
-                  <ShoppingBag className="w-[19px] h-[19px] stroke-[2.2] text-[#C94D3D]" />
-                  <span className="text-[10.5px] font-display font-extrabold leading-none">
-                    {t.shop}
-                  </span>
-                  {progress.blueprintTokens > 0 && (
-                    <span className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-[#F5B932] to-[#D48216] border-[1.5px] border-[#FFFDF9] text-[#472705] text-[9.5px] font-black flex items-center justify-center shadow-[0_1.5px_0_#7D4A0A] tabular-nums">
-                      {progress.blueprintTokens}
-                    </span>
-                  )}
-                </button>
-
-                {/* 5. Ayarlar */}
-                <button
-                  type="button"
-                  data-testid="tab-settings"
-                  onClick={() => {
+                  },
+                },
+                {
+                  id: 'settings',
+                  label: t.settings,
+                  icon: Settings,
+                  iconColorClass: 'text-[#6A503C]',
+                  testId: 'tab-settings',
+                  onClick: () => {
                     gameAudio.playUiToggle();
                     setActiveModal({ type: 'settings', returnTo: 'none' });
-                  }}
-                  className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5E412A] hover:bg-[#EAD4B6]/60 cursor-pointer transition-colors"
-                >
-                  <Settings className="w-[19px] h-[19px] stroke-[2.2] text-[#6B4E37]" />
-                  <span className="text-[10.5px] font-display font-extrabold leading-none">
-                    {t.settings}
-                  </span>
-                </button>
-              </div>
-            </nav>
+                  },
+                },
+              ]}
+            />
 
             {/* Flying Blueprint Discovery Overlay */}
             <div className="pointer-events-none fixed inset-0 z-[70] overflow-hidden">

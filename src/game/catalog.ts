@@ -637,7 +637,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.13,
     anchorV: 0.74,
-    widthPct: 19,
+    widthPct: 21,
     heightPct: 38,
     styles: [
       {
@@ -797,7 +797,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.76,
     anchorV: 0.3,
-    widthPct: 20,
+    widthPct: 22,
     heightPct: 39,
     styles: [
       {
@@ -918,7 +918,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.14,
     anchorV: 0.75,
-    widthPct: 22,
+    widthPct: 24,
     heightPct: 40,
     styles: [
       {
@@ -1000,7 +1000,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.13,
     anchorV: 0.7,
-    widthPct: 19,
+    widthPct: 21,
     heightPct: 38,
     styles: [
       {
@@ -1281,7 +1281,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.77,
     anchorV: 0.3,
-    widthPct: 21,
+    widthPct: 23,
     heightPct: 40,
     styles: [
       {
@@ -1562,7 +1562,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.77,
     anchorV: 0.3,
-    widthPct: 21,
+    widthPct: 23,
     heightPct: 40,
     styles: [
       {
@@ -1605,7 +1605,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.13,
     anchorV: 0.7,
-    widthPct: 20,
+    widthPct: 22,
     heightPct: 40,
     styles: [
       {
@@ -1683,7 +1683,7 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     anchor: 'floor',
     anchorU: 0.77,
     anchorV: 0.34,
-    widthPct: 22,
+    widthPct: 24,
     heightPct: 40,
     styles: [
       {

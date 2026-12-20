@@ -62,23 +62,30 @@ export function StyleDrawer({
                 type="button"
                 data-testid={`style-option-${idx}`}
                 onClick={() => onChooseStyle(slot.id, idx)}
-                className={`relative flex flex-col items-center p-2.5 rounded-2xl border-2 transition-all cursor-pointer active:scale-95 ${
+                className={`relative flex flex-col items-center p-2.5 rounded-2xl border-2 border-b-[4px] transition-all cursor-pointer active:translate-y-[1px] active:scale-[0.98] ${
                   isActive
-                    ? 'border-[#3D7A55] bg-[#EAF3EC] shadow-sm'
-                    : 'border-[#DCCEBB] bg-[#F5EFE4] hover:border-[#BFA98E] hover:bg-[#FFFDF8]'
+                    ? 'border-[#3D7A55] bg-gradient-to-b from-[#F4FAF6] to-[#E3F1E7] shadow-[0_6px_14px_rgba(45,98,66,0.16)]'
+                    : 'border-[#D7C7B2] bg-gradient-to-b from-[#FFFDF9] to-[#F3EBE0] hover:border-[#B8A083] shadow-[0_3px_8px_rgba(62,46,32,0.08)]'
                 }`}
               >
                 {isActive && (
-                  <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#3D7A55] text-white flex items-center justify-center shadow">
+                  <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#3D7A55] text-white flex items-center justify-center shadow border border-white/80">
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </span>
                 )}
-                <div className="w-full aspect-square flex items-center justify-center p-1 mb-1.5">
+                <div
+                  className="w-full aspect-square flex items-center justify-center p-1.5 mb-1.5 rounded-xl"
+                  style={{
+                    background: isActive
+                      ? 'radial-gradient(circle at 50% 60%, rgba(255,255,255,0.85), rgba(212,232,218,0.45))'
+                      : 'radial-gradient(circle at 50% 60%, rgba(255,254,250,0.9), rgba(226,213,195,0.42))',
+                  }}
+                >
                   <FurnitureArt kind={slot.kind} style={styleOpt} />
                 </div>
                 <div className="flex items-center gap-1.5 w-full justify-center">
                   <span
-                    className="w-3 h-3 rounded-full shrink-0 border border-[#6E5B49]/35 shadow-inner"
+                    className="w-3 h-3 rounded-full shrink-0 border border-[#5B4938]/35 shadow-inner"
                     style={{ backgroundColor: styleOpt.swatch }}
                   />
                   <span className="text-[11px] font-bold text-[#3A2F26] truncate">

@@ -84,6 +84,8 @@ export interface IsoPlacement {
   heightPct: number;
   /** CSS transform aligning the slot to its anchor plane */
   transform: string;
+  /** CSS transform-origin aligned strictly with the anchor point so scaling never drifts */
+  transformOrigin: string;
   /** Deterministic painter's algorithm z-index */
   zIndex: number;
   /** Subtle perspective scale derived from depth */
@@ -182,6 +184,7 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
       transform: `translate(-50%, -50%) scale(${scale})`,
+      transformOrigin: '50% 50%',
       zIndex: 8 + (slot.layerOffset ?? 0),
       scale,
       surfaceType: 'rug',
@@ -201,6 +204,7 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
       transform: `translate(-50%, -50%) skewY(-${ROOM_GEOMETRY.wallSlopeDeg}deg)`,
+      transformOrigin: '50% 50%',
       zIndex: 12 + (slot.layerOffset ?? 0),
       scale: 1,
       surfaceType: 'wall',
@@ -220,6 +224,7 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
       transform: `translate(-50%, -50%) skewY(${ROOM_GEOMETRY.wallSlopeDeg}deg)`,
+      transformOrigin: '50% 50%',
       zIndex: 12 + (slot.layerOffset ?? 0),
       scale: 1,
       surfaceType: 'wall',
@@ -240,6 +245,7 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
       widthPct: slot.widthPct,
       heightPct: slot.heightPct,
       transform: 'translate(-50%, 0%)',
+      transformOrigin: '50% 0%',
       zIndex: 38 + (slot.layerOffset ?? 0),
       scale: 1,
       surfaceType: 'ceiling',
@@ -261,6 +267,7 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
     widthPct: slot.widthPct,
     heightPct: slot.heightPct,
     transform: `translate(-50%, -90%) scale(${scale})`,
+    transformOrigin: '50% 90%',
     zIndex: 14 + depthSort + (slot.layerOffset ?? 0),
     scale,
     surfaceType: 'floor',

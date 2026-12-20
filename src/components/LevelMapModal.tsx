@@ -15,6 +15,7 @@ import {
 import { GARDEN_MAP_BACKDROP, HOUSES, LEVELS, getHouseSlotIds } from '../game/catalog';
 import { getT } from '../game/i18n';
 import { GameMode, Language } from '../game/types';
+import { BottomNavBar } from './BottomNavBar';
 
 interface LevelMapModalProps {
   lang: Language;
@@ -457,67 +458,49 @@ export function LevelMapModal({
           </div>
         </div>
 
-        {/* Bottom 5-Tab Navigation Bar */}
-        <nav
-          aria-label="Map navigation"
-          className="shrink-0 z-20 px-2 py-1.5 bg-gradient-to-b from-[#FFFDF8] to-[#F5E7D6] border-t-[2.5px] border-[#C99B7B] shadow-[0_-3px_10px_rgba(72,44,24,0.12)]"
-        >
-          <div className="grid grid-cols-5 gap-1 items-center">
-            <button
-              type="button"
-              onClick={onGoMenu}
-              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5D4636] hover:bg-[#EFE2D2] cursor-pointer"
-            >
-              <LayoutGrid className="w-4 h-4" />
-              <span className="text-[10px] font-display font-extrabold leading-none">
-                {t.homeMenu}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenHome}
-              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#3B6B4B] hover:bg-[#E7F2EA] cursor-pointer"
-            >
-              <Home className="w-4 h-4" />
-              <span className="text-[10px] font-display font-extrabold leading-none">
-                {t.myHome}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              aria-current="page"
-              onClick={onClose}
-              className="h-12 rounded-2xl bg-gradient-to-b from-[#69B37D] to-[#3B7C52] border-[2px] border-[#265436] shadow-[0_3px_0_#1E432B] flex flex-col items-center justify-center gap-0.5 text-[#FFFDF8] cursor-pointer"
-            >
-              <MapIcon className="w-4 h-4" />
-              <span className="text-[10px] font-display font-extrabold leading-none">
-                {t.mapNav}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenShop}
-              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#9C5B21] hover:bg-[#FAF0DF] cursor-pointer"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span className="text-[10px] font-display font-extrabold leading-none">{t.shop}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[#5D4636] hover:bg-[#EFE2D2] cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-              <span className="text-[10px] font-display font-extrabold leading-none">
-                {t.settings}
-              </span>
-            </button>
-          </div>
-        </nav>
+        {/* Unified Warm Cream & Oak 5-Tab Navigation Dock */}
+        <BottomNavBar
+          ariaLabel="Map navigation"
+          items={[
+            {
+              id: 'menu',
+              label: t.homeMenu,
+              icon: LayoutGrid,
+              iconColorClass: 'text-[#6B4E37]',
+              onClick: onGoMenu,
+            },
+            {
+              id: 'home',
+              label: t.myHome,
+              icon: Home,
+              iconColorClass: 'text-[#3B856E]',
+              onClick: onOpenHome,
+            },
+            {
+              id: 'map',
+              label: t.mapNav,
+              icon: MapIcon,
+              iconColorClass: 'text-[#C47B34]',
+              active: true,
+              ariaCurrent: 'page',
+              onClick: onClose,
+            },
+            {
+              id: 'shop',
+              label: t.shop,
+              icon: ShoppingBag,
+              iconColorClass: 'text-[#C65848]',
+              onClick: onOpenShop,
+            },
+            {
+              id: 'settings',
+              label: t.settings,
+              icon: Settings,
+              iconColorClass: 'text-[#6A503C]',
+              onClick: onOpenSettings,
+            },
+          ]}
+        />
       </div>
     </div>
   );

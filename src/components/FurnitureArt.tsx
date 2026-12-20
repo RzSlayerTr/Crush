@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { FurnitureKind, FurnitureStyleOption } from '../game/types';
 
 interface FurnitureArtProps {
@@ -6,647 +7,1726 @@ interface FurnitureArtProps {
   className?: string;
 }
 
+function parseHex(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const num = Number.parseInt(full, 16);
+  if (Number.isNaN(num)) return [180, 160, 140];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function toHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return `#${[clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function mixColor(hexA: string, hexB: string, t: number): string {
+  const [r1, g1, b1] = parseHex(hexA);
+  const [r2, g2, b2] = parseHex(hexB);
+  return toHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+
+// Exact slope ratio of ROOM_VIEWBOX floor diamond (dy / dx = 80 / 178)
+const ISO_SLOPE = 80 / 178;
+
+function makeIsoProjector(ox: number, oy: number, scale = 1) {
+  const pt = (w: number, d: number, h = 0): [number, number] => [
+    ox + (w + d) * scale,
+    oy + (d - w) * ISO_SLOPE * scale - h * scale,
+  ];
+  const pts = (coords: Array<[number, number, number]>): string =>
+    coords
+      .map(([w, d, h]) => {
+        const [x, y] = pt(w, d, h);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  const xy = (w: number, d: number, h = 0): string => {
+    const [x, y] = pt(w, d, h);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  };
+  const box = (w0: number, w1: number, d0: number, d1: number, h0: number, h1: number) => ({
+    top: pts([
+      [w0, d0, h1],
+      [w1, d0, h1],
+      [w1, d1, h1],
+      [w0, d1, h1],
+    ]),
+    front: pts([
+      [w0, d1, h1],
+      [w1, d1, h1],
+      [w1, d1, h0],
+      [w0, d1, h0],
+    ]),
+    left: pts([
+      [w0, d0, h1],
+      [w0, d1, h1],
+      [w0, d1, h0],
+      [w0, d0, h0],
+    ]),
+  });
+  return { pt, pts, xy, box };
+}
+
 /**
- * Tactile, warm-shaded isometric furniture illustrations with soft contact shadows
- * and rounded bevels so every piece sits naturally inside the room architecture.
+ * Stylized 3D isometric furniture illustrations with smooth bevels, directional window lighting
+ * (from front-right), crevice ambient occlusion, and grounded contact shadows aligned to isoLayout.ts.
  */
 export function FurnitureArt({ kind, style, className = 'w-full h-full' }: FurnitureArtProps) {
+  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const uid = `${kind}-${style.id}-${reactId}`.replace(/[^a-zA-Z0-9_-]/g, '');
   const { primary, secondary, accent } = style;
-  const uid = `${kind}-${style.id}`.replace(/[^a-zA-Z0-9_-]/g, '');
+
+  // Cohesive 3D material shading tones derived from each variant's palette
+  const highlight = mixColor(primary, '#FFFDF7', 0.44);
+  const midTone = primary;
+  const sideShade = mixColor(primary, secondary, 0.58);
+  const deepShade = mixColor(secondary, '#2E2016', 0.34);
+  const creviceAO = mixColor(secondary, '#241810', 0.58);
+  const accentLight = mixColor(accent, '#FFFDF8', 0.36);
+  const accentShade = mixColor(accent, '#3A281B', 0.28);
 
   switch (kind) {
     case 'rug':
-    case 'statement_rug':
+    case 'statement_rug': {
+      const isStatement = kind === 'statement_rug';
       return (
-        <svg viewBox="0 0 220 110" className={className} aria-hidden="true">
+        <svg viewBox="0 0 220 112" className={className} aria-hidden="true">
           <defs>
-            <linearGradient id={`rug-${uid}`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor={primary} />
-              <stop offset="100%" stopColor={secondary} />
+            <linearGradient id={`rug-top-${uid}`} x1="0.85" y1="0.15" x2="0.15" y2="0.9">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="48%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
             </linearGradient>
           </defs>
-          {/* Soft floor shadow */}
-          <polygon points="110,12 208,56 110,101 12,56" fill="rgba(54,40,28,0.12)" />
-          {/* Rug body */}
+          {/* Soft perimeter ambient occlusion under woven pile */}
+          <polygon points="110,10 211,57 110,106 9,57" fill="rgba(42,28,18,0.14)" />
+          <polygon points="110,12 208,57 110,103 12,57" fill="rgba(42,28,18,0.12)" />
+          {/* 3D woven pile front-left & front-right thickness rim */}
+          <polygon points="14,52 110,97 110,102 14,57" fill={deepShade} />
+          <polygon points="206,52 110,97 110,102 206,57" fill={sideShade} />
+          {/* Main woven rug face */}
           <polygon
-            points="110,8 206,53 110,98 14,53"
-            fill={`url(#rug-${uid})`}
-            stroke={secondary}
-            strokeWidth="2.5"
+            points="110,7 206,52 110,97 14,52"
+            fill={`url(#rug-top-${uid})`}
+            stroke={mixColor(secondary, '#4A3525', 0.25)}
+            strokeWidth="1.2"
             strokeLinejoin="round"
           />
-          {/* Subtle woven border */}
+          {/* Subtle woven textile ribs following isometric direction */}
+          <g stroke={highlight} strokeWidth="0.9" opacity="0.26">
+            <line x1="62" y1="30" x2="158" y2="75" />
+            <line x1="78" y1="22" x2="174" y2="67" />
+            <line x1="94" y1="15" x2="190" y2="60" />
+            <line x1="46" y1="37" x2="142" y2="82" />
+            <line x1="30" y1="45" x2="126" y2="90" />
+          </g>
+          {/* Recessed border motif */}
           <polygon
-            points="110,18 184,53 110,88 36,53"
+            points="110,17 185,52 110,87 35,52"
             fill="none"
             stroke={accent}
-            strokeWidth={kind === 'statement_rug' ? '3.5' : '2.2'}
-            strokeDasharray={kind === 'statement_rug' ? 'none' : '8 5'}
+            strokeWidth={isStatement ? '3' : '2.2'}
+            strokeDasharray={isStatement ? 'none' : '7 4'}
             opacity="0.82"
           />
-          {kind === 'statement_rug' && (
-            <polygon
-              points="110,34 150,53 110,72 70,53"
-              fill={accent}
-              opacity="0.28"
-              stroke={accent}
-              strokeWidth="1.5"
-            />
+          {isStatement && (
+            <>
+              <polygon
+                points="110,27 164,52 110,77 56,52"
+                fill="none"
+                stroke={accentLight}
+                strokeWidth="1.4"
+                opacity="0.7"
+              />
+              <polygon
+                points="110,36 144,52 110,68 76,52"
+                fill={accent}
+                opacity="0.26"
+                stroke={accent}
+                strokeWidth="1.5"
+              />
+            </>
           )}
-          {/* Fringe edges */}
-          <g stroke={accent} strokeWidth="2" strokeLinecap="round" opacity="0.65">
-            <line x1="20" y1="59" x2="14" y2="62" />
-            <line x1="36" y1="67" x2="30" y2="70" />
-            <line x1="52" y1="74" x2="46" y2="77" />
-            <line x1="68" y1="82" x2="62" y2="85" />
-            <line x1="84" y1="89" x2="78" y2="92" />
-          </g>
-        </svg>
-      );
-
-    case 'sofa':
-      return (
-        <svg viewBox="0 0 180 120" className={className} aria-hidden="true">
-          {/* Grounded ambient contact shadow */}
-          <ellipse cx="90" cy="100" rx="74" ry="13" fill="rgba(54,40,28,0.22)" />
-          {/* Tapered oak legs */}
-          <path
-            d="M36 90 L32 103 M144 90 L148 103 M62 94 L60 105 M118 94 L120 105"
-            stroke="#6E4C32"
-            strokeWidth="5.5"
-            strokeLinecap="round"
-          />
-          {/* Backrest */}
-          <rect x="24" y="24" width="132" height="50" rx="18" fill={secondary} />
-          <rect x="27" y="22" width="126" height="44" rx="16" fill={primary} />
-          {/* Seat cushions */}
-          <rect
-            x="26"
-            y="58"
-            width="63"
-            height="28"
-            rx="9"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="1.8"
-          />
-          <rect
-            x="91"
-            y="58"
-            width="63"
-            height="28"
-            rx="9"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="1.8"
-          />
-          {/* Base apron */}
-          <rect x="24" y="80" width="132" height="14" rx="6" fill={secondary} />
-          {/* Rounded arms */}
-          <rect x="16" y="42" width="22" height="46" rx="11" fill={secondary} />
-          <rect x="18" y="40" width="18" height="42" rx="9" fill={primary} />
-          <rect x="142" y="42" width="22" height="46" rx="11" fill={secondary} />
-          <rect x="144" y="40" width="18" height="42" rx="9" fill={primary} />
-          {/* Cozy linen accent pillows */}
-          <rect
-            x="38"
-            y="37"
-            width="24"
-            height="23"
-            rx="6"
-            fill={accent}
-            transform="rotate(-10 50 48)"
-          />
-          <rect
-            x="118"
-            y="38"
-            width="24"
-            height="22"
-            rx="6"
-            fill={accent}
-            transform="rotate(9 130 49)"
-          />
-          {/* Soft fabric highlight */}
-          <path
-            d="M40 27 Q90 22 140 27"
-            stroke="rgba(255,255,255,0.42)"
-            strokeWidth="3.5"
+          {/* Top-right window highlight edge */}
+          <polyline
+            points="14,52 110,7 206,52"
             fill="none"
-            strokeLinecap="round"
+            stroke="rgba(255,252,245,0.45)"
+            strokeWidth="1.3"
           />
         </svg>
       );
+    }
 
-    case 'sectional_sofa':
+    case 'sofa': {
+      // Single-source parametric isometric Scandinavian sofa aligned exactly to ROOM_VIEWBOX slope (80/178).
+      // Local 3D axes: w = left->right along back wall (0..148), d = back->front facing room (0..62), h = floor->up (0..57).
+      const iso = makeIsoProjector(15, 128, 1);
+      const W = 148;
+      const D = 62;
+      const ARM_W = 14;
+      const LEG_H = 13;
+      const PLINTH_H = 19;
+      const SEAT_H = 31.5;
+      const ARM_H = 40;
+      const BACK_D = 14;
+      const BACK_H = 57;
+      const SEAT_D = 62.6;
+      const GAP = 0.8;
+      const MID_W = W / 2;
+
+      const woodTop = '#8C6340';
+      const woodFront = '#6D4A2E';
+      const woodLeft = '#4F341F';
+      const woodHighlight = '#A87A52';
+
+      const plinth = iso.box(0, W, 0, D, LEG_H, PLINTH_H);
+      const back = iso.box(0, W, 0, BACK_D, PLINTH_H, BACK_H);
+      const rightArm = iso.box(W - ARM_W, W, BACK_D, D, PLINTH_H, ARM_H);
+      const leftArm = iso.box(0, ARM_W, BACK_D, D, PLINTH_H, ARM_H);
+      const rightSeat = iso.box(MID_W + GAP / 2, W - ARM_W, BACK_D, SEAT_D, PLINTH_H, SEAT_H);
+      const leftSeat = iso.box(ARM_W, MID_W - GAP / 2, BACK_D, SEAT_D, PLINTH_H, SEAT_H);
+
+      // Builds a plump rounded pillow resting on seat h=SEAT_H and leaning back against backrest d=BACK_D
+      const makePillow = (w0: number, w1: number) => {
+        const wMid = (w0 + w1) / 2;
+        const hBot = SEAT_H + 0.4;
+        const hTop = SEAT_H + 19.5;
+        const hMid = (hBot + hTop) / 2;
+        const dBot = BACK_D + 9.2;
+        const dTop = BACK_D + 2.4;
+        const dMid = (dBot + dTop) / 2 + 1.4;
+        const backOffset = -3.8;
+
+        const frontPath = [
+          `M ${iso.xy(w0 + 2.4, dBot, hBot)}`,
+          `Q ${iso.xy(wMid, dBot + 1.8, hBot - 0.8)} ${iso.xy(w1 - 2.4, dBot, hBot)}`,
+          `Q ${iso.xy(w1 + 1.2, dMid, hMid)} ${iso.xy(w1 - 1.8, dTop, hTop)}`,
+          `Q ${iso.xy(wMid, dTop + 1.2, hTop + 1.4)} ${iso.xy(w0 + 1.8, dTop, hTop)}`,
+          `Q ${iso.xy(w0 - 1.2, dMid, hMid)} ${iso.xy(w0 + 2.4, dBot, hBot)} Z`,
+        ].join(' ');
+
+        const shellPath = [
+          `M ${iso.xy(w0 + 2.2, dBot + backOffset, hBot + 0.4)}`,
+          `Q ${iso.xy(wMid, dBot + backOffset + 1.4, hBot - 0.4)} ${iso.xy(w1 - 2.2, dBot + backOffset, hBot + 0.4)}`,
+          `Q ${iso.xy(w1 + 0.8, dMid + backOffset, hMid)} ${iso.xy(w1 - 1.6, dTop + backOffset, hTop + 0.6)}`,
+          `Q ${iso.xy(wMid, dTop + backOffset + 1, hTop + 2)} ${iso.xy(w0 + 1.6, dTop + backOffset, hTop + 0.6)}`,
+          `Q ${iso.xy(w0 - 0.8, dMid + backOffset, hMid)} ${iso.xy(w0 + 2.2, dBot + backOffset, hBot + 0.4)} Z`,
+        ].join(' ');
+
+        const shadowPts = iso.pts([
+          [w0 + 1, BACK_D + 0.5, SEAT_H + 0.1],
+          [w1 + 2.5, BACK_D + 0.5, SEAT_H + 0.1],
+          [w1 + 3.2, dBot + 3.8, SEAT_H + 0.1],
+          [w0 + 2, dBot + 3.4, SEAT_H + 0.1],
+        ]);
+
+        const topSheen = `M ${iso.xy(w0 + 5, dTop + 0.5, hTop - 0.6)} Q ${iso.xy(wMid, dTop + 1.4, hTop + 0.8)} ${iso.xy(w1 - 5, dTop + 0.5, hTop - 0.6)}`;
+        return { frontPath, shellPath, shadowPts, topSheen };
+      };
+
+      const leftPillow = makePillow(20, 44);
+      const rightPillow = makePillow(W - 44, W - 20);
+
+      // Tapered Scandinavian legs strictly ordered back -> front (d - w ascending)
+      const legs: Array<{ top: [number, number, number]; bot: [number, number, number] }> = [
+        { top: [W - 9, 9, LEG_H + 0.8], bot: [W - 7.2, 7.2, 0] },
+        { top: [W - 9, D - 9, LEG_H + 0.8], bot: [W - 7.2, D - 7.2, 0] },
+        { top: [9, 9, LEG_H + 0.8], bot: [7.2, 7.2, 0] },
+        { top: [9, D - 9, LEG_H + 0.8], bot: [7.2, D - 7.2, 0] },
+      ];
+
+      // Tapered leg polygon builder (thicker at plinth join, sleek taper at floor)
+      const legPoly = (top: [number, number, number], bot: [number, number, number]) => {
+        const [tx, ty] = iso.pt(...top);
+        const [bx, by] = iso.pt(...bot);
+        return `${(tx - 3.6).toFixed(1)},${ty.toFixed(1)} ${(tx + 3.6).toFixed(1)},${ty.toFixed(1)} ${(bx + 2.2).toFixed(1)},${by.toFixed(1)} ${(bx - 2.2).toFixed(1)},${by.toFixed(1)}`;
+      };
+
+      // Rounded top edge bevel highlight strings
+      const backLeftTop = iso.pt(0, 0, BACK_H);
+      const backRightTop = iso.pt(W, 0, BACK_H);
+      const backLeftFrontTop = iso.pt(0, BACK_D, BACK_H);
+      const backRightFrontTop = iso.pt(W, BACK_D, BACK_H);
+      const backLeftFrontBot = iso.pt(0, BACK_D, PLINTH_H);
+      const backRightFrontBot = iso.pt(W, BACK_D, PLINTH_H);
+      const backLeftBot = iso.pt(0, 0, PLINTH_H);
+
+      const leftArmFacePath = [
+        `M ${iso.xy(0, BACK_D, PLINTH_H)}`,
+        `L ${iso.xy(0, BACK_D, ARM_H - 3)}`,
+        `Q ${iso.xy(0, BACK_D + 1.2, ARM_H)} ${iso.xy(0, BACK_D + 5, ARM_H)}`,
+        `L ${iso.xy(0, D - 4.5, ARM_H)}`,
+        `Q ${iso.xy(0, D, ARM_H)} ${iso.xy(0, D, ARM_H - 4.5)}`,
+        `L ${iso.xy(0, D, PLINTH_H)} Z`,
+      ].join(' ');
+
+      const rightArmInnerPath = [
+        `M ${iso.xy(W - ARM_W, BACK_D, PLINTH_H)}`,
+        `L ${iso.xy(W - ARM_W, BACK_D, ARM_H - 3)}`,
+        `Q ${iso.xy(W - ARM_W, BACK_D + 1.2, ARM_H)} ${iso.xy(W - ARM_W, BACK_D + 5, ARM_H)}`,
+        `L ${iso.xy(W - ARM_W, D - 4.5, ARM_H)}`,
+        `Q ${iso.xy(W - ARM_W, D, ARM_H)} ${iso.xy(W - ARM_W, D, ARM_H - 4.5)}`,
+        `L ${iso.xy(W - ARM_W, D, PLINTH_H)} Z`,
+      ].join(' ');
+
+      const rightArmTopPts = iso.pts([
+        [W - ARM_W, BACK_D, ARM_H],
+        [W, BACK_D, ARM_H],
+        [W, D - 2.5, ARM_H],
+        [W - ARM_W, D - 2.5, ARM_H],
+      ]);
+      const leftArmTopPts = iso.pts([
+        [0, BACK_D, ARM_H],
+        [ARM_W, BACK_D, ARM_H],
+        [ARM_W, D - 2.5, ARM_H],
+        [0, D - 2.5, ARM_H],
+      ]);
+
       return (
-        <svg viewBox="0 0 210 130" className={className} aria-hidden="true">
-          <ellipse cx="105" cy="108" rx="88" ry="14" fill="rgba(54,40,28,0.22)" />
-          <path
-            d="M28 96 L24 110 M182 96 L186 110 M122 104 L122 115"
-            stroke="#6E4C32"
-            strokeWidth="5.5"
-            strokeLinecap="round"
+        <svg viewBox="0 0 240 164" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`sofa-back-f-${uid}`} x1="0.85" y1="0" x2="0.1" y2="1">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="48%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+            <linearGradient id={`sofa-back-t-${uid}`} x1="0.9" y1="0.2" x2="0.1" y2="0.8">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="100%" stopColor={mixColor(midTone, highlight, 0.3)} />
+            </linearGradient>
+            <linearGradient id={`sofa-seat-t-${uid}`} x1="0.85" y1="0.1" x2="0.1" y2="0.95">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="55%" stopColor={mixColor(midTone, highlight, 0.25)} />
+              <stop offset="100%" stopColor={midTone} />
+            </linearGradient>
+            <linearGradient id={`sofa-seat-f-${uid}`} x1="0.5" y1="0" x2="0.5" y2="1">
+              <stop offset="0%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+            <linearGradient id={`sofa-arm-l-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={sideShade} />
+              <stop offset="100%" stopColor={deepShade} />
+            </linearGradient>
+            <linearGradient id={`sofa-arm-t-${uid}`} x1="0.9" y1="0.1" x2="0.1" y2="0.9">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="100%" stopColor={mixColor(midTone, highlight, 0.2)} />
+            </linearGradient>
+          </defs>
+
+          {/* 1. Unified soft ambient floor shadow & 4 grounded leg contact pools (floor h=0) */}
+          <polygon
+            points={iso.pts([
+              [-4, -1, 0],
+              [W + 4, -1, 0],
+              [W + 2, D + 5, 0],
+              [-6, D + 5, 0],
+            ])}
+            fill="rgba(42,28,18,0.13)"
           />
-          {/* Backrest */}
-          <rect x="18" y="22" width="174" height="48" rx="18" fill={secondary} />
-          <rect x="21" y="20" width="168" height="42" rx="16" fill={primary} />
-          {/* Seat cushions */}
-          <rect
-            x="20"
-            y="54"
-            width="56"
-            height="28"
-            rx="8"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="1.6"
+          <polygon
+            points={iso.pts([
+              [1, 3, 0],
+              [W - 1, 3, 0],
+              [W - 2, D + 1, 0],
+              [0, D + 1, 0],
+            ])}
+            fill="rgba(42,28,18,0.12)"
           />
-          <rect
-            x="78"
-            y="54"
-            width="56"
-            height="28"
-            rx="8"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="1.6"
-          />
-          {/* Chaise lounge wing */}
-          <rect
-            x="135"
-            y="54"
-            width="55"
-            height="42"
-            rx="10"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="1.6"
-          />
-          {/* Lower apron */}
-          <rect x="18" y="76" width="118" height="14" rx="5" fill={secondary} />
-          <rect x="134" y="88" width="56" height="13" rx="5" fill={secondary} />
-          {/* Arms */}
-          <rect x="10" y="42" width="20" height="46" rx="10" fill={secondary} />
-          <rect x="12" y="40" width="16" height="42" rx="8" fill={primary} />
-          <rect x="182" y="42" width="20" height="54" rx="10" fill={secondary} />
-          <rect x="184" y="40" width="16" height="50" rx="8" fill={primary} />
-          {/* Throw pillows */}
-          <rect
-            x="34"
-            y="34"
-            width="23"
-            height="22"
-            rx="6"
-            fill={accent}
-            transform="rotate(-8 45 45)"
-          />
-          <rect
-            x="150"
-            y="34"
-            width="24"
-            height="22"
-            rx="6"
-            fill={accent}
-            transform="rotate(8 162 45)"
-          />
-          <path
-            d="M36 25 Q105 20 174 25"
-            stroke="rgba(255,255,255,0.44)"
-            strokeWidth="3.5"
+          {legs.map((leg, i) => {
+            const [cx, cy] = iso.pt(...leg.bot);
+            return (
+              <ellipse
+                key={`leg-ao-${i}`}
+                cx={cx.toFixed(1)}
+                cy={(cy + 0.6).toFixed(1)}
+                rx="6.2"
+                ry="2.8"
+                fill="rgba(34,22,12,0.34)"
+              />
+            );
+          })}
+
+          {/* 2. Four tapered dark walnut legs seated flush on h=0 */}
+          {legs.map((leg, i) => {
+            const [tx, ty] = iso.pt(...leg.top);
+            const [bx, by] = iso.pt(...leg.bot);
+            return (
+              <g key={`leg-${i}`}>
+                <polygon points={legPoly(leg.top, leg.bot)} fill={woodFront} />
+                <line
+                  x1={(tx + 1.2).toFixed(1)}
+                  y1={ty.toFixed(1)}
+                  x2={(bx + 0.8).toFixed(1)}
+                  y2={(by - 0.5).toFixed(1)}
+                  stroke={woodHighlight}
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  opacity="0.72"
+                />
+                <line
+                  x1={(tx - 2).toFixed(1)}
+                  y1={ty.toFixed(1)}
+                  x2={(bx - 1.3).toFixed(1)}
+                  y2={(by - 0.4).toFixed(1)}
+                  stroke={woodLeft}
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                  opacity="0.7"
+                />
+              </g>
+            );
+          })}
+
+          {/* 3. Solid dark walnut base plinth (h=13..19) */}
+          <polygon points={plinth.top} fill={woodTop} />
+          <polygon points={plinth.left} fill={woodLeft} />
+          <polygon points={plinth.front} fill={woodFront} />
+          {/* Crisp top edge chamfer & underside shadow line */}
+          <polyline
+            points={`${iso.xy(0, D, PLINTH_H)} ${iso.xy(W, D, PLINTH_H)}`}
             fill="none"
-            strokeLinecap="round"
+            stroke="rgba(36,22,12,0.45)"
+            strokeWidth="1.6"
           />
-        </svg>
-      );
-
-    case 'coffee_table':
-      return (
-        <svg viewBox="0 0 150 96" className={className} aria-hidden="true">
-          <ellipse cx="75" cy="79" rx="58" ry="11" fill="rgba(54,40,28,0.22)" />
-          <path
-            d="M38 56 L30 82 M112 56 L120 82 M56 60 L54 78 M94 60 L96 78"
-            stroke={secondary}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-          {/* Thick slab tabletop */}
-          <ellipse cx="75" cy="48" rx="60" ry="20" fill={secondary} />
-          <ellipse cx="75" cy="43" rx="60" ry="20" fill={primary} />
-          <ellipse cx="66" cy="39" rx="34" ry="8" fill="rgba(255,255,255,0.28)" />
-          {/* Ceramic tray & mug */}
-          <ellipse cx="92" cy="42" rx="14" ry="5.5" fill={accent} opacity="0.92" />
-          <rect
-            x="86"
-            y="30"
-            width="9"
-            height="11"
-            rx="2.5"
-            fill="#FFFDF8"
-            stroke={secondary}
+          <polyline
+            points={`${iso.xy(0, D, LEG_H)} ${iso.xy(W, D, LEG_H)}`}
+            fill="none"
+            stroke={woodLeft}
             strokeWidth="1"
           />
-          <rect
-            x="44"
-            y="37"
-            width="20"
-            height="8"
-            rx="2"
-            fill="#FFF8EE"
-            stroke={secondary}
-            strokeWidth="1"
-            transform="rotate(-6 54 41)"
-          />
-        </svg>
-      );
 
-    case 'marble_table':
-      return (
-        <svg viewBox="0 0 160 100" className={className} aria-hidden="true">
-          <ellipse cx="80" cy="83" rx="58" ry="11" fill="rgba(54,40,28,0.22)" />
-          {/* Sculpted pedestal drum */}
-          <rect x="52" y="48" width="56" height="33" rx="10" fill={secondary} />
-          <rect x="58" y="48" width="16" height="32" rx="4" fill="rgba(255,255,255,0.24)" />
-          {/* Oval stone tabletop */}
-          <ellipse cx="80" cy="45" rx="63" ry="20" fill={secondary} />
-          <ellipse cx="80" cy="40" rx="63" ry="20" fill={primary} />
+          {/* 4. Unified continuous backrest (w=0..W, d=0..14, h=19..57) */}
+          <polygon points={back.left} fill={deepShade} />
           <path
-            d="M34 40 Q62 32 90 43 T128 38"
+            d={`M ${backLeftBot[0].toFixed(1)},${backLeftBot[1].toFixed(1)} L ${backLeftTop[0].toFixed(1)},${(backLeftTop[1] + 5).toFixed(1)} Q ${backLeftTop[0].toFixed(1)},${backLeftTop[1].toFixed(1)} ${(backLeftTop[0] + 4).toFixed(1)},${(backLeftTop[1] - 1.6).toFixed(1)} L ${(backRightTop[0] - 4).toFixed(1)},${(backRightTop[1] + 1.6).toFixed(1)} Q ${backRightTop[0].toFixed(1)},${(backRightTop[1] + 1).toFixed(1)} ${backRightFrontTop[0].toFixed(1)},${(backRightFrontTop[1] + 5).toFixed(1)} L ${backRightFrontBot[0].toFixed(1)},${backRightFrontBot[1].toFixed(1)} L ${backLeftFrontBot[0].toFixed(1)},${backLeftFrontBot[1].toFixed(1)} Z`}
+            fill={deepShade}
+          />
+          {/* Continuous top face of backrest */}
+          <polygon
+            points={`${(backLeftTop[0] + 2).toFixed(1)},${backLeftTop[1].toFixed(1)} ${(backRightTop[0] - 2).toFixed(1)},${backRightTop[1].toFixed(1)} ${backRightFrontTop[0].toFixed(1)},${(backRightFrontTop[1] + 2).toFixed(1)} ${backLeftFrontTop[0].toFixed(1)},${(backLeftFrontTop[1] + 2).toFixed(1)}`}
+            fill={`url(#sofa-back-t-${uid})`}
+          />
+          {/* Unified soft front backrest face */}
+          <polygon
+            points={`${backLeftFrontTop[0].toFixed(1)},${(backLeftFrontTop[1] + 2).toFixed(1)} ${backRightFrontTop[0].toFixed(1)},${(backRightFrontTop[1] + 2).toFixed(1)} ${backRightFrontBot[0].toFixed(1)},${backRightFrontBot[1].toFixed(1)} ${backLeftFrontBot[0].toFixed(1)},${backLeftFrontBot[1].toFixed(1)}`}
+            fill={`url(#sofa-back-f-${uid})`}
+          />
+          {/* Subtle single tailored vertical stitch line at center — keeps backrest unified */}
+          <line
+            x1={iso.pt(MID_W, BACK_D, BACK_H - 1)[0].toFixed(1)}
+            y1={iso.pt(MID_W, BACK_D, BACK_H - 1)[1].toFixed(1)}
+            x2={iso.pt(MID_W, BACK_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(MID_W, BACK_D, SEAT_H)[1].toFixed(1)}
+            stroke={creviceAO}
+            strokeWidth="1.2"
+            opacity="0.32"
+          />
+          {/* Crisp window light rim along top ridge of backrest */}
+          <line
+            x1={(backLeftTop[0] + 5).toFixed(1)}
+            y1={(backLeftTop[1] - 0.5).toFixed(1)}
+            x2={(backRightTop[0] - 4).toFixed(1)}
+            y2={(backRightTop[1] + 1).toFixed(1)}
+            stroke="rgba(255,252,245,0.52)"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+
+          {/* 5. Right symmetrical armrest (behind right seat cushion in painter's order) */}
+          <polygon points={rightArm.front} fill={midTone} />
+          <path d={rightArmInnerPath} fill={sideShade} />
+          <polygon points={rightArmTopPts} fill={`url(#sofa-arm-t-${uid})`} />
+          <polyline
+            points={`${iso.xy(W - ARM_W, BACK_D + 2, ARM_H)} ${iso.xy(W, BACK_D + 2, ARM_H)} ${iso.xy(W, D - 2.5, ARM_H)}`}
             fill="none"
-            stroke={secondary}
+            stroke="rgba(255,252,245,0.44)"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points={`${iso.xy(W - ARM_W, D, PLINTH_H)} ${iso.xy(W, D, PLINTH_H)}`}
+            fill="none"
+            stroke={creviceAO}
+            strokeWidth="1"
+            opacity="0.55"
+          />
+
+          {/* 6. Right seat cushion (exact symmetry with left seat cushion) */}
+          <polygon points={rightSeat.front} fill={`url(#sofa-seat-f-${uid})`} />
+          <polygon
+            points={rightSeat.top}
+            fill={`url(#sofa-seat-t-${uid})`}
+            stroke={sideShade}
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+          {/* Subtle pillow contact shadow + right cushion seam */}
+          <polygon points={rightPillow.shadowPts} fill="rgba(42,28,18,0.18)" />
+          <line
+            x1={iso.pt(MID_W + GAP / 2, BACK_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(MID_W + GAP / 2, BACK_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(W - ARM_W, BACK_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(W - ARM_W, BACK_D, SEAT_H)[1].toFixed(1)}
+            stroke={creviceAO}
+            strokeWidth="2.2"
+            opacity="0.48"
+          />
+          <line
+            x1={iso.pt(W - ARM_W, BACK_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(W - ARM_W, BACK_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(W - ARM_W, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(W - ARM_W, SEAT_D, SEAT_H)[1].toFixed(1)}
+            stroke={creviceAO}
             strokeWidth="1.6"
             opacity="0.45"
           />
-          {/* Ceramic vase & sprig */}
-          <path d="M72 37 C69 27 72 22 76 20 L84 20 C88 22 91 27 88 37 Z" fill={accent} />
-          <circle cx="80" cy="14" r="5" fill="#6D9468" />
-          <circle cx="86" cy="16" r="3.5" fill="#82A87D" />
-        </svg>
-      );
-
-    case 'floor_lamp':
-      return (
-        <svg viewBox="0 0 90 190" className={className} aria-hidden="true">
-          <ellipse cx="45" cy="176" rx="22" ry="7" fill="rgba(54,40,28,0.22)" />
-          <ellipse cx="45" cy="173" rx="17" ry="6" fill={secondary} />
           <line
-            x1="45"
-            y1="62"
-            x2="45"
-            y2="171"
-            stroke={secondary}
-            strokeWidth="5.5"
+            x1={iso.pt(MID_W + GAP / 2, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(MID_W + GAP / 2, SEAT_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(W - ARM_W, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(W - ARM_W, SEAT_D, SEAT_H)[1].toFixed(1)}
+            stroke="rgba(255,252,245,0.36)"
+            strokeWidth="1.2"
+          />
+
+          {/* 7. Right throw pillow resting squarely on seat & leaning against backrest */}
+          <path d={rightPillow.shellPath} fill={accentShade} />
+          <path d={rightPillow.frontPath} fill={accent} />
+          <path
+            d={rightPillow.topSheen}
+            fill="none"
+            stroke="rgba(255,255,255,0.48)"
+            strokeWidth="1.4"
             strokeLinecap="round"
           />
-          <line
-            x1="43"
-            y1="64"
-            x2="43"
-            y2="169"
-            stroke="rgba(255,255,255,0.38)"
-            strokeWidth="1.8"
-          />
-          {/* Warm soft glow halo */}
-          <ellipse cx="45" cy="64" rx="28" ry="18" fill={accent} opacity="0.42" />
-          {/* Linen drum shade */}
+
+          {/* 8. Left seat cushion (closest seat cushion) */}
+          <polygon points={leftSeat.front} fill={`url(#sofa-seat-f-${uid})`} />
           <polygon
-            points="24,18 66,18 75,62 15,62"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="2"
+            points={leftSeat.top}
+            fill={`url(#sofa-seat-t-${uid})`}
+            stroke={sideShade}
+            strokeWidth="0.9"
             strokeLinejoin="round"
           />
-          <polygon points="24,18 45,18 39,62 15,62" fill="rgba(255,255,255,0.32)" />
-          <ellipse cx="45" cy="18" rx="21" ry="4.5" fill={accent} opacity="0.92" />
-        </svg>
-      );
-
-    case 'arch_lamp':
-      return (
-        <svg viewBox="0 0 130 195" className={className} aria-hidden="true">
-          <ellipse cx="32" cy="180" rx="21" ry="7" fill="rgba(54,40,28,0.24)" />
-          <ellipse cx="32" cy="176" rx="18" ry="6.5" fill={secondary} />
-          <path
-            d="M32 174 L32 82 Q32 18 92 22 L92 48"
-            fill="none"
-            stroke={secondary}
-            strokeWidth="5.5"
-            strokeLinecap="round"
-          />
-          <ellipse cx="92" cy="70" rx="24" ry="18" fill={accent} opacity="0.4" />
-          <path
-            d="M68 62 A24 24 0 0 1 116 62 Z"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="2"
-          />
-          <ellipse cx="92" cy="62" rx="24" ry="6.5" fill={accent} />
-        </svg>
-      );
-
-    case 'pendant_light':
-      return (
-        <svg viewBox="0 0 130 130" className={className} aria-hidden="true">
-          <ellipse cx="65" cy="5" rx="13" ry="4" fill={secondary} />
-          <line x1="65" y1="5" x2="65" y2="50" stroke={secondary} strokeWidth="3.5" />
-          <circle cx="65" cy="49" r="5.5" fill={secondary} />
-          <ellipse cx="65" cy="96" rx="44" ry="18" fill={accent} opacity="0.42" />
-          <path
-            d="M22 80 A43 32 0 0 1 108 80 Z"
-            fill={primary}
-            stroke={secondary}
-            strokeWidth="2.4"
-          />
-          <path
-            d="M34 74 A28 20 0 0 1 65 53"
-            stroke="rgba(255,255,255,0.5)"
-            strokeWidth="4"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <ellipse
-            cx="65"
-            cy="80"
-            rx="43"
-            ry="9"
-            fill={accent}
-            stroke={secondary}
-            strokeWidth="1.5"
-          />
-        </svg>
-      );
-
-    case 'platform_bed':
-      return (
-        <svg viewBox="0 0 210 140" className={className} aria-hidden="true">
-          <ellipse cx="105" cy="118" rx="90" ry="14" fill="rgba(54,40,28,0.22)" />
-          <rect x="26" y="18" width="158" height="46" rx="14" fill={secondary} />
-          <rect x="30" y="21" width="150" height="40" rx="11" fill="#7D583B" />
-          <rect x="20" y="54" width="170" height="58" rx="12" fill="#8C6546" />
-          {/* Crisp linen mattress & duvet */}
-          <rect x="24" y="46" width="162" height="52" rx="10" fill={accent} />
-          <rect x="24" y="66" width="162" height="36" rx="10" fill={primary} />
-          <rect x="24" y="66" width="162" height="10" rx="4" fill={secondary} opacity="0.28" />
-          {/* Soft pillows */}
-          <rect
-            x="36"
-            y="37"
-            width="60"
-            height="24"
-            rx="8"
-            fill="#FFFDF8"
-            stroke="#E0D5C5"
-            strokeWidth="1.4"
-          />
-          <rect
-            x="114"
-            y="37"
-            width="60"
-            height="24"
-            rx="8"
-            fill="#FFFDF8"
-            stroke="#E0D5C5"
-            strokeWidth="1.4"
-          />
-          <rect x="20" y="96" width="170" height="17" rx="5" fill="#6E4C32" />
-        </svg>
-      );
-
-    case 'desk':
-      return (
-        <svg viewBox="0 0 190 126" className={className} aria-hidden="true">
-          <ellipse cx="95" cy="108" rx="76" ry="12" fill="rgba(54,40,28,0.22)" />
+          {/* Subtle pillow contact shadow, backrest crease AO, and front cushion highlight */}
+          <polygon points={leftPillow.shadowPts} fill="rgba(42,28,18,0.18)" />
           <line
-            x1="34"
-            y1="62"
-            x2="26"
-            y2="108"
-            stroke={secondary}
-            strokeWidth="6"
-            strokeLinecap="round"
+            x1={iso.pt(ARM_W, BACK_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(ARM_W, BACK_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(MID_W - GAP / 2, BACK_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(MID_W - GAP / 2, BACK_D, SEAT_H)[1].toFixed(1)}
+            stroke={creviceAO}
+            strokeWidth="2.2"
+            opacity="0.48"
           />
+          {/* Clean center vertical seam between the two seat cushions */}
           <line
-            x1="156"
-            y1="62"
-            x2="164"
-            y2="108"
-            stroke={secondary}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-          {/* Side drawer unit */}
-          <rect x="122" y="58" width="38" height="38" rx="5" fill={secondary} />
-          <line
-            x1="133"
-            y1="71"
-            x2="149"
-            y2="71"
-            stroke={accent}
-            strokeWidth="2.8"
-            strokeLinecap="round"
-          />
-          <line
-            x1="133"
-            y1="84"
-            x2="149"
-            y2="84"
-            stroke={accent}
-            strokeWidth="2.8"
-            strokeLinecap="round"
-          />
-          {/* Desktop */}
-          <rect
-            x="16"
-            y="48"
-            width="158"
-            height="16"
-            rx="6"
-            fill={primary}
-            stroke={secondary}
+            x1={iso.pt(MID_W, BACK_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(MID_W, BACK_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(MID_W, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(MID_W, SEAT_D, SEAT_H)[1].toFixed(1)}
+            stroke={creviceAO}
             strokeWidth="1.8"
+            opacity="0.62"
           />
-          {/* Laptop */}
-          <rect x="66" y="24" width="46" height="26" rx="3.5" fill="#4C443D" />
-          <rect x="69" y="27" width="40" height="20" rx="2" fill="#E8F0F2" />
-          <rect x="60" y="48" width="58" height="5" rx="2" fill="#6E6359" />
-          {/* Ceramic desk cup */}
-          <rect
-            x="34"
-            y="36"
-            width="10"
-            height="12"
-            rx="2.5"
-            fill={accent}
-            stroke={secondary}
+          <line
+            x1={iso.pt(MID_W, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(MID_W, SEAT_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(MID_W, SEAT_D, PLINTH_H)[0].toFixed(1)}
+            y2={iso.pt(MID_W, SEAT_D, PLINTH_H)[1].toFixed(1)}
+            stroke={creviceAO}
+            strokeWidth="1.6"
+            opacity="0.58"
+          />
+          <line
+            x1={iso.pt(ARM_W, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y1={iso.pt(ARM_W, SEAT_D, SEAT_H)[1].toFixed(1)}
+            x2={iso.pt(MID_W - GAP / 2, SEAT_D, SEAT_H)[0].toFixed(1)}
+            y2={iso.pt(MID_W - GAP / 2, SEAT_D, SEAT_H)[1].toFixed(1)}
+            stroke="rgba(255,252,245,0.4)"
+            strokeWidth="1.2"
+          />
+
+          {/* 9. Left throw pillow resting squarely on seat & leaning against backrest */}
+          <path d={leftPillow.shellPath} fill={accentShade} />
+          <path d={leftPillow.frontPath} fill={accentLight} />
+          <path
+            d={leftPillow.topSheen}
+            fill="none"
+            stroke="rgba(255,255,255,0.56)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+
+          {/* 10. Left symmetrical armrest (closest face, flush on oak plinth & backrest) */}
+          <path d={leftArmFacePath} fill={`url(#sofa-arm-l-${uid})`} />
+          <polygon points={leftArm.front} fill={midTone} />
+          <polygon points={leftArmTopPts} fill={`url(#sofa-arm-t-${uid})`} />
+          <polyline
+            points={`${iso.xy(0, BACK_D + 2, ARM_H)} ${iso.xy(ARM_W, BACK_D + 2, ARM_H)} ${iso.xy(ARM_W, D - 2.5, ARM_H)}`}
+            fill="none"
+            stroke="rgba(255,252,245,0.46)"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Crisp seam where left arm meets front edge & plinth */}
+          <polyline
+            points={`${iso.xy(ARM_W, D, ARM_H - 1.5)} ${iso.xy(ARM_W, D, PLINTH_H)}`}
+            fill="none"
+            stroke={creviceAO}
+            strokeWidth="1.1"
+            opacity="0.45"
+          />
+          <polyline
+            points={`${iso.xy(0, BACK_D, PLINTH_H)} ${iso.xy(0, D, PLINTH_H)} ${iso.xy(ARM_W, D, PLINTH_H)}`}
+            fill="none"
+            stroke="rgba(36,22,12,0.42)"
             strokeWidth="1"
           />
         </svg>
       );
+    }
 
-    case 'bookshelf':
+    case 'sectional_sofa': {
+      // True 3/4 isometric L-sectional: main back run along left wall + forward-right chaise wing
       return (
-        <svg viewBox="0 0 110 185" className={className} aria-hidden="true">
-          <ellipse cx="55" cy="174" rx="44" ry="8" fill="rgba(54,40,28,0.22)" />
-          <rect x="14" y="14" width="82" height="158" rx="9" fill={secondary} />
-          <rect x="20" y="22" width="70" height="31" rx="4" fill="#F2EAE0" opacity="0.9" />
-          <rect x="20" y="61" width="70" height="31" rx="4" fill="#F2EAE0" opacity="0.9" />
-          <rect x="20" y="100" width="70" height="31" rx="4" fill="#F2EAE0" opacity="0.9" />
-          <rect x="20" y="139" width="70" height="25" rx="4" fill={primary} />
-          {/* Tasteful neutral & muted book spines */}
-          <rect x="26" y="27" width="9" height="26" rx="1.5" fill="#6B8E76" />
-          <rect x="37" y="31" width="9" height="22" rx="1.5" fill="#C97E56" />
-          <rect x="48" y="26" width="8" height="27" rx="1.5" fill="#5D7D99" />
-          <circle cx="74" cy="43" r="9" fill={accent} opacity="0.88" />
-          <rect x="26" y="66" width="11" height="26" rx="1.5" fill={accent} />
-          <rect x="39" y="70" width="9" height="22" rx="1.5" fill="#9E8770" />
-          <rect x="64" y="65" width="9" height="27" rx="1.5" fill="#6B8E76" />
-          <rect x="75" y="69" width="9" height="23" rx="1.5" fill="#C89B58" />
-          <rect x="28" y="105" width="10" height="26" rx="1.5" fill="#5D7D99" />
-          <rect x="40" y="108" width="9" height="23" rx="1.5" fill="#C97E56" />
-          <rect x="68" y="114" width="14" height="17" rx="3" fill="#B59B7E" />
+        <svg viewBox="0 0 220 140" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`sec-top-${uid}`} x1="0.8" y1="0" x2="0.1" y2="1">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="55%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+            <linearGradient id={`sec-throw-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={accentLight} />
+              <stop offset="100%" stopColor={accentShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded multi-point contact shadows */}
+          <polygon points="20,92 132,42 204,76 142,106 102,124 62,108" fill="rgba(42,28,18,0.19)" />
+          <ellipse cx="28" cy="95" rx="7" ry="3.3" fill="rgba(36,24,14,0.34)" />
+          <ellipse cx="66" cy="113" rx="7.5" ry="3.6" fill="rgba(36,24,14,0.36)" />
+          <ellipse cx="142" cy="123" rx="8.5" ry="4" fill="rgba(36,24,14,0.38)" />
+          <ellipse cx="195" cy="97" rx="7.5" ry="3.6" fill="rgba(36,24,14,0.35)" />
+
+          {/* Tapered oak legs */}
+          <path
+            d="M30 82 L28 95 M67 100 L66 113 M142 108 L142 123 M193 84 L195 97"
+            stroke="#6C492E"
+            strokeWidth="5"
+            strokeLinecap="round"
+          />
+
+          {/* Solid oak L-shaped plinth */}
+          <polygon points="24,80 68,101 124,75 80,54" fill="#6F4C31" />
+          <polygon points="94,76 142,109 198,83 150,50" fill="#7D5738" />
+          <polygon points="24,80 68,101 68,107 24,86" fill="#543822" />
+          <polygon points="94,92 142,115 142,121 94,98" fill="#543822" />
+          <polygon points="142,115 198,89 198,95 142,121" fill="#8A613F" />
+
+          {/* Backrest run along left wall (-24.2deg) */}
+          <path
+            d="M24,62 Q24,52 34,48 L136,4 C144,1 150,6 150,15 L150,48 L30,94 Z"
+            fill={deepShade}
+          />
+          <path
+            d="M29,60 Q29,51 39,47 L134,6 C141,3 146,8 146,16 L146,46 L32,91 Z"
+            fill={`url(#sec-top-${uid})`}
+          />
+          <path
+            d="M36,48 L135,5"
+            stroke="rgba(255,252,245,0.46)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+
+          {/* Left armrest */}
+          <path d="M17,55 Q17,46 26,43 L49,54 Q56,58 56,68 L56,96 L17,77 Z" fill={sideShade} />
+          <path d="M19,55 Q19,48 27,50 L47,59 Q53,62 53,70 L53,92 L19,76 Z" fill={midTone} />
+
+          {/* Seat cushions: left + center */}
+          <polygon
+            points="44,68 87,49 118,64 75,83"
+            fill={`url(#sec-top-${uid})`}
+            stroke={sideShade}
+            strokeWidth="1.2"
+          />
+          <polygon points="44,68 75,83 75,97 44,82" fill={deepShade} />
+          <polygon points="75,83 118,64 118,78 75,97" fill={sideShade} />
+
+          <polygon
+            points="87,49 130,30 161,45 118,64"
+            fill={`url(#sec-top-${uid})`}
+            stroke={sideShade}
+            strokeWidth="1.2"
+          />
+
+          {/* Extended chaise lounge wing projecting forward-right */}
+          <polygon
+            points="100,72 150,49 196,71 146,94"
+            fill={`url(#sec-top-${uid})`}
+            stroke={sideShade}
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          <polygon points="100,72 146,94 146,110 100,88" fill={deepShade} />
+          <polygon points="146,94 196,71 196,87 146,110" fill={sideShade} />
+
+          {/* Right outer chaise arm */}
+          <path
+            d="M138,20 Q146,16 154,20 L193,38 Q201,42 201,52 L201,75 L182,84 L138,63 Z"
+            fill={`url(#sec-top-${uid})`}
+          />
+          <polygon points="182,54 201,45 201,75 182,84" fill={sideShade} />
+          <path
+            d="M148,20 L192,40"
+            stroke="rgba(255,252,245,0.42)"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+
+          {/* Crevice AO lines */}
+          <line x1="87" y1="49" x2="118" y2="64" stroke={creviceAO} strokeWidth="2" />
+          <line
+            x1="42"
+            y1="67"
+            x2="146"
+            y2="21"
+            stroke={creviceAO}
+            strokeWidth="2.2"
+            opacity="0.5"
+          />
+
+          {/* Draped herringbone throw blanket on chaise */}
+          <path
+            d="M130,68 L168,51 L188,61 L150,79 L148,96 L128,87 Z"
+            fill={`url(#sec-throw-${uid})`}
+          />
+          <path
+            d="M140,70 L172,56"
+            stroke="rgba(255,252,245,0.45)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+
+          {/* Three layered plump accent pillows */}
+          <g transform="translate(46, 46) rotate(-18)">
+            <rect x="0" y="0" width="23" height="21" rx="6.5" fill={accentShade} />
+            <rect x="1.5" y="-1" width="21" height="19" rx="6" fill={accentLight} />
+          </g>
+          <g transform="translate(108, 19) rotate(-14)">
+            <rect x="0" y="0" width="24" height="21" rx="6.5" fill={accentShade} />
+            <rect x="1.5" y="-1" width="22" height="19" rx="6" fill={accent} />
+          </g>
+          <g transform="translate(131, 24) rotate(14)">
+            <rect x="0" y="0" width="19" height="17" rx="5.5" fill={highlight} />
+          </g>
         </svg>
       );
+    }
 
-    case 'plant_monstera':
+    case 'coffee_table': {
+      // Sculpted 3/4 isometric organic oval oak coffee table with splayed joinery legs & tabletop props
       return (
-        <svg viewBox="0 0 120 148" className={className} aria-hidden="true">
-          <ellipse cx="60" cy="136" rx="34" ry="8" fill="rgba(54,40,28,0.22)" />
+        <svg viewBox="0 0 160 104" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`ct-top-${uid}`} x1="0.85" y1="0.1" x2="0.15" y2="0.95">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="55%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+            <linearGradient id={`ct-rim-${uid}`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={deepShade} />
+              <stop offset="55%" stopColor={sideShade} />
+              <stop offset="100%" stopColor={deepShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded shadow & per-leg contact shadows (floor anchor ~90% Y = 93.6) */}
+          <ellipse cx="80" cy="83" rx="56" ry="15" fill="rgba(42,28,18,0.18)" />
+          <ellipse cx="38" cy="83" rx="6.5" ry="3" fill="rgba(36,24,14,0.34)" />
+          <ellipse cx="78" cy="94" rx="7" ry="3.2" fill="rgba(36,24,14,0.36)" />
+          <ellipse cx="122" cy="80" rx="6.5" ry="3" fill="rgba(36,24,14,0.34)" />
+
+          {/* Splayed tapered joinery legs */}
           <path
-            d="M36 90 L84 90 L76 134 L44 134 Z"
-            fill={accent}
-            stroke="#6E4C32"
+            d="M44 55 L38 83 M80 61 L78 94 M116 54 L122 80 M78 44 L80 68"
+            stroke={deepShade}
+            strokeWidth="6.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M44 55 L38 82 M80 62 L78 93 M116 54 L122 79"
+            stroke={sideShade}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+
+          {/* Thick beveled slab rim */}
+          <ellipse cx="80" cy="48" rx="60" ry="21" fill={`url(#ct-rim-${uid})`} />
+          {/* Sunlit isometric slab top */}
+          <ellipse
+            cx="80"
+            cy="42"
+            rx="60"
+            ry="20.5"
+            fill={`url(#ct-top-${uid})`}
+            stroke="rgba(255,252,245,0.45)"
+            strokeWidth="1.2"
+          />
+          {/* Subtle wood-grain arcs */}
+          <path
+            d="M38 41 Q78 33 122 41 M48 48 Q84 42 114 48"
+            fill="none"
+            stroke={sideShade}
+            strokeWidth="1.1"
+            opacity="0.34"
+          />
+
+          {/* Hardcover design book with cast contact shadow */}
+          <polygon points="44,44 65,36 79,43 58,51" fill="rgba(42,28,18,0.22)" />
+          <polygon points="43,41 64,33 78,40 57,48" fill="#DED3C3" />
+          <polygon points="43,41 57,48 57,52 43,45" fill="#B5A48E" />
+          <polygon points="57,48 78,40 78,44 57,52" fill="#9E8C76" />
+          <polygon points="43,39 64,31 78,38 57,46" fill="#FAF5EC" />
+
+          {/* Ceramic serving tray + stoneware coffee mug */}
+          <ellipse cx="101" cy="43" rx="17" ry="7.2" fill="rgba(42,28,18,0.18)" />
+          <ellipse cx="101" cy="41.5" rx="17" ry="7" fill={accentShade} />
+          <ellipse cx="101" cy="40" rx="16.2" ry="6.4" fill={accentLight} />
+          <ellipse cx="97" cy="39.5" rx="5.5" ry="2.4" fill="rgba(42,28,18,0.22)" />
+          <rect
+            x="92"
+            y="29"
+            width="10"
+            height="10.5"
+            rx="2.6"
+            fill="#FFFDF9"
+            stroke={sideShade}
+            strokeWidth="0.9"
+          />
+          <ellipse cx="97" cy="29.5" rx="5" ry="2" fill="#7D5638" />
+        </svg>
+      );
+    }
+
+    case 'marble_table': {
+      // Sculpted fluted travertine/marble drum table with beveled stone top & glazed vase
+      return (
+        <svg viewBox="0 0 166 108" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`mt-drum-${uid}`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={deepShade} />
+              <stop offset="38%" stopColor={sideShade} />
+              <stop offset="72%" stopColor={midTone} />
+              <stop offset="100%" stopColor={deepShade} />
+            </linearGradient>
+            <linearGradient id={`mt-top-${uid}`} x1="0.88" y1="0.1" x2="0.12" y2="0.95">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="60%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded circular drum contact shadow (floor anchor ~90% Y = 97) */}
+          <ellipse cx="83" cy="91" rx="56" ry="13.5" fill="rgba(42,28,18,0.2)" />
+          <ellipse cx="83" cy="89" rx="34" ry="10.5" fill="rgba(36,24,14,0.34)" />
+
+          {/* Fluted sculptural pedestal drum */}
+          <path d="M53,50 L53,86 A30,10 0 0,0 113,86 L113,50 Z" fill={`url(#mt-drum-${uid})`} />
+          {/* Subtle vertical flute ribs */}
+          <g stroke="rgba(255,252,245,0.28)" strokeWidth="2">
+            <line x1="65" y1="56" x2="65" y2="90" />
+            <line x1="78" y1="58" x2="78" y2="93" />
+            <line x1="92" y1="58" x2="92" y2="93" />
+            <line x1="103" y1="55" x2="103" y2="89" />
+          </g>
+          {/* Under-slab AO ring */}
+          <ellipse cx="83" cy="54" rx="34" ry="10" fill="rgba(36,24,14,0.22)" />
+
+          {/* Beveled stone slab edge */}
+          <ellipse cx="83" cy="46" rx="64" ry="21.5" fill={deepShade} />
+          {/* Sunlit stone slab top */}
+          <ellipse
+            cx="83"
+            cy="41"
+            rx="64"
+            ry="21"
+            fill={`url(#mt-top-${uid})`}
+            stroke="rgba(255,252,245,0.52)"
+            strokeWidth="1.2"
+          />
+          {/* Organic stone veining */}
+          <path
+            d="M34 42 Q64 33 94 44 T132 39"
+            fill="none"
+            stroke={sideShade}
             strokeWidth="1.5"
-            strokeOpacity="0.35"
-          />
-          <rect x="31" y="84" width="58" height="9" rx="4.5" fill={accent} />
-          <path
-            d="M60 88 C52 60 36 44 20 40"
-            stroke={secondary}
-            strokeWidth="3.5"
-            fill="none"
-            strokeLinecap="round"
+            opacity="0.42"
           />
           <path
-            d="M60 88 C68 58 84 44 100 38"
-            stroke={secondary}
-            strokeWidth="3.5"
+            d="M52 49 Q88 45 118 49"
             fill="none"
-            strokeLinecap="round"
+            stroke="rgba(255,255,255,0.45)"
+            strokeWidth="1.3"
           />
+
+          {/* Glazed stoneware vase + eucalyptus sprig casting soft shadow */}
+          <ellipse cx="82" cy="41" rx="11" ry="4.5" fill="rgba(42,28,18,0.22)" />
+          <path d="M74 39 C70 28 73 21 78 19 L88 19 C93 21 96 28 92 39 Z" fill={accent} />
           <path
-            d="M60 88 L60 28"
-            stroke={secondary}
-            strokeWidth="3.5"
+            d="M84 20 C88 23 89 30 87 38"
+            stroke={accentLight}
+            strokeWidth="2.5"
             fill="none"
             strokeLinecap="round"
+            opacity="0.6"
           />
-          <ellipse cx="26" cy="40" rx="21" ry="13" fill={primary} transform="rotate(-24 26 40)" />
-          <ellipse cx="94" cy="39" rx="21" ry="13" fill={primary} transform="rotate(24 94 39)" />
-          <ellipse cx="60" cy="24" rx="16" ry="20" fill={primary} />
-          <ellipse cx="46" cy="58" rx="16" ry="11" fill={secondary} transform="rotate(-12 46 58)" />
-          <ellipse cx="74" cy="60" rx="15" ry="10" fill={secondary} transform="rotate(14 74 60)" />
+          <ellipse cx="83" cy="19" rx="5.5" ry="2" fill={accentShade} />
+          {/* Organic foliage sprig */}
+          <path d="M83 19 C81 13 77 10 74 8" stroke="#537850" strokeWidth="1.8" fill="none" />
+          <path d="M84 19 C87 12 91 10 95 7" stroke="#537850" strokeWidth="1.8" fill="none" />
+          <ellipse cx="75" cy="10" rx="4.5" ry="3" fill="#689263" transform="rotate(-24 75 10)" />
+          <ellipse cx="85" cy="8" rx="4.5" ry="3.2" fill="#7CA676" transform="rotate(14 85 8)" />
+          <ellipse cx="94" cy="10" rx="4" ry="2.8" fill="#5D8559" transform="rotate(28 94 10)" />
         </svg>
       );
+    }
 
-    case 'fiddle_tree':
+    case 'floor_lamp': {
       return (
-        <svg viewBox="0 0 120 190" className={className} aria-hidden="true">
-          <ellipse cx="60" cy="176" rx="33" ry="8" fill="rgba(54,40,28,0.22)" />
-          <path d="M36 130 L84 130 L76 174 L44 174 Z" fill={accent} />
-          <rect x="31" y="124" width="58" height="9" rx="4.5" fill={accent} />
+        <svg viewBox="0 0 96 196" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`fl-glow-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={accent} stopOpacity="0.58" />
+              <stop offset="100%" stopColor={accent} stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`fl-shade-${uid}`} x1="0.85" y1="0.1" x2="0.1" y2="0.9">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="55%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Strengthened two-tier floor contact shadow + directional ambient falloff */}
+          <ellipse cx="45" cy="180" rx="26" ry="9" fill="rgba(42,28,18,0.22)" />
+          <ellipse cx="48" cy="178" rx="20" ry="6.8" fill="rgba(34,22,12,0.4)" />
+          <ellipse cx="48" cy="175" rx="18" ry="6" fill={deepShade} />
+          <ellipse cx="48" cy="172.5" rx="17.5" ry="5.5" fill={sideShade} />
+          <ellipse cx="51" cy="171.5" rx="9" ry="2.6" fill="rgba(255,252,245,0.34)" />
+
+          {/* Brushed metal column with specular highlight */}
+          <line
+            x1="48"
+            y1="62"
+            x2="48"
+            y2="172"
+            stroke={deepShade}
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="49.5"
+            y1="64"
+            x2="49.5"
+            y2="170"
+            stroke={highlight}
+            strokeWidth="1.8"
+            opacity="0.72"
+          />
+
+          {/* Soft ambient downward light pool */}
+          <ellipse cx="48" cy="70" rx="34" ry="22" fill={`url(#fl-glow-${uid})`} />
+
+          {/* Pleated / linen tapered drum shade */}
           <path
-            d="M60 128 C58 98 63 72 60 32"
+            d="M27,20 L69,20 L78,63 C78,67 18,67 18,63 Z"
+            fill={`url(#fl-shade-${uid})`}
+            stroke={sideShade}
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          {/* Subtle vertical linen pleats */}
+          <g stroke={sideShade} strokeWidth="0.9" opacity="0.24">
+            <line x1="36" y1="22" x2="31" y2="63" />
+            <line x1="48" y1="22" x2="48" y2="65" />
+            <line x1="60" y1="22" x2="65" y2="63" />
+          </g>
+          {/* Warm glowing lower shade rim & upper ellipse */}
+          <ellipse cx="48" cy="63" rx="30" ry="5.5" fill={accent} opacity="0.75" />
+          <ellipse cx="48" cy="20" rx="21" ry="4.5" fill={deepShade} opacity="0.45" />
+          <ellipse cx="48" cy="20.5" rx="19" ry="3.5" fill={accentLight} opacity="0.9" />
+        </svg>
+      );
+    }
+
+    case 'arch_lamp': {
+      return (
+        <svg viewBox="0 0 138 200" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`al-glow-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={accent} stopOpacity="0.55" />
+              <stop offset="100%" stopColor={accent} stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`al-dome-${uid}`} x1="0.85" y1="0.1" x2="0.1" y2="0.9">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="58%" stopColor={midTone} />
+              <stop offset="100%" stopColor={deepShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Heavy beveled plinth contact shadow (floor ~90% Y = 180) */}
+          <ellipse cx="34" cy="183" rx="22" ry="7.5" fill="rgba(42,28,18,0.28)" />
+          <ellipse cx="34" cy="179" rx="18" ry="6.2" fill={deepShade} />
+          <ellipse cx="34" cy="175" rx="17.5" ry="5.8" fill={sideShade} />
+          <ellipse cx="38" cy="174" rx="8" ry="2.4" fill="rgba(255,252,245,0.36)" />
+
+          {/* Sweeping tubular arc stem with specular line */}
+          <path
+            d="M34 174 L34 84 Q34 17 97 22 L97 46"
+            fill="none"
+            stroke={deepShade}
+            strokeWidth="5.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M35.5 172 L35.5 84 Q35.5 19 97 23.5"
+            fill="none"
+            stroke={highlight}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            opacity="0.72"
+          />
+
+          {/* Soft ambient bulb glow */}
+          <ellipse cx="97" cy="74" rx="30" ry="22" fill={`url(#al-glow-${uid})`} />
+
+          {/* Brass swivel neck + sculpted dome shade */}
+          <circle cx="97" cy="41" r="4.5" fill={sideShade} />
+          <path
+            d="M72 64 A25 24 0 0 1 122 64 Z"
+            fill={`url(#al-dome-${uid})`}
+            stroke={deepShade}
+            strokeWidth="1.3"
+          />
+          <path
+            d="M84 58 A16 14 0 0 1 104 44"
+            fill="none"
+            stroke="rgba(255,255,255,0.48)"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+          <ellipse
+            cx="97"
+            cy="64"
+            rx="25"
+            ry="6.5"
+            fill={accent}
+            stroke={sideShade}
+            strokeWidth="1"
+          />
+        </svg>
+      );
+    }
+
+    case 'pendant_light': {
+      return (
+        <svg viewBox="0 0 136 136" className={className} aria-hidden="true">
+          <defs>
+            <radialGradient id={`pl-glow-${uid}`} cx="50%" cy="45%" r="52%">
+              <stop offset="0%" stopColor={accent} stopOpacity="0.6" />
+              <stop offset="100%" stopColor={accent} stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`pl-dome-${uid}`} x1="0.85" y1="0.1" x2="0.15" y2="0.9">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="55%" stopColor={midTone} />
+              <stop offset="100%" stopColor={deepShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Ceiling rose canopy + braided cord + brass socket collar */}
+          <ellipse cx="68" cy="6" rx="14" ry="4.5" fill={deepShade} />
+          <ellipse cx="68" cy="4.5" rx="12" ry="3.5" fill={sideShade} />
+          <line x1="68" y1="6" x2="68" y2="50" stroke={deepShade} strokeWidth="3.2" />
+          <rect x="62" y="45" width="12" height="9" rx="3" fill={sideShade} />
+
+          {/* Warm downward light halo */}
+          <ellipse cx="68" cy="96" rx="48" ry="22" fill={`url(#pl-glow-${uid})`} />
+
+          {/* Sculpted 3D dome shade */}
+          <path
+            d="M23 82 A45 34 0 0 1 113 82 Z"
+            fill={`url(#pl-dome-${uid})`}
+            stroke={deepShade}
+            strokeWidth="1.4"
+          />
+          <path
+            d="M36 74 A30 22 0 0 1 70 53"
+            stroke="rgba(255,255,255,0.52)"
+            strokeWidth="3.5"
+            fill="none"
+            strokeLinecap="round"
+          />
+          {/* Glowing inner bowl & diffuser bulb */}
+          <ellipse
+            cx="68"
+            cy="82"
+            rx="45"
+            ry="9.5"
+            fill={accent}
+            stroke={sideShade}
+            strokeWidth="1.4"
+          />
+          <ellipse cx="68" cy="83" rx="12" ry="4" fill="#FFFDF6" opacity="0.9" />
+        </svg>
+      );
+    }
+
+    case 'platform_bed': {
+      // True 3/4 isometric bed: headboard parallel to left wall (-24.2deg), bed projecting down-right (+24.2deg)
+      return (
+        <svg viewBox="0 0 220 148" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`bed-wood-${uid}`} x1="0.8" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stopColor="#A67A52" />
+              <stop offset="55%" stopColor="#865E3B" />
+              <stop offset="100%" stopColor="#654328" />
+            </linearGradient>
+            <linearGradient id={`bed-duvet-${uid}`} x1="0.85" y1="0.1" x2="0.15" y2="0.95">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="60%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+            <linearGradient id={`bed-throw-${uid}`} x1="0.8" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stopColor={sideShade} />
+              <stop offset="100%" stopColor={deepShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded isometric floor shadow & per-leg contact shadows (floor plane ~90% Y = 133) */}
+          <polygon points="22,82 110,41 196,82 112,129" fill="rgba(42,28,18,0.2)" />
+          <ellipse cx="26" cy="83" rx="7" ry="3.2" fill="rgba(36,24,14,0.34)" />
+          <ellipse cx="111" cy="129" rx="9" ry="4" fill="rgba(36,24,14,0.38)" />
+          <ellipse cx="192" cy="86" rx="7.5" ry="3.4" fill="rgba(36,24,14,0.34)" />
+
+          {/* Tapered oak corner legs */}
+          <path
+            d="M27 72 L26 83 M111 114 L111 129 M191 74 L192 86"
+            stroke="#5D3D24"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+
+          {/* Mitered solid oak platform base */}
+          <polygon points="22,68 110,27 195,67 110,112" fill={`url(#bed-wood-${uid})`} />
+          <polygon points="22,68 110,112 110,122 22,78" fill="#5F4028" />
+          <polygon points="110,112 195,67 195,77 110,122" fill="#825B3A" />
+          <polyline
+            points="22,68 110,112 195,67"
+            fill="none"
+            stroke="rgba(255,244,224,0.36)"
+            strokeWidth="1.3"
+          />
+
+          {/* Slatted oak headboard against left wall (-24.2deg) */}
+          <polygon points="22,42 110,1 116,4 28,45" fill="#A87C54" />
+          <polygon points="22,42 110,1 110,48 22,89" fill="#7A5434" />
+          <polygon points="26,45 108,7 108,45 26,83" fill="#946B46" />
+          {/* Subtle vertical slat grooves */}
+          <g stroke="#644227" strokeWidth="1.4" opacity="0.45">
+            <line x1="42" y1="38" x2="42" y2="75" />
+            <line x1="58" y1="31" x2="58" y2="68" />
+            <line x1="74" y1="23" x2="74" y2="60" />
+            <line x1="90" y1="16" x2="90" y2="53" />
+          </g>
+
+          {/* Crisp linen mattress layer */}
+          <polygon points="30,61 110,24 187,61 109,102" fill={accentLight} />
+          <polygon points="30,61 109,102 109,110 30,69" fill="#DDD2C3" />
+          <polygon points="109,102 187,61 187,69 109,110" fill="#EAE2D6" />
+
+          {/* Soft folded duvet with organic rounded overhang */}
+          <path
+            d="M46,56 L124,20 L187,51 Q192,55 189,64 L110,105 L46,72 Z"
+            fill={`url(#bed-duvet-${uid})`}
+          />
+          <path d="M46,56 L110,89 L110,105 L46,72 Z" fill={sideShade} />
+          <path d="M110,89 L188,49 L188,65 L110,105 Z" fill={midTone} />
+          {/* Crisp folded duvet collar & soft crease shadow */}
+          <path
+            d="M47,55 Q78,72 110,88"
+            stroke="rgba(255,252,245,0.55)"
+            strokeWidth="2.4"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            d="M66,60 Q112,42 150,36"
+            stroke={sideShade}
+            strokeWidth="1.6"
+            fill="none"
+            opacity="0.35"
+          />
+
+          {/* Textured knit bed runner / folded throw across foot */}
+          <polygon
+            points="78,73 156,36 183,49 105,86"
+            fill={`url(#bed-throw-${uid})`}
+            opacity="0.92"
+          />
+          <polygon points="78,73 105,86 105,98 78,85" fill={creviceAO} opacity="0.55" />
+          <polygon points="105,86 183,49 183,61 105,98" fill={sideShade} opacity="0.85" />
+
+          {/* Two plump layered pillows angled against headboard */}
+          <g transform="translate(36, 42) rotate(-22)">
+            <rect x="0" y="0" width="38" height="22" rx="8" fill="#DED3C4" />
+            <rect x="1.5" y="-1.5" width="36" height="20" rx="7.5" fill="#FFFDF8" />
+            <path d="M6,5 Q18,2 30,5" stroke="#EFE6D8" strokeWidth="2" fill="none" />
+          </g>
+          <g transform="translate(76, 23) rotate(-22)">
+            <rect x="0" y="0" width="38" height="22" rx="8" fill="#DED3C4" />
+            <rect x="1.5" y="-1.5" width="36" height="20" rx="7.5" fill="#FFFDF8" />
+            <path d="M6,5 Q18,2 30,5" stroke="#EFE6D8" strokeWidth="2" fill="none" />
+          </g>
+        </svg>
+      );
+    }
+
+    case 'desk': {
+      // True 3/4 isometric studio writing desk aligned with left wall (-24.2deg)
+      return (
+        <svg viewBox="0 0 200 132" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`desk-top-${uid}`} x1="0.85" y1="0.1" x2="0.15" y2="0.95">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="60%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded shadow & leg contact pools (floor plane ~90% Y = 119) */}
+          <polygon points="24,88 124,42 178,68 78,118" fill="rgba(42,28,18,0.18)" />
+          <ellipse cx="32" cy="91" rx="6.5" ry="3" fill="rgba(36,24,14,0.34)" />
+          <ellipse cx="75" cy="116" rx="7.5" ry="3.4" fill="rgba(36,24,14,0.36)" />
+          <ellipse cx="171" cy="72" rx="6.5" ry="3" fill="rgba(36,24,14,0.34)" />
+
+          {/* Tapered angled legs */}
+          <path
+            d="M36 62 L32 91 M77 83 L75 116 M168 42 L171 72"
+            stroke={deepShade}
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+
+          {/* Right-side isometric drawer pedestal */}
+          <polygon points="104,54 140,37 169,51 133,68" fill={sideShade} />
+          <polygon points="104,54 133,68 133,98 104,84" fill={deepShade} />
+          <polygon points="133,68 169,51 169,81 133,98" fill={sideShade} />
+          {/* Recessed drawer fronts & brushed brass pulls */}
+          <polygon points="137,71 165,58 165,68 137,81" fill={midTone} opacity="0.82" />
+          <polygon points="137,83 165,70 165,80 137,93" fill={midTone} opacity="0.82" />
+          <line
+            x1="146"
+            y1="71"
+            x2="156"
+            y2="66"
+            stroke={accent}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <line
+            x1="146"
+            y1="83"
+            x2="156"
+            y2="78"
+            stroke={accent}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+
+          {/* Thick beveled isometric desktop slab */}
+          <polygon points="24,52 126,6 177,31 75,78" fill={`url(#desk-top-${uid})`} />
+          <polygon points="24,52 75,78 75,85 24,59" fill={deepShade} />
+          <polygon points="75,78 177,31 177,38 75,85" fill={sideShade} />
+          <polyline
+            points="24,52 126,6 177,31"
+            fill="none"
+            stroke="rgba(255,252,245,0.48)"
+            strokeWidth="1.3"
+          />
+
+          {/* Open isometric laptop with glowing screen */}
+          <polygon points="76,44 106,30 124,39 94,53" fill="rgba(42,28,18,0.22)" />
+          <polygon points="74,41 104,27 122,36 92,50" fill="#6D6359" />
+          <polygon points="74,41 104,27 104,6 74,20" fill="#4B433C" />
+          <polygon points="77,38 101,27 101,10 77,21" fill="#E8F1F4" />
+
+          {/* Sketchbook & ceramic mug */}
+          <polygon
+            points="122,25 140,17 151,23 133,31"
+            fill="#FAF5EC"
+            stroke={sideShade}
+            strokeWidth="0.9"
+          />
+          <ellipse cx="64" cy="51" rx="6.5" ry="3.2" fill="rgba(42,28,18,0.2)" />
+          <rect
+            x="59"
+            y="39"
+            width="9"
+            height="11"
+            rx="2.5"
+            fill={accent}
+            stroke={deepShade}
+            strokeWidth="0.9"
+          />
+          <ellipse cx="63.5" cy="39.5" rx="4.5" ry="1.8" fill="#FFFDF8" />
+        </svg>
+      );
+    }
+
+    case 'bookshelf': {
+      // True 3/4 isometric bookcase flush along left wall (-24.2deg) facing down-right (+24.2deg)
+      return (
+        <svg viewBox="0 0 120 192" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`bs-front-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="100%" stopColor={midTone} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded isometric floor shadow flush at bottom (floor ~90% Y = 173) */}
+          <polygon points="10,174 30,184 109,147 89,137" fill="rgba(42,28,18,0.24)" />
+
+          {/* Top cap (-24.2deg along left wall) & front-left depth return (+24.2deg) */}
+          <polygon points="14,50 88,16 104,24 30,58" fill={highlight} />
+          <polygon points="14,50 30,58 30,182 14,174" fill={deepShade} />
+          {/* Front frame facing down-right into the room (-24.2deg) */}
+          <polygon points="30,58 104,24 104,148 30,182" fill={`url(#bs-front-${uid})`} />
+
+          {/* Three recessed interior cubbies with top/left shadow */}
+          {[0, 1, 2].map((idx) => {
+            const dy = idx * 38;
+            return (
+              <g key={idx}>
+                <polygon
+                  points={`36,${65 + dy} 98,${36 + dy} 98,${64 + dy} 36,${93 + dy}`}
+                  fill="#EDE3D5"
+                />
+                {/* Recessed inner back AO */}
+                <polygon
+                  points={`36,${65 + dy} 98,${36 + dy} 98,${43 + dy} 36,${72 + dy}`}
+                  fill="rgba(54,38,24,0.18)"
+                />
+                <polygon
+                  points={`36,${65 + dy} 43,${62 + dy} 43,${90 + dy} 36,${93 + dy}`}
+                  fill="rgba(54,38,24,0.14)"
+                />
+                {/* Beveled shelf plank edge */}
+                <polygon
+                  points={`34,${93 + dy} 100,${62 + dy} 100,${67 + dy} 34,${98 + dy}`}
+                  fill={sideShade}
+                />
+              </g>
+            );
+          })}
+
+          {/* Bottom plinth */}
+          <polygon points="30,175 104,141 104,149 30,183" fill={deepShade} />
+
+          {/* Styled books & glazed ceramics inside cubbies aligned to -24.2deg shelves */}
+          {/* Top cubby */}
+          <polygon points="42,68 49,65 49,86 42,89" fill="#63876E" />
+          <polygon points="50,67 57,64 57,82 50,85" fill="#C47852" />
+          <polygon points="58,61 65,58 65,79 58,82" fill="#567591" />
+          <circle cx="83" cy="61" r="7.5" fill={accent} />
+          <ellipse cx="83" cy="54.5" rx="3.8" ry="1.8" fill={highlight} opacity="0.5" />
+
+          {/* Middle cubby */}
+          <polygon points="43,106 52,102 52,122 43,126" fill={accent} />
+          <polygon points="53,104 60,101 60,119 53,122" fill="#9A836C" />
+          <polygon points="77,89 85,85 85,107 77,111" fill="#63876E" />
+          <polygon points="86,88 93,85 93,103 86,106" fill="#C49654" />
+
+          {/* Bottom cubby */}
+          <polygon points="44,144 52,140 52,160 44,164" fill="#567591" />
+          <polygon points="53,142 61,138 61,156 53,160" fill="#C47852" />
+          <polygon points="75,134 92,126 92,141 75,149" fill="#B59B7E" />
+          <polygon points="75,134 83,130 98,123 92,126" fill="#CDB498" />
+        </svg>
+      );
+    }
+
+    case 'plant_monstera': {
+      return (
+        <svg viewBox="0 0 128 156" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`mp-pot-${uid}`} x1="0.85" y1="0" x2="0.1" y2="1">
+              <stop offset="0%" stopColor={accentLight} />
+              <stop offset="55%" stopColor={accent} />
+              <stop offset="100%" stopColor={accentShade} />
+            </linearGradient>
+            <linearGradient id={`mp-leaf-${uid}`} x1="0.8" y1="0" x2="0.1" y2="1">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="65%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded pot contact shadow (floor plane ~90% Y = 140) */}
+          <ellipse cx="64" cy="142" rx="35" ry="9" fill="rgba(42,28,18,0.24)" />
+          <ellipse cx="64" cy="140" rx="22" ry="6.5" fill="rgba(36,24,14,0.34)" />
+
+          {/* Sculpted ceramic/terracotta planter with thick rolled collar */}
+          <path d="M38 95 L90 95 L81 140 L47 140 Z" fill={`url(#mp-pot-${uid})`} />
+          <ellipse cx="64" cy="140" rx="17" ry="4.5" fill={accentShade} />
+          <ellipse
+            cx="64"
+            cy="92"
+            rx="30"
+            ry="7.5"
+            fill={accent}
+            stroke={accentShade}
+            strokeWidth="1"
+          />
+          <ellipse cx="64" cy="90.5" rx="29" ry="6.5" fill={accentLight} />
+          {/* Dark potting soil */}
+          <ellipse cx="64" cy="91" rx="23" ry="4.5" fill="#463325" />
+
+          {/* Natural arched stems */}
+          <g stroke={deepShade} strokeWidth="3.2" fill="none" strokeLinecap="round">
+            <path d="M64 90 C54 64 38 48 22 44" />
+            <path d="M64 90 C74 62 90 46 104 42" />
+            <path d="M64 90 C62 60 64 42 64 24" />
+            <path d="M62 90 C50 74 44 66 36 62" />
+            <path d="M66 90 C78 74 84 68 92 64" />
+          </g>
+
+          {/* Shaded rear Monstera leaves */}
+          <path
+            d="M36 62 C22 54 18 70 30 78 C36 82 46 78 48 70 C50 64 44 60 36 62 Z"
+            fill={sideShade}
+          />
+          <path
+            d="M92 62 C106 54 110 70 98 78 C92 82 82 78 80 70 C78 64 84 60 92 62 Z"
+            fill={sideShade}
+          />
+
+          {/* Sunlit split-leaf Monstera blades with characteristic fenestration notches */}
+          {/* Left leaf */}
+          <path
+            d="M32 34 C16 28 8 42 16 52 L24 49 L19 56 C25 63 39 60 44 50 C48 42 42 36 32 34 Z"
+            fill={`url(#mp-leaf-${uid})`}
+          />
+          <path
+            d="M40 48 L20 42"
+            stroke={highlight}
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            opacity="0.65"
+          />
+
+          {/* Right leaf */}
+          <path
+            d="M96 34 C112 28 120 42 112 52 L104 49 L109 56 C103 63 89 60 84 50 C80 42 86 36 96 34 Z"
+            fill={`url(#mp-leaf-${uid})`}
+          />
+          <path
+            d="M88 48 L108 42"
+            stroke={highlight}
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            opacity="0.65"
+          />
+
+          {/* Crown center leaf */}
+          <path
+            d="M64 12 C48 12 43 28 50 38 L57 34 L53 42 C58 47 70 47 75 42 L71 34 L78 38 C85 28 80 12 64 12 Z"
+            fill={`url(#mp-leaf-${uid})`}
+          />
+          <path
+            d="M64 42 L64 18"
+            stroke={highlight}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+        </svg>
+      );
+    }
+
+    case 'fiddle_tree': {
+      return (
+        <svg viewBox="0 0 128 196" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`ft-pot-${uid}`} x1="0.85" y1="0" x2="0.1" y2="1">
+              <stop offset="0%" stopColor={accentLight} />
+              <stop offset="55%" stopColor={accent} />
+              <stop offset="100%" stopColor={accentShade} />
+            </linearGradient>
+            <linearGradient id={`ft-leaf-${uid}`} x1="0.8" y1="0" x2="0.1" y2="1">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="65%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded pot contact shadow (floor ~90% Y = 176) */}
+          <ellipse cx="64" cy="180" rx="34" ry="8.5" fill="rgba(42,28,18,0.24)" />
+          <ellipse cx="64" cy="178" rx="21" ry="6" fill="rgba(36,24,14,0.34)" />
+
+          {/* Sculpted woven/ceramic urn with subtle horizontal bands */}
+          <path d="M38 132 L90 132 L81 178 L47 178 Z" fill={`url(#ft-pot-${uid})`} />
+          <path
+            d="M42 150 Q64 155 86 150 M45 164 Q64 168 83 164"
+            fill="none"
+            stroke={accentShade}
+            strokeWidth="1.2"
+            opacity="0.35"
+          />
+          <ellipse cx="64" cy="130" rx="30" ry="7.2" fill={accent} />
+          <ellipse cx="64" cy="128.5" rx="29" ry="6.2" fill={accentLight} />
+          <ellipse cx="64" cy="129" rx="23" ry="4.2" fill="#463325" />
+
+          {/* Organic branched woody trunk */}
+          <path
+            d="M64 129 C61 102 66 76 62 34 M62 84 C50 74 44 64 38 58 M64 72 C76 62 82 54 88 48"
             stroke="#6E4C32"
-            strokeWidth="6"
+            strokeWidth="5.2"
             fill="none"
             strokeLinecap="round"
           />
-          <ellipse cx="38" cy="84" rx="22" ry="13" fill={secondary} transform="rotate(-16 38 84)" />
-          <ellipse cx="82" cy="78" rx="22" ry="13" fill={secondary} transform="rotate(16 82 78)" />
-          <ellipse cx="38" cy="56" rx="21" ry="12" fill={primary} transform="rotate(-24 38 56)" />
-          <ellipse cx="82" cy="50" rx="21" ry="12" fill={primary} transform="rotate(24 82 50)" />
-          <ellipse cx="60" cy="30" rx="22" ry="18" fill={primary} />
+
+          {/* Shaded rear canopy leaves */}
+          <ellipse cx="40" cy="86" rx="22" ry="13" fill={sideShade} transform="rotate(-18 40 86)" />
+          <ellipse cx="88" cy="80" rx="22" ry="13" fill={sideShade} transform="rotate(18 88 80)" />
+          <ellipse cx="64" cy="54" rx="22" ry="15" fill={sideShade} />
+
+          {/* Sunlit mid & upper fiddle leaves with central midribs */}
+          <g>
+            <ellipse
+              cx="38"
+              cy="56"
+              rx="21"
+              ry="12"
+              fill={`url(#ft-leaf-${uid})`}
+              transform="rotate(-24 38 56)"
+            />
+            <line
+              x1="24"
+              y1="50"
+              x2="50"
+              y2="61"
+              stroke={highlight}
+              strokeWidth="1.4"
+              opacity="0.65"
+            />
+
+            <ellipse
+              cx="88"
+              cy="49"
+              rx="21"
+              ry="12"
+              fill={`url(#ft-leaf-${uid})`}
+              transform="rotate(24 88 49)"
+            />
+            <line
+              x1="102"
+              y1="43"
+              x2="76"
+              y2="54"
+              stroke={highlight}
+              strokeWidth="1.4"
+              opacity="0.65"
+            />
+
+            <ellipse cx="64" cy="27" rx="21" ry="17" fill={`url(#ft-leaf-${uid})`} />
+            <line
+              x1="64"
+              y1="15"
+              x2="64"
+              y2="39"
+              stroke={highlight}
+              strokeWidth="1.5"
+              opacity="0.7"
+            />
+          </g>
         </svg>
       );
+    }
 
-    case 'wall_art':
+    case 'wall_art': {
+      // Skewed onto left wall via isoLayout.ts; give deep 3D wooden frame edges, recessed mat bevel, and wall shadow
       return (
-        <svg viewBox="0 0 176 116" className={className} aria-hidden="true">
-          {/* Soft drop shadow on plaster wall */}
-          <rect x="10" y="14" width="46" height="90" rx="4" fill="rgba(54,40,28,0.16)" />
-          <rect x="67" y="14" width="46" height="90" rx="4" fill="rgba(54,40,28,0.16)" />
-          <rect x="124" y="14" width="46" height="90" rx="4" fill="rgba(54,40,28,0.16)" />
-          {/* Three framed botanical/abstract panels */}
-          <rect
-            x="8"
-            y="10"
-            width="46"
-            height="90"
-            rx="3"
-            fill={primary}
-            stroke="#6E523A"
-            strokeWidth="4"
-          />
-          <circle cx="31" cy="56" r="14" fill={accent} opacity="0.88" />
-          <rect
-            x="65"
-            y="10"
-            width="46"
-            height="90"
-            rx="3"
-            fill={primary}
-            stroke="#6E523A"
-            strokeWidth="4"
-          />
-          <path d="M73 84 Q88 30 103 84 Z" fill={secondary} opacity="0.82" />
-          <circle cx="88" cy="34" r="7" fill={accent} />
-          <rect
-            x="122"
-            y="10"
-            width="46"
-            height="90"
-            rx="3"
-            fill={primary}
-            stroke="#6E523A"
-            strokeWidth="4"
-          />
-          <rect x="132" y="28" width="26" height="48" rx="13" fill={accent} opacity="0.85" />
+        <svg viewBox="0 0 182 122" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`wa-bg-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="100%" stopColor={midTone} />
+            </linearGradient>
+          </defs>
+
+          {[8, 66, 124].map((x, idx) => (
+            <g key={x}>
+              {/* Directional soft shadow cast down-left on plaster wall */}
+              <rect x={x - 3} y="15" width="48" height="92" rx="3.5" fill="rgba(42,28,18,0.18)" />
+              {/* 3D frame side & bottom thickness bevel */}
+              <rect x={x + 2} y="11" width="47" height="91" rx="3" fill="#543B27" />
+              {/* Outer oak/walnut picture frame */}
+              <rect
+                x={x}
+                y="9"
+                width="47"
+                height="91"
+                rx="3"
+                fill={`url(#wa-bg-${uid})`}
+                stroke="#7A5A3E"
+                strokeWidth="4.2"
+              />
+              {/* Inner recessed mat bevel shadow */}
+              <rect
+                x={x + 5.5}
+                y="14.5"
+                width="36"
+                height="80"
+                rx="1.5"
+                fill="none"
+                stroke="rgba(54,38,24,0.22)"
+                strokeWidth="1.4"
+              />
+              {/* Mid-century organic sculpted compositions */}
+              {idx === 0 && (
+                <>
+                  <circle cx={x + 23.5} cy="48" r="13" fill={accent} opacity="0.88" />
+                  <path
+                    d={`M${x + 12} 84 Q${x + 23.5} 62 ${x + 35} 84 Z`}
+                    fill={sideShade}
+                    opacity="0.72"
+                  />
+                </>
+              )}
+              {idx === 1 && (
+                <>
+                  <path
+                    d={`M${x + 10} 84 Q${x + 23.5} 30 ${x + 37} 84 Z`}
+                    fill={secondary}
+                    opacity="0.84"
+                  />
+                  <circle cx={x + 23.5} cy="34" r="6.5" fill={accent} />
+                </>
+              )}
+              {idx === 2 && (
+                <>
+                  <rect
+                    x={x + 11}
+                    y="27"
+                    width="25"
+                    height="47"
+                    rx="12.5"
+                    fill={accent}
+                    opacity="0.85"
+                  />
+                  <circle cx={x + 23.5} cy="62" r="6" fill={highlight} opacity="0.75" />
+                </>
+              )}
+              {/* Subtle glass sheen diagonal */}
+              <polygon
+                points={`${x + 4},13 ${x + 24},13 ${x + 4},48`}
+                fill="rgba(255,255,255,0.24)"
+              />
+            </g>
+          ))}
         </svg>
       );
+    }
 
-    case 'armchair':
+    case 'armchair': {
+      // Sculpted 3/4 isometric lounge chair facing slightly front-left, sunlit from right-wall window
       return (
-        <svg viewBox="0 0 130 126" className={className} aria-hidden="true">
-          <ellipse cx="65" cy="110" rx="44" ry="10" fill="rgba(54,40,28,0.22)" />
-          <line
-            x1="36"
-            y1="88"
-            x2="28"
-            y2="110"
-            stroke={accent}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-          <line
-            x1="94"
-            y1="88"
-            x2="102"
-            y2="110"
-            stroke={accent}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-          <rect x="24" y="22" width="82" height="58" rx="22" fill={secondary} />
-          <rect x="28" y="20" width="74" height="50" rx="20" fill={primary} />
-          <rect x="16" y="48" width="98" height="42" rx="18" fill={secondary} />
-          <rect x="22" y="54" width="86" height="32" rx="14" fill={primary} />
+        <svg viewBox="0 0 140 132" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`ac-body-${uid}`} x1="0.85" y1="0.1" x2="0.1" y2="0.95">
+              <stop offset="0%" stopColor={highlight} />
+              <stop offset="55%" stopColor={midTone} />
+              <stop offset="100%" stopColor={sideShade} />
+            </linearGradient>
+          </defs>
+
+          {/* Grounded shadow & per-leg contact pools (floor ~90% Y = 119) */}
+          <ellipse cx="70" cy="113" rx="45" ry="12" fill="rgba(42,28,18,0.2)" />
+          <ellipse cx="38" cy="111" rx="6.5" ry="3" fill="rgba(36,24,14,0.34)" />
+          <ellipse cx="73" cy="122" rx="7" ry="3.2" fill="rgba(36,24,14,0.36)" />
+          <ellipse cx="105" cy="109" rx="6.5" ry="3" fill="rgba(36,24,14,0.34)" />
+
+          {/* Splayed tapered timber legs */}
           <path
-            d="M40 28 Q65 23 90 28"
-            stroke="rgba(255,255,255,0.44)"
-            strokeWidth="3.5"
+            d="M44 88 L38 111 M74 96 L73 122 M100 86 L105 109"
+            stroke={accentShade}
+            strokeWidth="5.6"
+            strokeLinecap="round"
+          />
+          <path
+            d="M74 96 L73 121 M100 86 L105 108"
+            stroke={accent}
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+
+          {/* Curved barrel back & side shell */}
+          <path d="M28,46 Q30,20 72,18 Q112,20 112,50 L112,86 L74,104 L28,82 Z" fill={sideShade} />
+          <path
+            d="M32,45 Q34,23 72,21 Q106,23 108,49 L108,82 L74,98 L32,78 Z"
+            fill={`url(#ac-body-${uid})`}
+          />
+
+          {/* Plump contoured isometric seat cushion */}
+          <polygon
+            points="35,68 72,51 105,67 68,84"
+            fill={`url(#ac-body-${uid})`}
+            stroke={sideShade}
+            strokeWidth="1.2"
+          />
+          <polygon points="35,68 68,84 68,97 35,81" fill={deepShade} />
+          <polygon points="68,84 105,67 105,80 68,97" fill={sideShade} />
+
+          {/* Front curved arms wrapping cleanly to seat base */}
+          <path
+            d="M24,55 Q24,46 34,47 L52,56 Q58,60 58,72 L58,92 L24,75 Z"
+            fill={midTone}
+            stroke={sideShade}
+            strokeWidth="1.2"
+          />
+          <path d="M84,56 L104,47 Q114,43 114,54 L114,79 L84,92 Z" fill={sideShade} />
+          <path d="M86,58 L104,50 Q111,47 111,55 L111,76 L86,88 Z" fill={midTone} />
+
+          {/* Tucked lumbar bolster pillow */}
+          <g transform="translate(54, 42) rotate(-14)">
+            <rect x="0" y="0" width="32" height="17" rx="7" fill={accentShade} />
+            <rect x="1.5" y="-1" width="30" height="15" rx="6.5" fill={accentLight} />
+          </g>
+
+          {/* Soft upper crest sunlight highlight */}
+          <path
+            d="M46,26 Q72,20 96,28"
+            stroke="rgba(255,252,245,0.48)"
+            strokeWidth="2.8"
             fill="none"
             strokeLinecap="round"
           />
         </svg>
       );
+    }
   }
 }
