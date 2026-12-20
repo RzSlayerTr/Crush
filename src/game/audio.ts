@@ -1,22 +1,281 @@
 /**
  * Procedural Web Audio synthesizer for Tile & Style.
+ * Includes crisp tactile SFX and a gentle, seamless Scandinavian lo-fi ambient looping track.
  * Zero external audio assets — unlocks gracefully on first user gesture.
  */
+
+interface AmbientChord {
+  padFreqs: number[];
+  melodyNotes: Array<{ offset: number; freq: number; duration: number }>;
+}
+
+// Cozy warm F-major / D-minor acoustic progression (4 bars x 4.4s = 17.6s seamless loop)
+const BAR_SECONDS = 4.4;
+const AMBIENT_LOOP: AmbientChord[] = [
+  {
+    // Fmaj7
+    padFreqs: [174.61, 220.0, 261.63, 329.63],
+    melodyNotes: [
+      { offset: 0.6, freq: 523.25, duration: 1.5 },
+      { offset: 2.3, freq: 659.25, duration: 1.6 },
+      { offset: 3.4, freq: 587.33, duration: 1.2 },
+    ],
+  },
+  {
+    // Dm7
+    padFreqs: [146.83, 220.0, 261.63, 349.23],
+    melodyNotes: [
+      { offset: 0.5, freq: 523.25, duration: 1.4 },
+      { offset: 1.9, freq: 440.0, duration: 1.7 },
+      { offset: 3.2, freq: 523.25, duration: 1.3 },
+    ],
+  },
+  {
+    // Bbmaj7
+    padFreqs: [116.54, 174.61, 220.0, 293.66],
+    melodyNotes: [
+      { offset: 0.7, freq: 587.33, duration: 1.5 },
+      { offset: 2.1, freq: 523.25, duration: 1.5 },
+      { offset: 3.3, freq: 440.0, duration: 1.3 },
+    ],
+  },
+  {
+    // C9 / Csus
+    padFreqs: [130.81, 196.0, 233.08, 293.66],
+    melodyNotes: [
+      { offset: 0.6, freq: 440.0, duration: 1.4 },
+      { offset: 1.8, freq: 392.0, duration: 1.8 },
+      { offset: 3.2, freq: 523.25, duration: 1.4 },
+    ],
+  },
+];
 
 class GameAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private musicEnabled = true;
+  private unlocked = false;
+  private musicMasterGain: GainNode | null = null;
+  private musicFilter: BiquadFilterNode | null = null;
+  private musicTimer: number | null = null;
+  private musicRunning = false;
+  private chordIndex = 0;
+  private pausedByVisibility = false;
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    this.syncMusicState();
   }
 
   public isMuted(): boolean {
     return this.muted;
   }
 
-  private ensureContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') return null;
+  public setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    this.syncMusicState();
+  }
+
+  public isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  /**
+   * Unlocks Web Audio on first user interaction and starts the cozy ambient loop
+   * if sound & music are enabled.
+   */
+  public unlock(): void {
+    this.unlocked = true;
+    const ctx = this.getOrCreateContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {
+        // Ignore browser autoplay rejection until next gesture
+      });
+    }
+    this.syncMusicState();
+  }
+
+  /**
+   * Handles browser tab visibility / app backgrounding cleanly.
+   */
+  public handleVisibilityChange(hidden: boolean): void {
+    this.pausedByVisibility = hidden;
+    if (hidden) {
+      this.stopMusicLoop(true);
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {
+          // Ignore
+        });
+      }
+    } else {
+      if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
+        void this.ctx.resume().catch(() => {
+          // Ignore
+        });
+      }
+      this.syncMusicState();
+    }
+  }
+
+  public startMusic(): void {
+    if (
+      this.musicRunning ||
+      !this.unlocked ||
+      this.muted ||
+      !this.musicEnabled ||
+      this.pausedByVisibility
+    ) {
+      return;
+    }
+    const ctx = this.getOrCreateContext();
+    if (!ctx) return;
+
+    if (!this.musicMasterGain || !this.musicFilter) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1050, ctx.currentTime);
+      filter.Q.setValueAtTime(0.6, ctx.currentTime);
+
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+      filter.connect(master);
+      master.connect(ctx.destination);
+      this.musicFilter = filter;
+      this.musicMasterGain = master;
+    }
+
+    const now = ctx.currentTime;
+    this.musicMasterGain.gain.cancelScheduledValues(now);
+    this.musicMasterGain.gain.setValueAtTime(
+      Math.max(0.0001, this.musicMasterGain.gain.value),
+      now
+    );
+    this.musicMasterGain.gain.linearRampToValueAtTime(0.055, now + 0.9);
+
+    this.musicRunning = true;
+    this.scheduleNextBar(now + 0.08);
+  }
+
+  public stopMusic(): void {
+    this.stopMusicLoop(false);
+  }
+
+  public dispose(): void {
+    this.stopMusicLoop(true);
+    if (this.ctx) {
+      const ctxToClose = this.ctx;
+      this.ctx = null;
+      this.musicMasterGain = null;
+      this.musicFilter = null;
+      void ctxToClose.close().catch(() => {
+        // Ignore close errors
+      });
+    }
+  }
+
+  private syncMusicState(): void {
+    if (this.muted || !this.musicEnabled || this.pausedByVisibility || !this.unlocked) {
+      this.stopMusicLoop(false);
+    } else {
+      this.startMusic();
+    }
+  }
+
+  private stopMusicLoop(immediate: boolean): void {
+    this.musicRunning = false;
+    if (this.musicTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.musicTimer);
+      this.musicTimer = null;
+    }
+    if (this.ctx && this.musicMasterGain) {
+      const now = this.ctx.currentTime;
+      this.musicMasterGain.gain.cancelScheduledValues(now);
+      this.musicMasterGain.gain.setValueAtTime(
+        Math.max(0.0001, this.musicMasterGain.gain.value),
+        now
+      );
+      this.musicMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + (immediate ? 0.05 : 0.45));
+    }
+  }
+
+  private scheduleNextBar(startTime: number): void {
+    if (
+      !this.musicRunning ||
+      !this.ctx ||
+      !this.musicFilter ||
+      this.muted ||
+      !this.musicEnabled ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+
+    const chord = AMBIENT_LOOP[this.chordIndex % AMBIENT_LOOP.length];
+    this.chordIndex = (this.chordIndex + 1) % AMBIENT_LOOP.length;
+    this.playAmbientBar(this.ctx, this.musicFilter, chord, startTime);
+
+    const nextBarTime = startTime + BAR_SECONDS;
+    const msUntilSchedule = Math.max(250, Math.round((nextBarTime - this.ctx.currentTime - 0.18) * 1000));
+    this.musicTimer = window.setTimeout(() => {
+      if (!this.musicRunning || !this.ctx) return;
+      const targetStart = Math.max(this.ctx.currentTime + 0.04, nextBarTime);
+      this.scheduleNextBar(targetStart);
+    }, msUntilSchedule);
+  }
+
+  private playAmbientBar(
+    ctx: AudioContext,
+    dest: AudioNode,
+    chord: AmbientChord,
+    startTime: number
+  ): void {
+    // Warm overlapping pad with smooth attack and release (zero clicks/pops)
+    chord.padFreqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const voiceGain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, startTime);
+      // Tiny analog warmth detune
+      osc.detune.setValueAtTime(idx % 2 === 0 ? -3 : 3, startTime);
+
+      const peak = idx === 0 ? 0.24 : 0.13;
+      const fadeIn = 0.85;
+      const holdEnd = startTime + BAR_SECONDS - 0.2;
+      const fadeOutEnd = startTime + BAR_SECONDS + 0.9;
+
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(peak, startTime + fadeIn);
+      voiceGain.gain.setValueAtTime(peak * 0.88, holdEnd);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, fadeOutEnd);
+
+      osc.connect(voiceGain);
+      voiceGain.connect(dest);
+      osc.start(startTime);
+      osc.stop(fadeOutEnd + 0.05);
+    });
+
+    // Gentle acoustic kalimba/felt-piano melody notes
+    for (const note of chord.melodyNotes) {
+      const nStart = startTime + note.offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(note.freq, nStart);
+
+      gain.gain.setValueAtTime(0.0001, nStart);
+      gain.gain.linearRampToValueAtTime(0.11, nStart + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, nStart + note.duration);
+
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(nStart);
+      osc.stop(nStart + note.duration + 0.05);
+    }
+  }
+
+  private getOrCreateContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
     try {
       if (!this.ctx) {
         const AudioCtx =
@@ -25,13 +284,22 @@ class GameAudio {
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
       }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
       return this.ctx;
     } catch {
       return null;
     }
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (this.muted || this.pausedByVisibility || typeof window === 'undefined') return null;
+    const ctx = this.getOrCreateContext();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {
+        // Ignore
+      });
+    }
+    return ctx;
   }
 
   private tone(

@@ -3883,23 +3883,63 @@ const HOUSE_LEVEL_BLUEPRINTS: Array<{ houseId: string; levels: LevelBlueprint[] 
   },
 ];
 
+function roundTo50(n: number): number {
+  return Math.max(50, Math.round(n / 50) * 50);
+}
+
+/**
+ * Computes a fair, smooth, monotonically non-decreasing star curve across all 100 levels.
+ * Eliminates sharp drops between expansion chapters (e.g., Lv 25->26, 50->51, 75->76)
+ * and prevents unrealistic late-game 3-star thresholds on 6-color obstacle boards.
+ */
+function paceLevelDifficulty(
+  levelNumber: number,
+  bp: LevelBlueprint
+): { moves: number; starThresholds: [number, number, number] } {
+  // Keep gentle onboarding Levels 1–4 as handcrafted
+  if (levelNumber <= 4) {
+    return { moves: bp.moves, starThresholds: bp.starThresholds };
+  }
+
+  // Smooth ramp from ~1,300 (Lv 5) up to ~9,600 (Lv 100) for 1★
+  const progress = (levelNumber - 5) / 95;
+  const star1 = roundTo50(1300 + Math.pow(progress, 1.18) * 8300);
+  const star2 = roundTo50(star1 * 1.48);
+  const star3 = roundTo50(star1 * 1.98);
+
+  // Give fair breathing room on heavy obstacle boards (stones + chains + conveyors + 3-hit crates)
+  const crateHpSum = bp.crates.reduce((sum, c) => sum + c.hp, 0);
+  const stoneHpSum = (bp.stones ?? []).reduce((sum, s) => sum + s.hp, 0);
+  const chainCount = (bp.chains ?? []).length;
+  const conveyorCount = (bp.conveyors ?? []).length;
+  const obstacleLoad = Math.round(crateHpSum * 0.55 + stoneHpSum * 0.45 + chainCount * 0.35 + conveyorCount * 0.6);
+  const minFairMoves = Math.min(28, 19 + Math.floor(obstacleLoad / 2));
+
+  return {
+    moves: Math.max(bp.moves, minFairMoves),
+    starThresholds: [star1, Math.max(star1 + 100, star2), Math.max(star2 + 150, star3)],
+  };
+}
+
 export const LEVELS: LevelDef[] = (() => {
   const result: LevelDef[] = [];
   let id = 1;
   for (const group of HOUSE_LEVEL_BLUEPRINTS) {
     for (const bp of group.levels) {
+      const levelNumber = id++;
       const holes = shapeHoles(bp.shape, 7, 7);
+      const paced = paceLevelDifficulty(levelNumber, bp);
       result.push({
-        id: id++,
+        id: levelNumber,
         houseId: group.houseId,
         roomId: bp.roomId,
         titleKey: bp.titleKey,
         shape: bp.shape,
         rows: 7,
         cols: 7,
-        moves: bp.moves,
+        moves: paced.moves,
         numColors: bp.numColors,
-        starThresholds: bp.starThresholds,
+        starThresholds: paced.starThresholds,
         holes: holes.length > 0 ? holes : undefined,
         stones: bp.stones,
         chains: bp.chains,

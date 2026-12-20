@@ -7,8 +7,11 @@ import {
   Grid3x3,
   Hammer,
   Home,
+  Infinity as InfinityIcon,
   Link2,
+  Lock,
   Map,
+  Music,
   Paintbrush,
   Play,
   Plus,
@@ -24,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
+import { BOOSTER_CONFIG, BOOSTER_SHOP_ORDER, isBoosterUnlocked } from '../game/economy';
 import { formatStr, getT } from '../game/i18n';
 import { getTimeAttackDuration } from '../game/matchEngine';
 import { BoosterInventory, GameMode, HouseDef, Language, LevelDef } from '../game/types';
@@ -93,14 +97,14 @@ export function PreLevelBriefModal({
   return (
     <div
       data-testid="brief-modal-backdrop"
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 safe-modal-pad overflow-y-auto anim-backdrop-in"
       onClick={onClose}
     >
       <div
         role="dialog"
         data-testid="brief-modal"
         aria-label={formatStr(t.levelLabel, { lvl: level.id })}
-        className="w-full max-w-[356px] rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
+        className="w-full max-w-[356px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-2">
@@ -196,17 +200,26 @@ export function PreLevelBriefModal({
             {level.crates.map((c, idx) => {
               const furn = getFurnitureById(c.furnitureId);
               if (!furn) return null;
+              const isBonusChest = gameMode === 'time_attack' || isReplay;
               return (
                 <div
                   key={`${c.furnitureId}-${idx}`}
                   className="flex items-center gap-1.5 pr-2.5 pl-1 py-1 rounded-xl bg-[#FCF2DC] border-[1.5px] border-[#D49F4F]"
                 >
-                  <div className="w-7 h-7">
-                    <FurnitureArt kind={furn.kind} style={furn.styles[0]} />
+                  <div className="w-7 h-7 flex items-center justify-center">
+                    {isBonusChest ? (
+                      <Star className="w-5 h-5 fill-[#E5AA3C] text-[#7F5414]" />
+                    ) : (
+                      <FurnitureArt kind={furn.kind} style={furn.styles[0]} />
+                    )}
                   </div>
                   <div className="leading-none">
                     <div className="text-[10px] font-bold text-[#3A2F26]">
-                      {isReplay ? t.tokens : furn.name[lang]}
+                      {gameMode === 'time_attack'
+                        ? t.timeAttackChestLabel
+                        : isReplay
+                          ? t.tokens
+                          : furn.name[lang]}
                     </div>
                     <div className="text-[9px] font-bold text-[#946218] tabular-nums">
                       {c.hp}× {t.hitLabel}
@@ -253,7 +266,7 @@ export function PreLevelBriefModal({
           </div>
           <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
             <Plus className="w-3 h-3 text-[#3D7A55]" />
-            {gameMode === 'time_attack' ? '10s' : '5'} ({boosters.extraMoves})
+            {gameMode === 'time_attack' ? `10${t.secondsShort}` : '5'} ({boosters.extraMoves})
           </div>
           <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
             <Shuffle className="w-3 h-3 text-[#4A7BC7]" /> {boosters.shuffle}
@@ -328,13 +341,13 @@ export function LevelWinModal({
   return (
     <div
       data-testid="win-modal-backdrop"
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 safe-modal-pad overflow-y-auto anim-backdrop-in"
     >
       <div
         role="dialog"
         data-testid="win-modal"
         aria-label={formatStr(t.levelCleared, { lvl: level.id })}
-        className="relative overflow-hidden w-full max-w-[354px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
+        className="relative overflow-x-clip overflow-y-auto w-full max-w-[354px] max-h-full rounded-[28px] bg-[#FFFDF8] p-5 sm:p-6 text-center casa-panel anim-modal-pop"
       >
         <ConfettiOverlay />
         <div className="relative z-10">
@@ -362,13 +375,19 @@ export function LevelWinModal({
             {starsEarned >= 3 ? t.perfectWin : formatStr(t.levelCleared, { lvl: level.id })}
           </h2>
           <p className="text-xs font-semibold text-[#75614F] mt-1">
-            {tokensGained > 0
-              ? formatStr(t.tokensEarned, { n: tokensGained })
-              : t.blueprintsUnlocked}
+            {gameMode === 'time_attack'
+              ? tokensGained > 0
+                ? `${formatStr(t.tokensEarned, { n: tokensGained })} · ${t.timeAttackWinHint}`
+                : t.timeAttackWinHint
+              : tokensGained > 0
+                ? formatStr(t.tokensEarned, { n: tokensGained })
+                : uniqueFurniture.length > 0
+                  ? t.blueprintsUnlocked
+                  : formatStr(t.levelCleared, { lvl: level.id })}
           </p>
 
-          {/* Discovered furniture badges */}
-          {uniqueFurniture.length > 0 && (
+          {/* Discovered furniture badges (Normal mode only) */}
+          {gameMode === 'normal' && uniqueFurniture.length > 0 && (
             <div className="flex items-center justify-center flex-wrap gap-2 mt-3">
               {uniqueFurniture.map((furn) => (
                 <div
@@ -493,11 +512,11 @@ export function OutOfMovesModal({
   const isTimeMode = gameMode === 'time_attack';
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 p-5">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 safe-modal-pad overflow-y-auto anim-backdrop-in">
       <div
         role="dialog"
         aria-label={isTimeMode ? t.timeUp : t.outOfMoves}
-        className="w-full max-w-[336px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
+        className="w-full max-w-[336px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 sm:p-6 text-center casa-panel anim-modal-pop"
       >
         <div className="mx-auto mb-3 w-14 h-14 rounded-2xl bg-[#CC5E4B] border-[2px] border-[#6B281E] text-white flex items-center justify-center shadow-[0_4px_0_#5E2219]">
           {isTimeMode ? <Clock className="w-7 h-7" /> : <RotateCcw className="w-7 h-7" />}
@@ -566,66 +585,64 @@ interface ShopModalProps {
   lang: Language;
   tokens: number;
   boosters: BoosterInventory;
-  onBuyBooster: (booster: keyof BoosterInventory, cost: number) => void;
+  highestReachedLevel: number;
+  onBuyBooster: (booster: keyof BoosterInventory) => void;
   onClose: () => void;
 }
 
-export function ShopModal({ lang, tokens, boosters, onBuyBooster, onClose }: ShopModalProps) {
+const SHOP_VISUALS: Record<
+  keyof BoosterInventory,
+  { icon: typeof Hammer; bg: string }
+> = {
+  hammer: { icon: Hammer, bg: 'from-[#F8CE7B] to-[#D68B27]' },
+  paintbrush: { icon: Paintbrush, bg: 'from-[#C884F4] to-[#8738C4]' },
+  shuffle: { icon: Shuffle, bg: 'from-[#72B7FF] to-[#2F75DF]' },
+  extraMoves: { icon: Plus, bg: 'from-[#76C88C] to-[#3B8254]' },
+};
+
+export function ShopModal({
+  lang,
+  tokens,
+  boosters,
+  highestReachedLevel,
+  onBuyBooster,
+  onClose,
+}: ShopModalProps) {
   const t = getT(lang);
 
-  const items: Array<{
-    key: keyof BoosterInventory;
-    label: string;
-    cost: number;
-    count: number;
-    icon: typeof Hammer;
-    bg: string;
-  }> = [
-    {
-      key: 'hammer',
-      label: t.hammer,
-      cost: 1,
-      count: boosters.hammer,
-      icon: Hammer,
-      bg: 'from-[#F8CE7B] to-[#D68B27]',
-    },
-    {
-      key: 'paintbrush',
-      label: t.paintbrush,
-      cost: 2,
-      count: boosters.paintbrush,
-      icon: Paintbrush,
-      bg: 'from-[#C884F4] to-[#8738C4]',
-    },
-    {
-      key: 'shuffle',
-      label: t.shuffle,
-      cost: 1,
-      count: boosters.shuffle,
-      icon: Shuffle,
-      bg: 'from-[#72B7FF] to-[#2F75DF]',
-    },
-    {
-      key: 'extraMoves',
-      label: `${t.extraMoves} / ${t.extraTime}`,
-      cost: 1,
-      count: boosters.extraMoves,
-      icon: Plus,
-      bg: 'from-[#76C88C] to-[#3B8254]',
-    },
-  ];
+  const labelByKey: Record<keyof BoosterInventory, string> = {
+    hammer: t.hammer,
+    paintbrush: t.paintbrush,
+    shuffle: t.shuffle,
+    extraMoves: `${t.extraMoves} / ${t.extraTime}`,
+  };
+
+  const items = BOOSTER_SHOP_ORDER.map((key) => {
+    const cfg = BOOSTER_CONFIG[key];
+    const visual = SHOP_VISUALS[key];
+    return {
+      key,
+      label: labelByKey[key],
+      cost: cfg.cost,
+      unlockLevel: cfg.unlockLevel,
+      unlocked: isBoosterUnlocked(key, highestReachedLevel),
+      count: boosters[key],
+      icon: visual.icon,
+      bg: visual.bg,
+    };
+  });
 
   return (
     <div
       data-testid="shop-modal-backdrop"
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 safe-modal-pad overflow-y-auto anim-backdrop-in"
       onClick={onClose}
     >
       <div
         role="dialog"
         data-testid="shop-modal"
         aria-label={t.shop}
-        className="w-full max-w-[354px] rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
+        className="w-full max-w-[354px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-1">
@@ -667,13 +684,19 @@ export function ShopModal({ lang, tokens, boosters, onBuyBooster, onClose }: Sho
             return (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-[#F5EFE4] border-[1.8px] border-[#DED1BE]"
+                className={`flex items-center justify-between gap-2.5 p-2.5 rounded-2xl border-[1.8px] ${
+                  item.unlocked
+                    ? 'bg-[#F5EFE4] border-[#DED1BE]'
+                    : 'bg-[#EDE6DA] border-[#CFC1AF] opacity-85'
+                }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className={`w-10 h-10 rounded-xl bg-gradient-to-b ${item.bg} border-[2px] border-white/80 shadow-xs text-white flex items-center justify-center shrink-0`}
+                    className={`w-10 h-10 rounded-xl bg-gradient-to-b ${item.bg} border-[2px] border-white/80 shadow-xs text-white flex items-center justify-center shrink-0 ${
+                      item.unlocked ? '' : 'grayscale opacity-75'
+                    }`}
                   >
-                    <Icon className="w-5 h-5" />
+                    {item.unlocked ? <Icon className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
                   </div>
                   <div className="min-w-0">
                     <div className="font-display text-xs font-extrabold text-[#3A2F26] truncate">
@@ -688,14 +711,19 @@ export function ShopModal({ lang, tokens, boosters, onBuyBooster, onClose }: Sho
                 <button
                   type="button"
                   data-testid={`shop-buy-${item.key}`}
-                  onClick={() => onBuyBooster(item.key, item.cost)}
-                  className={`h-9 px-3 rounded-xl font-display text-xs font-extrabold shrink-0 cursor-pointer transition-all tabular-nums ${
-                    affordable
-                      ? 'casa-btn-sage text-[#FFFDF8]'
-                      : 'bg-[#E2D6C3] border border-[#BDA992] text-[#7D6A58] opacity-80'
+                  disabled={!item.unlocked}
+                  onClick={() => onBuyBooster(item.key)}
+                  className={`h-9 px-3 rounded-xl font-display text-xs font-extrabold shrink-0 transition-all tabular-nums ${
+                    !item.unlocked
+                      ? 'bg-[#DDD2C2] border border-[#BCA993] text-[#73614F] cursor-not-allowed'
+                      : affordable
+                        ? 'casa-btn-sage text-[#FFFDF8] cursor-pointer'
+                        : 'bg-[#E2D6C3] border border-[#BDA992] text-[#7D6A58] opacity-80 cursor-pointer'
                   }`}
                 >
-                  {t.buy} · {item.cost}
+                  {item.unlocked
+                    ? `${t.buy} · ${item.cost}`
+                    : formatStr(t.unlockAtLevel, { lvl: item.unlockLevel })}
                 </button>
               </div>
             );
@@ -726,11 +754,11 @@ export function HouseCompleteModal({
   const t = getT(lang);
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 p-5">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/62 safe-modal-pad overflow-y-auto anim-backdrop-in">
       <div
         role="dialog"
         aria-label={t.houseComplete}
-        className="relative overflow-hidden w-full max-w-[348px] rounded-[28px] bg-[#FFFDF8] p-6 text-center casa-panel anim-modal-pop"
+        className="relative overflow-x-clip overflow-y-auto w-full max-w-[348px] max-h-full rounded-[28px] bg-[#FFFDF8] p-5 sm:p-6 text-center casa-panel anim-modal-pop"
       >
         <ConfettiOverlay />
         <div className="relative z-10">
@@ -740,8 +768,9 @@ export function HouseCompleteModal({
           <h2 className="font-display text-2xl font-extrabold text-[#3A2F26] leading-tight">
             {isFinalHouse ? t.masterDesigner : t.houseComplete}
           </h2>
-          <p className="text-xs font-semibold text-[#75614F] mt-1.5">
-            {house.name[lang]} · +1 {t.hammer} · +1 {t.extraMoves}
+          <p className="text-xs font-semibold text-[#75614F] mt-1.5 leading-relaxed">
+            {house.name[lang]} · +1 {t.hammer} · +1 {t.paintbrush} · +1 {t.extraMoves} · +1{' '}
+            {t.shuffle}
           </p>
 
           <div className="flex flex-col gap-2.5 mt-5">
@@ -772,11 +801,13 @@ export function HouseCompleteModal({
 interface SettingsModalProps {
   lang: Language;
   muted: boolean;
+  musicEnabled: boolean;
   highScore: number;
   levelNumber: number;
   blueprintTokens: number;
   onToggleLanguage: () => void;
   onToggleMute: () => void;
+  onToggleMusic: () => void;
   onGoMenu: () => void;
   onResetProgress: () => void;
   onClose: () => void;
@@ -785,11 +816,13 @@ interface SettingsModalProps {
 export function SettingsModal({
   lang,
   muted,
+  musicEnabled,
   highScore,
   levelNumber,
   blueprintTokens,
   onToggleLanguage,
   onToggleMute,
+  onToggleMusic,
   onGoMenu,
   onResetProgress,
   onClose,
@@ -799,13 +832,13 @@ export function SettingsModal({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 safe-modal-pad overflow-y-auto anim-backdrop-in"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-label={t.settings}
-        className="w-full max-w-[324px] rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
+        className="w-full max-w-[324px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -858,8 +891,9 @@ export function SettingsModal({
 
         <button
           type="button"
+          data-testid="settings-sound-btn"
           onClick={onToggleMute}
-          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2.5 cursor-pointer"
+          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer"
         >
           <span>{t.soundEffects}</span>
           <span className="flex items-center gap-1.5 text-[#665444]">
@@ -868,7 +902,22 @@ export function SettingsModal({
             ) : (
               <Volume2 className="w-4 h-4 text-[#3D7A55]" />
             )}
-            {muted ? 'OFF' : 'ON'}
+            {muted ? t.soundOff : t.soundOn}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="settings-music-btn"
+          onClick={onToggleMusic}
+          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2.5 cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Music className={`w-4 h-4 ${musicEnabled && !muted ? 'text-[#3D7A55]' : 'text-[#9A8774]'}`} />
+            {t.music}
+          </span>
+          <span className="text-[#665444]">
+            {musicEnabled && !muted ? t.soundOn : t.soundOff}
           </span>
         </button>
 
@@ -919,3 +968,143 @@ export function SettingsModal({
     </div>
   );
 }
+
+interface EndlessSummaryModalProps {
+  lang: Language;
+  runScore: number;
+  bestScore: number;
+  isNewRecord: boolean;
+  runBestCombo: number;
+  allTimeBestCombo: number;
+  runCount: number;
+  tierLabel: string;
+  onPlayAgain: () => void;
+  onGoMenu: () => void;
+  onContinue?: () => void;
+}
+
+export function EndlessSummaryModal({
+  lang,
+  runScore,
+  bestScore,
+  isNewRecord,
+  runBestCombo,
+  allTimeBestCombo,
+  runCount,
+  tierLabel,
+  onPlayAgain,
+  onGoMenu,
+  onContinue,
+}: EndlessSummaryModalProps) {
+  const t = getT(lang);
+  const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
+
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/60 safe-modal-pad overflow-y-auto anim-backdrop-in">
+      {isNewRecord && <ConfettiOverlay />}
+      <div
+        role="dialog"
+        data-testid="endless-summary-modal"
+        aria-label={t.endlessSummaryTitle}
+        className="relative z-10 w-full max-w-[344px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 sm:p-6 text-center casa-panel anim-modal-pop"
+      >
+        <div className="mx-auto mb-3 w-14 h-14 rounded-2xl bg-gradient-to-b from-[#6FA88B] to-[#3D7A5C] border-[2px] border-[#264E3B] text-white flex items-center justify-center shadow-[0_4px_0_#1E4030]">
+          <InfinityIcon className="w-7 h-7 stroke-[2.5]" />
+        </div>
+
+        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">
+          {t.endlessSummaryTitle}
+        </h2>
+        <p className="text-xs font-bold text-[#4C7A63] mt-0.5">{tierLabel}</p>
+
+        {isNewRecord && (
+          <div
+            data-testid="endless-new-record-badge"
+            className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-b from-[#FFE89F] to-[#F2BC45] border-[1.8px] border-[#8F5A12] text-[#4E2C04] font-display text-xs font-black shadow-[0_2px_0_#7A4B0C]"
+          >
+            <Trophy className="w-3.5 h-3.5 fill-[#FFF6C2] text-[#7A4B0C]" />
+            {t.endlessNewRecord}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 my-4">
+          <div className="rounded-2xl bg-[#F5EFE4] border-[1.8px] border-[#DED1BE] px-3 py-2.5">
+            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+              {t.score}
+            </div>
+            <div
+              data-testid="endless-summary-score"
+              className="font-display text-xl font-black text-[#3A2F26] tabular-nums"
+            >
+              {runScore.toLocaleString(locale)}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#FCF2DC] border-[1.8px] border-[#D99F42] px-3 py-2.5">
+            <div className="text-[10px] uppercase tracking-wider text-[#8C5B18] font-extrabold">
+              {t.endlessBest}
+            </div>
+            <div
+              data-testid="endless-summary-best"
+              className="font-display text-xl font-black text-[#8A5410] tabular-nums"
+            >
+              {bestScore.toLocaleString(locale)}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE] px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+              {t.endlessBestCombo}
+            </div>
+            <div className="font-display text-base font-extrabold text-[#3D7A55] tabular-nums">
+              {Math.max(runBestCombo, allTimeBestCombo)}×
+              {runBestCombo > 0 && runBestCombo < allTimeBestCombo ? (
+                <span className="text-[10px] font-bold text-[#7A6756] ml-1">
+                  ({runBestCombo}×)
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE] px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+              {t.endlessRuns}
+            </div>
+            <div className="font-display text-base font-extrabold text-[#594638] tabular-nums">
+              {runCount}
+            </div>
+          </div>
+        </div>
+
+        <p className="text-[11px] font-semibold text-[#75614F] mb-3.5">{t.endlessNoFurniture}</p>
+
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            data-testid="endless-play-again-btn"
+            onClick={onPlayAgain}
+            className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+          >
+            <RotateCcw className="w-4 h-4" />
+            {t.endlessPlayAgain}
+          </button>
+          {onContinue && (
+            <button
+              type="button"
+              onClick={onContinue}
+              className="w-full h-10 px-4 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4A3A2D] font-display font-bold text-xs cursor-pointer"
+            >
+              {t.continuePlaying}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="endless-menu-btn"
+            onClick={onGoMenu}
+            className="w-full h-10 px-4 rounded-[14px] bg-[#4A3A2D] hover:bg-[#3A2D22] text-[#FFFDF8] font-display font-extrabold text-xs cursor-pointer"
+          >
+            {t.endlessBackMenu}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+

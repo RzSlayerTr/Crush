@@ -149,18 +149,18 @@ export function LevelMapModal({
   return (
     <div
       data-testid="map-modal-backdrop"
-      className="absolute inset-0 z-50 flex flex-col bg-[#2E231B]/68"
+      className="absolute inset-0 z-50 flex flex-col bg-[#2E231B]/68 anim-backdrop-in"
       onClick={onClose}
     >
       <div
         role="dialog"
         data-testid="map-modal"
         aria-label={t.levelsMap}
-        className="relative flex flex-col w-full h-full bg-[#DCE9CD] anim-modal-pop overflow-hidden"
+        className="relative flex flex-col w-full h-full bg-[#DCE9CD] anim-map-enter overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Peach/Cream Garden Estate HUD Bar */}
-        <div className="shrink-0 z-20 bg-gradient-to-b from-[#FFE6D8] to-[#F7C7B8] border-b-[2.5px] border-[#C98570] shadow-[0_3px_10px_rgba(72,40,26,0.16)] px-3 pt-2.5 pb-2">
+        <div className="shrink-0 z-20 bg-gradient-to-b from-[#FFE6D8] to-[#F7C7B8] border-b-[2.5px] border-[#C98570] shadow-[0_3px_10px_rgba(72,40,26,0.16)] safe-top-pad pb-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#FFFDF8] border-[2px] border-[#C98E3E] shadow-[0_2px_0_rgba(140,94,30,0.28)] shrink-0">
@@ -224,7 +224,7 @@ export function LevelMapModal({
               </button>
             </div>
 
-            <div className="flex items-center gap-1 overflow-x-auto">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
               {grouped.map(({ house, firstIdx }) => (
                 <button
                   key={`jump-${house.id}`}
@@ -460,7 +460,7 @@ export function LevelMapModal({
 
         {/* Unified Warm Cream & Oak 5-Tab Navigation Dock */}
         <BottomNavBar
-          ariaLabel="Map navigation"
+          ariaLabel={t.levelsMap}
           items={[
             {
               id: 'menu',

@@ -1,4 +1,5 @@
 import { ALL_GEM_COLORS } from './catalog';
+import { getT } from './i18n';
 import {
   CellCoord,
   ConveyorDef,
@@ -7,6 +8,7 @@ import {
   ElementalFusionResult,
   GameOutcome,
   GemColor,
+  Language,
   LevelDef,
   MatchGroup,
   SpecialType,
@@ -321,12 +323,14 @@ export function expandSpecialClears(
 export function getSpecialSwapBlast(
   grid: (Tile | null)[][],
   a: CellCoord,
-  b: CellCoord
+  b: CellCoord,
+  lang: Language = 'en'
 ): {
   clearedKeys: Set<string>;
   beams: Array<{ type: 'row' | 'col'; index: number; color: GemColor }>;
   comboLabel: string;
 } | null {
+  const t = getT(lang);
   const tileA = grid[a.row]?.[a.col];
   const tileB = grid[b.row]?.[b.col];
   if (!tileA || !tileB) return null;
@@ -351,7 +355,7 @@ export function getSpecialSwapBlast(
         { type: 'row', index: b.row, color: 'amethyst' },
         { type: 'col', index: b.col, color: 'sapphire' },
       ],
-      comboLabel: 'GRAND DESIGN!',
+      comboLabel: t.specialGrandDesign,
     };
   }
 
@@ -374,7 +378,7 @@ export function getSpecialSwapBlast(
     return {
       clearedKeys: expanded.clearedKeys,
       beams: [...beams, ...expanded.beams],
-      comboLabel: 'STYLE SWEEP!',
+      comboLabel: t.specialStyleSweep,
     };
   }
 
@@ -393,7 +397,7 @@ export function getSpecialSwapBlast(
     return {
       clearedKeys: expanded.clearedKeys,
       beams: expanded.beams,
-      comboLabel: 'DECOR BURST!',
+      comboLabel: t.specialDecorBurst,
     };
   }
 
@@ -409,7 +413,7 @@ export function getSpecialSwapBlast(
         { type: 'col', index: b.col, color: tileB.color },
         ...expanded.beams,
       ],
-      comboLabel: 'ROOM SWEEP!',
+      comboLabel: t.specialRoomSweep,
     };
   }
 
@@ -684,12 +688,65 @@ export function shuffleGrid(
     }
   }
 
-  return cloneGrid(grid);
+  // Deterministic fallback: rebuild regular cells with zero initial matches and force one swappable match
+  const fallback = cloneGrid(grid);
+  const safeColors = Math.max(3, Math.min(numColors, ALL_GEM_COLORS.length));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (blockedSet.has(cellKey(r, c))) continue;
+      const t = fallback[r][c];
+      if (t && (t.special !== 'none' || (t.chainHp ?? 0) > 0)) continue;
+      fallback[r][c] = {
+        id: t?.id ?? allocTileId(),
+        color: ALL_GEM_COLORS[(r * 2 + c) % safeColors],
+        special: 'none',
+        isNew: false,
+        fallDistance: 0,
+        chainHp: 0,
+      };
+    }
+  }
+
+  // If no valid move yet, craft a clean horizontal L-hook swap (A, A, B) with A adjacent to B
+  if (findValidMove(fallback, blockedSet) === null) {
+    const targetColor = ALL_GEM_COLORS[0];
+    const altColor = ALL_GEM_COLORS[1];
+    outer: for (let r = 0; r < rows; r++) {
+      for (let c = 0; c + 3 < cols; c++) {
+        const coords: CellCoord[] = [
+          { row: r, col: c },
+          { row: r, col: c + 1 },
+          { row: r, col: c + 2 },
+          { row: r, col: c + 3 },
+        ];
+        const usable = coords.every((pt) => {
+          const cell = fallback[pt.row][pt.col];
+          return (
+            !blockedSet.has(cellKey(pt.row, pt.col)) &&
+            cell !== null &&
+            cell.special === 'none' &&
+            (cell.chainHp ?? 0) === 0
+          );
+        });
+        if (!usable) continue;
+        fallback[r][c]!.color = targetColor;
+        fallback[r][c + 1]!.color = targetColor;
+        fallback[r][c + 2]!.color = altColor;
+        fallback[r][c + 3]!.color = targetColor;
+        if (findMatches(fallback).length === 0 && findValidMove(fallback, blockedSet) !== null) {
+          break outer;
+        }
+      }
+    }
+  }
+
+  return fallback;
 }
 
 export function createInitialCrates(
   level: LevelDef,
-  alreadyDiscoveredIds: Set<string> = new Set()
+  alreadyDiscoveredIds: Set<string> = new Set(),
+  isTimeAttack = false
 ): CrateState[] {
   return level.crates.map((def, idx) => ({
     id: `crate_${level.id}_${idx}_${def.furnitureId}`,
@@ -699,7 +756,7 @@ export function createInitialCrates(
     hp: def.hp,
     maxHp: def.hp,
     opened: false,
-    isReplayToken: alreadyDiscoveredIds.has(def.furnitureId),
+    isReplayToken: isTimeAttack || alreadyDiscoveredIds.has(def.furnitureId),
   }));
 }
 
@@ -1114,3 +1171,80 @@ export function resolveElementalFusion(
     },
   };
 }
+
+/**
+ * Clean, obstacle-free 7x7 relaxing board definition for Endless Mode (Sonsuz Mod).
+ * Zero furniture crates, zero stones/chains/holes, zero move or timer cap.
+ */
+export function createEndlessBoardDef(): LevelDef {
+  return {
+    id: 0,
+    houseId: 'endless',
+    roomId: 'endless',
+    titleKey: 'endlessMode',
+    shape: 'square',
+    rows: 7,
+    cols: 7,
+    moves: 0,
+    numColors: 5,
+    starThresholds: [2500, 7500, 15000],
+    crates: [],
+    stones: [],
+    chains: [],
+    holes: [],
+    conveyors: [],
+  };
+}
+
+/** Endless Mode never ends automatically — only when the player chooses to finish. */
+export function checkEndlessOutcome(): 'playing' {
+  return 'playing';
+}
+
+export interface EndlessTierInfo {
+  tier: number;
+  prevThreshold: number;
+  nextThreshold: number;
+  progressPct: number;
+  labelKey: 'endlessTier1' | 'endlessTier2' | 'endlessTier3' | 'endlessTier4' | 'endlessTier5';
+}
+
+const ENDLESS_TIER_THRESHOLDS = [0, 2500, 7500, 15000, 30000, 50000];
+const ENDLESS_TIER_KEYS: Array<EndlessTierInfo['labelKey']> = [
+  'endlessTier1',
+  'endlessTier2',
+  'endlessTier3',
+  'endlessTier4',
+  'endlessTier5',
+];
+
+/** Computes a calm, non-stressful milestone tier bar for Endless Mode score feedback. */
+export function getEndlessTier(score: number): EndlessTierInfo {
+  const safe = Math.max(0, score);
+  for (let i = 0; i < ENDLESS_TIER_KEYS.length - 1; i++) {
+    const low = ENDLESS_TIER_THRESHOLDS[i];
+    const high = ENDLESS_TIER_THRESHOLDS[i + 1];
+    if (safe < high) {
+      return {
+        tier: i + 1,
+        prevThreshold: low,
+        nextThreshold: high,
+        progressPct: Math.min(100, Math.round(((safe - low) / Math.max(1, high - low)) * 100)),
+        labelKey: ENDLESS_TIER_KEYS[i],
+      };
+    }
+  }
+  const baseTop = ENDLESS_TIER_THRESHOLDS[ENDLESS_TIER_THRESHOLDS.length - 1];
+  const step = 25000;
+  const extraTiers = Math.floor(Math.max(0, safe - baseTop) / step);
+  const low = baseTop + extraTiers * step;
+  const high = low + step;
+  return {
+    tier: ENDLESS_TIER_KEYS.length + extraTiers,
+    prevThreshold: low,
+    nextThreshold: high,
+    progressPct: Math.min(100, Math.round(((safe - low) / step) * 100)),
+    labelKey: 'endlessTier5',
+  };
+}
+

@@ -69,6 +69,9 @@ export interface Translations {
   admireHouse: string;
   continueDesigning: string;
   soundEffects: string;
+  music: string;
+  soundOn: string;
+  soundOff: string;
   language: string;
   mainMenu: string;
   resetProgress: string;
@@ -112,6 +115,37 @@ export interface Translations {
   airName: string;
   etherName: string;
   nexusName: string;
+  hpShort: string;
+  unlockAtLevel: string;
+  boosterLockedToast: string;
+  timeAttackChestLabel: string;
+  timeAttackWinHint: string;
+  specialGrandDesign: string;
+  specialStyleSweep: string;
+  specialDecorBurst: string;
+  specialRoomSweep: string;
+  inboxTitle: string;
+  inboxUnplaced: string;
+  inboxTokens: string;
+  endlessMode: string;
+  endlessTagline: string;
+  boardHintEndless: string;
+  endlessBest: string;
+  endlessNewRecord: string;
+  endlessFinishBtn: string;
+  endlessSummaryTitle: string;
+  endlessBestCombo: string;
+  endlessRuns: string;
+  endlessPlayAgain: string;
+  endlessBackMenu: string;
+  endlessUnlimited: string;
+  endlessNoFurniture: string;
+  endlessBoosterUnused: string;
+  endlessTier1: string;
+  endlessTier2: string;
+  endlessTier3: string;
+  endlessTier4: string;
+  endlessTier5: string;
   shapes: Record<BoardShapeName, string>;
 }
 
@@ -184,6 +218,9 @@ const EN: Translations = {
   admireHouse: 'Stay Here',
   continueDesigning: 'Keep Designing',
   soundEffects: 'Sound',
+  music: 'Music',
+  soundOn: 'ON',
+  soundOff: 'OFF',
   language: 'Language',
   mainMenu: 'Home Screen',
   resetProgress: 'Reset Progress',
@@ -227,6 +264,37 @@ const EN: Translations = {
   airName: 'Coffee Cup',
   etherName: 'Table Lamp',
   nexusName: 'Room Bonus',
+  hpShort: 'HP',
+  unlockAtLevel: 'Lv {lvl}',
+  boosterLockedToast: 'Unlocks at Level {lvl}',
+  timeAttackChestLabel: 'Bonus Chest',
+  timeAttackWinHint: 'Time Attack cleared! Earn furniture in Classic mode.',
+  specialGrandDesign: 'GRAND DESIGN!',
+  specialStyleSweep: 'STYLE SWEEP!',
+  specialDecorBurst: 'DECOR BURST!',
+  specialRoomSweep: 'ROOM SWEEP!',
+  inboxTitle: 'Studio Inbox',
+  inboxUnplaced: 'Ready to place in Home: {n}',
+  inboxTokens: 'Design Tokens: {n}',
+  endlessMode: 'Endless',
+  endlessTagline: 'Relax & chase your best score!',
+  boardHintEndless: 'No timer · No move limit · Beat your best!',
+  endlessBest: 'Best',
+  endlessNewRecord: 'New Record!',
+  endlessFinishBtn: 'Finish',
+  endlessSummaryTitle: 'Run Summary',
+  endlessBestCombo: 'Best Combo',
+  endlessRuns: 'Runs',
+  endlessPlayAgain: 'Play Again',
+  endlessBackMenu: 'Main Menu',
+  endlessUnlimited: 'Free',
+  endlessNoFurniture: 'Pure high-score mode · Furniture unlocks in Classic.',
+  endlessBoosterUnused: 'Unlimited swaps in Endless Mode',
+  endlessTier1: 'Calm Start',
+  endlessTier2: 'Cozy Flow',
+  endlessTier3: 'Golden Rhythm',
+  endlessTier4: 'Master Calm',
+  endlessTier5: 'Studio Legend',
   shapes: {
     square: 'Classic',
     octagon: 'Octagon',
@@ -275,7 +343,7 @@ const TR: Translations = {
   tapToPaint: 'Boyamak için bir dekor parçasına dokun',
   shuffling: 'Tahta Düzenleniyor…',
   boardHint: 'Eşyaları eşleştir · Mobilya sandıklarını topla!',
-  boardHintTime: 'Hızlı eşleştir · Büyük kombolar +2s/+3s ekler!',
+  boardHintTime: 'Hızlı eşleştir · Büyük kombolar +2sn/+3sn ekler!',
   claimWinBtn: 'Bitir',
   roomProgress: 'Oda',
   houseProgress: 'Ev',
@@ -316,6 +384,9 @@ const TR: Translations = {
   admireHouse: 'Burada Kal',
   continueDesigning: 'Tasarıma Devam',
   soundEffects: 'Sesler',
+  music: 'Müzik',
+  soundOn: 'Açık',
+  soundOff: 'Kapalı',
   language: 'Dil',
   mainMenu: 'Ana Ekran',
   resetProgress: 'İlerlemeyi Sıfırla',
@@ -359,6 +430,37 @@ const TR: Translations = {
   airName: 'Fincan',
   etherName: 'Abajur',
   nexusName: 'Oda Bonusu',
+  hpShort: 'Can',
+  unlockAtLevel: 'Bölüm {lvl}',
+  boosterLockedToast: '{lvl}. bölümde açılır',
+  timeAttackChestLabel: 'Bonus Sandık',
+  timeAttackWinHint: 'Zamana Karşı tamam! Mobilyalar Normal modda açılır.',
+  specialGrandDesign: 'BÜYÜK TASARIM!',
+  specialStyleSweep: 'STİL ŞERİDİ!',
+  specialDecorBurst: 'DEKOR PATLAMASI!',
+  specialRoomSweep: 'ODA SÜPÜRME!',
+  inboxTitle: 'Tasarım Posta Kutusu',
+  inboxUnplaced: 'Yerleştirilmemiş mobilya: {n}',
+  inboxTokens: 'Tasarım Jetonu: {n}',
+  endlessMode: 'Sonsuz',
+  endlessTagline: 'Rahatla ve en yüksek puanı yakala!',
+  boardHintEndless: 'Süre yok · Hamle sınırı yok · Rekorunu kır!',
+  endlessBest: 'Rekor',
+  endlessNewRecord: 'Yeni Rekor!',
+  endlessFinishBtn: 'Bitir',
+  endlessSummaryTitle: 'Sonsuz Tur Özeti',
+  endlessBestCombo: 'En İyi Kombo',
+  endlessRuns: 'Turlar',
+  endlessPlayAgain: 'Tekrar Oyna',
+  endlessBackMenu: 'Ana Ekran',
+  endlessUnlimited: 'Sınırsız',
+  endlessNoFurniture: 'Saf yüksek puan modu · Mobilyalar Normal modda açılır.',
+  endlessBoosterUnused: 'Sonsuz Modda hamle ve süre sınırı yok',
+  endlessTier1: 'Sakin Başlangıç',
+  endlessTier2: 'Keyifli Akış',
+  endlessTier3: 'Altın Ritim',
+  endlessTier4: 'Usta Denge',
+  endlessTier5: 'Stüdyo Efsanesi',
   shapes: {
     square: 'Klasik',
     octagon: 'Sekizgen',

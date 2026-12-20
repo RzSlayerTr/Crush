@@ -204,7 +204,7 @@ export interface HouseDef {
 export type AppScreen = 'title' | 'playing';
 export type ViewMode = 'puzzle' | 'home';
 export type GameOutcome = 'playing' | 'won' | 'lost';
-export type GameMode = 'normal' | 'time_attack';
+export type GameMode = 'normal' | 'time_attack' | 'endless';
 
 export interface BoosterInventory {
   hammer: number;
@@ -237,4 +237,8 @@ export interface PersistedProgress {
   blueprintTokens: number;
   boosters: BoosterInventory;
   muted: boolean;
+  musicEnabled: boolean;
+  endlessBestScore: number;
+  endlessRunCount: number;
+  endlessBestCombo: number;
 }

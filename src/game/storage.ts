@@ -1,3 +1,4 @@
+import { INITIAL_BOOSTERS } from './economy';
 import { GameMode, ModeProgressState, PersistedProgress } from './types';
 
 const STORAGE_KEY = 'tile_and_style_progress_v1';
@@ -62,13 +63,12 @@ export function createDefaultProgress(): PersistedProgress {
     placedStyles: {},
     completedHouseIds: [],
     blueprintTokens: 0,
-    boosters: {
-      hammer: 3,
-      paintbrush: 2,
-      extraMoves: 2,
-      shuffle: 3,
-    },
+    boosters: { ...INITIAL_BOOSTERS },
     muted: false,
+    musicEnabled: true,
+    endlessBestScore: 0,
+    endlessRunCount: 0,
+    endlessBestCombo: 0,
   };
 }
 
@@ -76,11 +76,43 @@ export function getModeProgress(progress: PersistedProgress, mode: GameMode): Mo
   return mode === 'time_attack' ? progress.timeAttack : progress.normal;
 }
 
+/** Records the start of a new Endless run without touching Normal/Time Attack or furniture state. */
+export function recordEndlessRunStart(progress: PersistedProgress): PersistedProgress {
+  return {
+    ...progress,
+    endlessRunCount: progress.endlessRunCount + 1,
+  };
+}
+
+/** Immediately updates Endless high score and best combo without mutating Normal/Time Attack/furniture. */
+export function updateEndlessRecord(
+  progress: PersistedProgress,
+  runScore: number,
+  runCombo?: number
+): PersistedProgress {
+  const safeScore = Math.max(0, Math.round(runScore));
+  const safeCombo = runCombo !== undefined ? Math.max(0, Math.round(runCombo)) : 0;
+  const nextBestScore = Math.max(progress.endlessBestScore, safeScore);
+  const nextBestCombo = Math.max(progress.endlessBestCombo, safeCombo);
+  if (
+    nextBestScore === progress.endlessBestScore &&
+    nextBestCombo === progress.endlessBestCombo
+  ) {
+    return progress;
+  }
+  return {
+    ...progress,
+    endlessBestScore: nextBestScore,
+    endlessBestCombo: nextBestCombo,
+  };
+}
+
 export function recordModeLevelLaunch(
   progress: PersistedProgress,
   mode: GameMode,
   levelNumber: number
 ): PersistedProgress {
+  if (mode === 'endless') return progress;
   const safeLevel = Math.max(1, Math.min(TOTAL_LEVELS, Math.round(levelNumber)));
   const prevMode = getModeProgress(progress, mode);
   const nextMode: ModeProgressState = {
@@ -105,6 +137,7 @@ export function recordModeLevelWin(
     discoveredFurnitureIds: string[];
   }
 ): PersistedProgress {
+  if (mode === 'endless') return progress;
   const safeLevelId = Math.max(1, Math.min(TOTAL_LEVELS, Math.round(params.levelId)));
   const clampedStars = Math.max(1, Math.min(3, Math.round(params.earnedStars)));
   const prevMode = getModeProgress(progress, mode);
@@ -132,8 +165,10 @@ export function recordModeLevelWin(
   };
 
   const discovered = new Set(progress.discoveredFurnitureIds);
-  for (const furnId of params.discoveredFurnitureIds) {
-    discovered.add(furnId);
+  if (mode === 'normal') {
+    for (const furnId of params.discoveredFurnitureIds) {
+      discovered.add(furnId);
+    }
   }
 
   const totalScore = progress.score + Math.max(0, params.bonusPoints);
@@ -325,7 +360,12 @@ export function migrateProgress(raw: unknown): PersistedProgress {
   return {
     version: CURRENT_SCHEMA_VERSION,
     language,
-    preferredMode: parsed.preferredMode === 'time_attack' ? 'time_attack' : 'normal',
+    preferredMode:
+      parsed.preferredMode === 'time_attack'
+        ? 'time_attack'
+        : parsed.preferredMode === 'endless'
+          ? 'endless'
+          : 'normal',
     currentHouseIndex:
       typeof parsed.currentHouseIndex === 'number'
         ? Math.max(0, Math.min(TOTAL_HOUSES - 1, Math.round(parsed.currentHouseIndex)))
@@ -346,6 +386,19 @@ export function migrateProgress(raw: unknown): PersistedProgress {
         : 0,
     boosters,
     muted: Boolean(parsed.muted),
+    musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
+    endlessBestScore:
+      typeof parsed.endlessBestScore === 'number' && Number.isFinite(parsed.endlessBestScore)
+        ? Math.max(0, Math.round(parsed.endlessBestScore))
+        : 0,
+    endlessRunCount:
+      typeof parsed.endlessRunCount === 'number' && Number.isFinite(parsed.endlessRunCount)
+        ? Math.max(0, Math.round(parsed.endlessRunCount))
+        : 0,
+    endlessBestCombo:
+      typeof parsed.endlessBestCombo === 'number' && Number.isFinite(parsed.endlessBestCombo)
+        ? Math.max(0, Math.round(parsed.endlessBestCombo))
+        : 0,
   };
 }
 

@@ -27,11 +27,11 @@ export function GemTile({
   if (special === 'rainbow') {
     return (
       <div
-        className={`relative w-full h-full flex items-center justify-center rounded-full transition-transform duration-150 ${
+        className={`relative w-full h-full flex items-center justify-center rounded-full transition-transform duration-150 anim-special-telegraph ${
           selected ? 'scale-112 ring-2 ring-[#E8B243]' : ''
         } ${hinted ? 'anim-hint-glow' : ''}`}
         style={{
-          filter: 'drop-shadow(0 2px 5px rgba(206, 152, 54, 0.42))',
+          filter: 'drop-shadow(0 2px 4px rgba(186, 134, 48, 0.36))',
         }}
       >
         <svg viewBox="0 0 48 48" className="w-[94%] h-[94%]" aria-hidden="true">
@@ -88,7 +88,7 @@ export function GemTile({
       {(special === 'line_h' || special === 'line_v') && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-[2%] rounded-[9px] border-[2px] border-[#DF9F2C] bg-[#FFF4C8]/40 shadow-[0_0_10px_rgba(229,165,45,0.6)]"
+          className="pointer-events-none absolute inset-[2%] rounded-[9px] border-[2px] border-[#D99B34] bg-[#FFF4C8]/35 shadow-[0_0_6px_rgba(217,155,52,0.42)] anim-special-telegraph"
         />
       )}
 

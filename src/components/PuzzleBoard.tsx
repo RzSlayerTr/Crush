@@ -44,6 +44,16 @@ import {
   Tile,
 } from '../game/types';
 import { BlueprintCrateFrame, GemTile, StoneBlocker } from './GemTile';
+import {
+  MOTION_CAPS,
+  MOTION_DURATIONS,
+  MOTION_EASE,
+  MOTION_PALETTE,
+  computeClearDelayMs,
+  computeDropOffsetPct,
+  computeFallDropDuration,
+  computeTileStaggerMs,
+} from '../game/motion';
 
 interface Particle {
   id: number;
@@ -99,6 +109,7 @@ interface PuzzleBoardProps {
   onStreakChange: (hadMatch: boolean) => void;
   onFurnitureDiscovered: (furnitureId: string, isReplayToken: boolean, originRect: DOMRect) => void;
   onTurnSettled: (finalCrates: CrateState[], finalMoves: number, finalScoreDelta: number) => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 let fxIdCounter = 1;
@@ -130,6 +141,7 @@ export function PuzzleBoard({
   onStreakChange,
   onFurnitureDiscovered,
   onTurnSettled,
+  onBusyChange,
 }: PuzzleBoardProps) {
   const t = getT(lang);
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -220,6 +232,14 @@ export function PuzzleBoard({
     trackedTimersRef.current.clear();
   }, []);
 
+  const setBusy = useCallback(
+    (next: boolean) => {
+      busyRef.current = next;
+      onBusyChange?.(next);
+    },
+    [onBusyChange]
+  );
+
   useEffect(() => {
     const epochRef = runEpochRef;
     mountedRef.current = true;
@@ -234,24 +254,31 @@ export function PuzzleBoard({
   // Trigger manual shuffle booster animation when parent increments shuffleTrigger
   const prevShuffleRef = useRef(shuffleTrigger);
   useEffect(() => {
-    if (shuffleTrigger > prevShuffleRef.current && !busyRef.current && !disabled) {
+    if (shuffleTrigger > prevShuffleRef.current) {
       prevShuffleRef.current = shuffleTrigger;
+      if (busyRef.current || disabled) return;
       const myEpoch = ++runEpochRef.current;
-      busyRef.current = true;
+      setBusy(true);
       void (async () => {
-        setShufflingNotice(true);
-        gameAudio.playBooster();
-        await sleep(320);
-        if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-        const blocked = buildBlockedSet(holeSet, stonesRef.current);
-        const next = shuffleGrid(gridRef.current, level.numColors, Math.random, blocked);
-        onGridChange(next);
-        gridRef.current = next;
-        setShufflingNotice(false);
-        busyRef.current = false;
+        try {
+          setShufflingNotice(true);
+          gameAudio.playBooster();
+          await sleep(MOTION_DURATIONS.shuffleMs - 20);
+          if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+          const blocked = buildBlockedSet(holeSet, stonesRef.current);
+          const next = shuffleGrid(gridRef.current, level.numColors, Math.random, blocked);
+          onGridChange(next);
+          gridRef.current = next;
+          setShufflingNotice(false);
+        } finally {
+          if (myEpoch === runEpochRef.current) {
+            setShufflingNotice(false);
+            setBusy(false);
+          }
+        }
       })();
     }
-  }, [shuffleTrigger, disabled, holeSet, level.numColors, onGridChange, sleep]);
+  }, [shuffleTrigger, disabled, holeSet, level.numColors, onGridChange, setBusy, sleep]);
 
   const scheduleHintTimer = useCallback(() => {
     if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
@@ -265,7 +292,7 @@ export function PuzzleBoard({
           new Set([cellKey(move[0].row, move[0].col), cellKey(move[1].row, move[1].col)])
         );
       }
-    }, 4500);
+    }, MOTION_DURATIONS.hintDelayMs);
   }, [disabled, hammerActive, paintbrushActive, holeSet]);
 
   const resetHintTimer = useCallback(() => {
@@ -278,7 +305,7 @@ export function PuzzleBoard({
     return () => {
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
     };
-  }, [grid, disabled, hammerActive, scheduleHintTimer]);
+  }, [grid, disabled, hammerActive, paintbrushActive, scheduleHintTimer]);
 
   const spawnParticlesForCells = useCallback(
     (keys: Set<string>, colorOverride?: string) => {
@@ -291,16 +318,17 @@ export function PuzzleBoard({
 
       let count = 0;
       for (const k of keys) {
-        if (count >= 14) break;
+        if (count >= MOTION_CAPS.maxClearCellsForParticles) break;
         const { row, col } = parseCellKey(k);
         const tile = gridRef.current[row]?.[col];
-        const baseColor = colorOverride ?? (tile ? GEM_META[tile.color].color : '#F4C754');
+        const baseColor = colorOverride ?? (tile ? GEM_META[tile.color].color : MOTION_PALETTE.sparkGold);
         const cx = (col + 0.5) * cellW;
         const cy = (row + 0.5) * cellH;
-        const perTile = keys.size > 8 ? 3 : 5;
+        const perTile =
+          keys.size > 8 ? MOTION_CAPS.maxParticlesPerTileLarge : MOTION_CAPS.maxParticlesPerTile;
         for (let i = 0; i < perTile; i++) {
           const angle = (Math.PI * 2 * i) / perTile + Math.random() * 0.6;
-          const dist = 20 + Math.random() * 32;
+          const dist = 18 + Math.random() * 30;
           const isSpark = i % 2 === 0;
           created.push({
             id: fxIdCounter++,
@@ -308,35 +336,39 @@ export function PuzzleBoard({
             y: cy,
             tx: Math.cos(angle) * dist,
             ty: Math.sin(angle) * dist,
-            color: isSpark ? '#FFE175' : baseColor,
-            size: isSpark ? 11 + Math.random() * 5 : 5.5 + Math.random() * 3.5,
+            color: isSpark ? MOTION_PALETTE.sparkGold : baseColor,
+            size: isSpark ? 10 + Math.random() * 4.5 : 5 + Math.random() * 3.5,
             sparkle: isSpark,
           });
         }
         count++;
       }
 
-      setParticles((prev) => [...prev.slice(-36), ...created]);
+      setParticles((prev) =>
+        [...prev, ...created].slice(-MOTION_CAPS.maxParticles)
+      );
       const ids = new Set(created.map((p) => p.id));
       scheduleTimeout(() => {
         setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
-      }, 500);
+      }, MOTION_DURATIONS.particleMs);
     },
     [level.cols, level.rows, scheduleTimeout]
   );
 
   const spawnFloatingText = useCallback(
-    (coord: CellCoord, text: string, color = '#0F172A', big = false) => {
+    (coord: CellCoord, text: string, color = '#4A3624', big = false) => {
       const boardEl = boardRef.current;
       if (!boardEl) return;
       const rect = boardEl.getBoundingClientRect();
       const x = ((coord.col + 0.5) / level.cols) * rect.width;
       const y = ((coord.row + 0.35) / level.rows) * rect.height;
       const id = fxIdCounter++;
-      setFloatingTexts((prev) => [...prev.slice(-8), { id, x, y, text, color, big }]);
+      setFloatingTexts((prev) =>
+        [...prev, { id, x, y, text, color, big }].slice(-MOTION_CAPS.maxFloatingTexts)
+      );
       scheduleTimeout(() => {
         setFloatingTexts((prev) => prev.filter((f) => f.id !== id));
-      }, 880);
+      }, MOTION_DURATIONS.floatScoreMs);
     },
     [level.cols, level.rows, scheduleTimeout]
   );
@@ -345,7 +377,7 @@ export function PuzzleBoard({
     setShakeBoard(true);
     scheduleTimeout(() => {
       setShakeBoard(false);
-    }, 320);
+    }, MOTION_DURATIONS.boardShakeMs);
   }, [scheduleTimeout]);
 
   const flashBeams = useCallback(
@@ -356,7 +388,7 @@ export function PuzzleBoard({
       setBeams((prev) => [...prev, ...mapped]);
       scheduleTimeout(() => {
         setBeams((prev) => prev.filter((b) => !ids.has(b.id)));
-      }, 330);
+      }, MOTION_DURATIONS.beamMs);
     },
     [scheduleTimeout]
   );
@@ -497,7 +529,7 @@ export function PuzzleBoard({
               gameAudio.playConveyor();
               onGridChange(workingGrid);
               gridRef.current = workingGrid;
-              await sleep(230);
+              await sleep(MOTION_DURATIONS.conveyorShiftMs);
               if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
               continue;
             }
@@ -524,7 +556,7 @@ export function PuzzleBoard({
         const blockedNow = buildBlockedSet(holeSet, workingStones);
         const matchedColors = groups.map((g) => g.color);
 
-        // Evaluate Elemental Fusion ("Element Birleştirme") reactions & 4-Element Nexus Chest
+        // Evaluate bonus chain reactions & special room reward chest
         const fusionEval = resolveElementalFusion(
           workingGrid,
           clearedKeys,
@@ -546,7 +578,7 @@ export function PuzzleBoard({
           setFusionOverlay({ id: fid, fusion: fusionEval.fusion });
           scheduleTimeout(() => {
             setFusionOverlay((cur) => (cur?.id === fid ? null : cur));
-          }, 1150);
+          }, MOTION_DURATIONS.bonusBannerMs);
           if (fusionEval.fusion.isNexusChest) {
             gameAudio.playRainbow();
             onFusionChestBurst?.();
@@ -559,17 +591,21 @@ export function PuzzleBoard({
           gameAudio.playMatch(comboDepth);
         }
 
-        if (expanded.beams.length > 0) {
-          flashBeams(expanded.beams);
-        }
-
-        if (
+        const isBigChain =
           maxMatchSize >= 4 ||
           comboDepth >= 2 ||
           expanded.beams.length > 0 ||
-          fusionEval.fusion
-        ) {
+          Boolean(fusionEval.fusion);
+
+        // Crisp 48ms impact hit-stop only on big chains/specials before shake + burst
+        if (isBigChain) {
+          await sleep(MOTION_DURATIONS.hitStopMs);
+          if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
           triggerShake();
+        }
+
+        if (expanded.beams.length > 0) {
+          flashBeams(expanded.beams);
         }
 
         setPoppingKeys(new Set(clearedKeys));
@@ -632,7 +668,13 @@ export function PuzzleBoard({
           maxMatchSize >= 4 || comboDepth >= 2 || Boolean(fusionEval.fusion)
         );
 
-        await sleep(comboDepth >= 2 || maxMatchSize >= 4 || fusionEval.fusion ? 240 : 185);
+        await sleep(
+          computeClearDelayMs({
+            comboDepth,
+            maxMatchSize,
+            hasBonus: Boolean(fusionEval.fusion),
+          })
+        );
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
         for (const k of clearedKeys) {
@@ -660,16 +702,24 @@ export function PuzzleBoard({
         setPoppingKeys(new Set());
         const blocked = buildBlockedSet(holeSet, workingStones);
         workingGrid = applyGravityAndRefill(workingGrid, level.numColors, Math.random, blocked);
+        let maxFall = 1;
+        for (const rowArr of workingGrid) {
+          for (const tCell of rowArr) {
+            if (tCell && tCell.isNew && (tCell.fallDistance ?? 1) > maxFall) {
+              maxFall = tCell.fallDistance ?? 1;
+            }
+          }
+        }
         onGridChange(workingGrid);
         gridRef.current = workingGrid;
-        await sleep(230);
+        await sleep(computeFallDropDuration(maxFall) + 40);
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
       }
 
       const finalBlocked = buildBlockedSet(holeSet, workingStones);
       if (!findValidMove(workingGrid, finalBlocked)) {
         setShufflingNotice(true);
-        await sleep(360);
+        await sleep(MOTION_DURATIONS.shuffleMs);
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
         const shuffled = shuffleGrid(workingGrid, level.numColors, Math.random, finalBlocked);
         onGridChange(shuffled);
@@ -677,7 +727,7 @@ export function PuzzleBoard({
         setShufflingNotice(false);
       }
 
-      busyRef.current = false;
+      setBusy(false);
       onStreakChange(matchedThisTurn);
       onTurnSettled(workingCrates, remainingMoves, totalScoreDelta);
     },
@@ -705,6 +755,7 @@ export function PuzzleBoard({
       t.comboWord,
       t.fusionWord,
       t.secondsShort,
+      setBusy,
       triggerShake,
     ]
   );
@@ -713,68 +764,74 @@ export function PuzzleBoard({
     async (coord: CellCoord) => {
       if (busyRef.current || disabled || holeSet.has(cellKey(coord.row, coord.col))) return;
       const myEpoch = ++runEpochRef.current;
-      busyRef.current = true;
+      setBusy(true);
       onHammerUsed();
-      gameAudio.playHammer();
-      triggerShake();
+      try {
+        gameAudio.playHammer();
+        triggerShake();
 
-      const key = cellKey(coord.row, coord.col);
-      const workingGrid = cloneGrid(gridRef.current);
-      const expanded = expandSpecialClears(workingGrid, new Set<string>([key]));
-      if (expanded.beams.length > 0) flashBeams(expanded.beams);
+        const key = cellKey(coord.row, coord.col);
+        const workingGrid = cloneGrid(gridRef.current);
+        const expanded = expandSpecialClears(workingGrid, new Set<string>([key]));
+        if (expanded.beams.length > 0) flashBeams(expanded.beams);
 
-      setPoppingKeys(new Set(expanded.clearedKeys));
-      spawnParticlesForCells(expanded.clearedKeys, '#E8B84E');
+        setPoppingKeys(new Set(expanded.clearedKeys));
+        spawnParticlesForCells(expanded.clearedKeys, '#E8B84E');
 
-      const haz = applyHazardDamage(
-        cratesRef.current,
-        stonesRef.current,
-        workingGrid,
-        expanded.clearedKeys,
-        true
-      );
-      onCratesChange(haz.nextCrates);
-      onStonesChange(haz.nextStones);
-      cratesRef.current = haz.nextCrates;
-      stonesRef.current = haz.nextStones;
+        const haz = applyHazardDamage(
+          cratesRef.current,
+          stonesRef.current,
+          workingGrid,
+          expanded.clearedKeys,
+          true
+        );
+        onCratesChange(haz.nextCrates);
+        onStonesChange(haz.nextStones);
+        cratesRef.current = haz.nextCrates;
+        stonesRef.current = haz.nextStones;
 
-      const pts = calculateMatchScore(
-        expanded.clearedKeys.size,
-        1,
-        haz.openedCount,
-        haz.stonesClearedCount,
-        1
-      );
-      onScoreAdd(pts);
-      spawnFloatingText(coord, `${t.smashToast} +${pts}`, '#8F5218', true);
+        const pts = calculateMatchScore(
+          expanded.clearedKeys.size,
+          1,
+          haz.openedCount,
+          haz.stonesClearedCount,
+          1
+        );
+        onScoreAdd(pts);
+        spawnFloatingText(coord, `${t.smashToast} +${pts}`, '#8F5218', true);
 
-      await sleep(200);
-      if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+        await sleep(200);
+        if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
-      for (const k of expanded.clearedKeys) {
-        const { row, col } = parseCellKey(k);
-        workingGrid[row][col] = null;
+        for (const k of expanded.clearedKeys) {
+          const { row, col } = parseCellKey(k);
+          workingGrid[row][col] = null;
+        }
+        setPoppingKeys(new Set());
+        const blocked = buildBlockedSet(holeSet, haz.nextStones);
+        const fallen = applyGravityAndRefill(workingGrid, level.numColors, Math.random, blocked);
+        onGridChange(fallen);
+        gridRef.current = fallen;
+        await sleep(225);
+        if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+
+        await runCascadeAndSettle(
+          myEpoch,
+          fallen,
+          haz.nextCrates,
+          haz.nextStones,
+          [],
+          1,
+          movesRef.current,
+          calculateStreakMultiplier(streakRef.current + 1),
+          pts,
+          true
+        );
+      } finally {
+        if (myEpoch === runEpochRef.current && busyRef.current) {
+          setBusy(false);
+        }
       }
-      setPoppingKeys(new Set());
-      const blocked = buildBlockedSet(holeSet, haz.nextStones);
-      const fallen = applyGravityAndRefill(workingGrid, level.numColors, Math.random, blocked);
-      onGridChange(fallen);
-      gridRef.current = fallen;
-      await sleep(225);
-      if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-
-      await runCascadeAndSettle(
-        myEpoch,
-        fallen,
-        haz.nextCrates,
-        haz.nextStones,
-        [],
-        1,
-        movesRef.current,
-        calculateStreakMultiplier(streakRef.current + 1),
-        pts,
-        true
-      );
     },
     [
       applyHazardDamage,
@@ -792,6 +849,7 @@ export function PuzzleBoard({
       spawnFloatingText,
       spawnParticlesForCells,
       t.smashToast,
+      setBusy,
       triggerShake,
     ]
   );
@@ -804,29 +862,35 @@ export function PuzzleBoard({
       if (!result) return;
 
       const myEpoch = ++runEpochRef.current;
-      busyRef.current = true;
+      setBusy(true);
       onPaintbrushUsed();
-      gameAudio.playBooster();
-      triggerShake();
-      onGridChange(result.grid);
-      gridRef.current = result.grid;
-      spawnParticlesForCells(result.paintedKeys, GEM_META[result.targetColor].color);
-      spawnFloatingText(coord, t.paintToast, '#3D7A55', true);
-      await sleep(220);
-      if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+      try {
+        gameAudio.playBooster();
+        triggerShake();
+        onGridChange(result.grid);
+        gridRef.current = result.grid;
+        spawnParticlesForCells(result.paintedKeys, GEM_META[result.targetColor].color);
+        spawnFloatingText(coord, t.paintToast, '#3D7A55', true);
+        await sleep(220);
+        if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
-      await runCascadeAndSettle(
-        myEpoch,
-        result.grid,
-        cratesRef.current,
-        stonesRef.current,
-        [coord],
-        0,
-        movesRef.current,
-        calculateStreakMultiplier(streakRef.current + 1),
-        0,
-        true
-      );
+        await runCascadeAndSettle(
+          myEpoch,
+          result.grid,
+          cratesRef.current,
+          stonesRef.current,
+          [coord],
+          0,
+          movesRef.current,
+          calculateStreakMultiplier(streakRef.current + 1),
+          0,
+          true
+        );
+      } finally {
+        if (myEpoch === runEpochRef.current && busyRef.current) {
+          setBusy(false);
+        }
+      }
     },
     [
       disabled,
@@ -838,6 +902,7 @@ export function PuzzleBoard({
       spawnFloatingText,
       spawnParticlesForCells,
       t.paintToast,
+      setBusy,
       triggerShake,
     ]
   );
@@ -859,149 +924,156 @@ export function PuzzleBoard({
         setInvalidKeys(new Set([cellKey(a.row, a.col), cellKey(b.row, b.col)]));
         scheduleTimeout(() => {
           setInvalidKeys(new Set());
-        }, 250);
+        }, MOTION_DURATIONS.invalidSwapMs);
         return;
       }
 
       const myEpoch = ++runEpochRef.current;
-      busyRef.current = true;
+      setBusy(true);
       setSelected(null);
       setHintKeys(new Set());
       gameAudio.playSwap();
 
-      let remainingMoves = movesRef.current;
-      if (gameMode === 'normal') {
-        onMoveUsed();
-        remainingMoves = Math.max(0, movesRef.current - 1);
-      }
+      try {
+        let remainingMoves = movesRef.current;
+        if (gameMode === 'normal') {
+          remainingMoves = Math.max(0, movesRef.current - 1);
+          movesRef.current = remainingMoves;
+          onMoveUsed();
+        }
 
-      const dx = (b.col - a.col) * 100;
-      const dy = (b.row - a.row) * 100;
-      setSwapOffset({
-        [cellKey(a.row, a.col)]: { x: dx, y: dy },
-        [cellKey(b.row, b.col)]: { x: -dx, y: -dy },
-      });
-      await sleep(150);
-      if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-
-      const specialBlast = getSpecialSwapBlast(currentGrid, a, b);
-      let workingGrid = cloneGrid(currentGrid);
-      const tmp = workingGrid[a.row][a.col];
-      workingGrid[a.row][a.col] = workingGrid[b.row][b.col];
-      workingGrid[b.row][b.col] = tmp;
-
-      const initialMatches = specialBlast ? [] : findMatches(workingGrid, [b, a]);
-
-      if (!specialBlast && initialMatches.length === 0) {
-        // Non-matching swap bounces back, resets streak, and STILL settles (checks conveyor/loss)!
-        gameAudio.playInvalid();
-        setSwapOffset({});
-        setInvalidKeys(new Set([cellKey(a.row, a.col), cellKey(b.row, b.col)]));
-        await sleep(250);
+        const dx = (b.col - a.col) * 100;
+        const dy = (b.row - a.row) * 100;
+        setSwapOffset({
+          [cellKey(a.row, a.col)]: { x: dx, y: dy },
+          [cellKey(b.row, b.col)]: { x: -dx, y: -dy },
+        });
+        await sleep(MOTION_DURATIONS.swapMs);
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-        setInvalidKeys(new Set());
 
-        // Shift conveyors even after wasted swap so board stays dynamic
-        if (level.conveyors && level.conveyors.length > 0) {
-          const shifted = shiftConveyorRows(currentGrid, level.conveyors, blocked);
-          if (shifted.moved) {
-            onGridChange(shifted.grid);
-            gridRef.current = shifted.grid;
-            gameAudio.playConveyor();
-            await sleep(220);
-            if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-            await runCascadeAndSettle(
-              myEpoch,
-              shifted.grid,
-              cratesRef.current,
-              stonesRef.current,
-              [],
-              0,
-              remainingMoves,
-              1,
-              0,
-              false
-            );
-            return;
+        const specialBlast = getSpecialSwapBlast(currentGrid, a, b, lang);
+        let workingGrid = cloneGrid(currentGrid);
+        const tmp = workingGrid[a.row][a.col];
+        workingGrid[a.row][a.col] = workingGrid[b.row][b.col];
+        workingGrid[b.row][b.col] = tmp;
+
+        const initialMatches = specialBlast ? [] : findMatches(workingGrid, [b, a]);
+
+        if (!specialBlast && initialMatches.length === 0) {
+          // Non-matching swap bounces back, resets streak, and STILL settles (checks conveyor/loss)!
+          gameAudio.playInvalid();
+          setSwapOffset({});
+          setInvalidKeys(new Set([cellKey(a.row, a.col), cellKey(b.row, b.col)]));
+          await sleep(MOTION_DURATIONS.invalidSwapMs);
+          if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+          setInvalidKeys(new Set());
+
+          // Shift conveyors even after wasted swap so board stays dynamic
+          if (level.conveyors && level.conveyors.length > 0) {
+            const shifted = shiftConveyorRows(currentGrid, level.conveyors, blocked);
+            if (shifted.moved) {
+              onGridChange(shifted.grid);
+              gridRef.current = shifted.grid;
+              gameAudio.playConveyor();
+              await sleep(220);
+              if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+              await runCascadeAndSettle(
+                myEpoch,
+                shifted.grid,
+                cratesRef.current,
+                stonesRef.current,
+                [],
+                0,
+                remainingMoves,
+                1,
+                0,
+                false
+              );
+              return;
+            }
           }
+
+          setBusy(false);
+          onStreakChange(false);
+          onTurnSettled(cratesRef.current, remainingMoves, 0);
+          return;
         }
 
-        busyRef.current = false;
-        onStreakChange(false);
-        onTurnSettled(cratesRef.current, remainingMoves, 0);
-        return;
-      }
-
-      setSwapOffset({});
-      onGridChange(workingGrid);
-      gridRef.current = workingGrid;
-
-      let workingCrates = cratesRef.current;
-      let workingStones = stonesRef.current;
-      let startCombo = 0;
-      let scoreDelta = 0;
-      const nextStreakMult = calculateStreakMultiplier(streakRef.current + 1);
-
-      if (specialBlast) {
-        startCombo = 1;
-        gameAudio.playRainbow();
-        flashBeams(specialBlast.beams);
-        triggerShake();
-        setPoppingKeys(new Set(specialBlast.clearedKeys));
-        spawnParticlesForCells(specialBlast.clearedKeys);
-        spawnFloatingText(b, specialBlast.comboLabel, '#9C4C28', true);
-        await sleep(220);
-        if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-
-        const haz = applyHazardDamage(
-          workingCrates,
-          workingStones,
-          workingGrid,
-          specialBlast.clearedKeys
-        );
-        workingCrates = haz.nextCrates;
-        workingStones = haz.nextStones;
-        onCratesChange(workingCrates);
-        onStonesChange(workingStones);
-        cratesRef.current = workingCrates;
-        stonesRef.current = workingStones;
-
-        const pts =
-          calculateMatchScore(
-            specialBlast.clearedKeys.size,
-            1,
-            haz.openedCount,
-            haz.stonesClearedCount,
-            nextStreakMult
-          ) + 280;
-        scoreDelta += pts;
-        onScoreAdd(pts);
-
-        for (const k of specialBlast.clearedKeys) {
-          const { row, col } = parseCellKey(k);
-          workingGrid[row][col] = null;
-        }
-        setPoppingKeys(new Set());
-        const bSet = buildBlockedSet(holeSet, workingStones);
-        workingGrid = applyGravityAndRefill(workingGrid, level.numColors, Math.random, bSet);
+        setSwapOffset({});
         onGridChange(workingGrid);
         gridRef.current = workingGrid;
-        await sleep(225);
-        if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
-      }
 
-      await runCascadeAndSettle(
-        myEpoch,
-        workingGrid,
-        workingCrates,
-        workingStones,
-        [b, a],
-        startCombo,
-        remainingMoves,
-        nextStreakMult,
-        scoreDelta,
-        specialBlast !== null
-      );
+        let workingCrates = cratesRef.current;
+        let workingStones = stonesRef.current;
+        let startCombo = 0;
+        let scoreDelta = 0;
+        const nextStreakMult = calculateStreakMultiplier(streakRef.current + 1);
+
+        if (specialBlast) {
+          startCombo = 1;
+          gameAudio.playRainbow();
+          flashBeams(specialBlast.beams);
+          triggerShake();
+          setPoppingKeys(new Set(specialBlast.clearedKeys));
+          spawnParticlesForCells(specialBlast.clearedKeys);
+          spawnFloatingText(b, specialBlast.comboLabel, '#9C4C28', true);
+          await sleep(220);
+          if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+
+          const haz = applyHazardDamage(
+            workingCrates,
+            workingStones,
+            workingGrid,
+            specialBlast.clearedKeys
+          );
+          workingCrates = haz.nextCrates;
+          workingStones = haz.nextStones;
+          onCratesChange(workingCrates);
+          onStonesChange(workingStones);
+          cratesRef.current = workingCrates;
+          stonesRef.current = workingStones;
+
+          const pts =
+            calculateMatchScore(
+              specialBlast.clearedKeys.size,
+              1,
+              haz.openedCount,
+              haz.stonesClearedCount,
+              nextStreakMult
+            ) + 280;
+          scoreDelta += pts;
+          onScoreAdd(pts);
+
+          for (const k of specialBlast.clearedKeys) {
+            const { row, col } = parseCellKey(k);
+            workingGrid[row][col] = null;
+          }
+          setPoppingKeys(new Set());
+          const bSet = buildBlockedSet(holeSet, workingStones);
+          workingGrid = applyGravityAndRefill(workingGrid, level.numColors, Math.random, bSet);
+          onGridChange(workingGrid);
+          gridRef.current = workingGrid;
+          await sleep(225);
+          if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
+        }
+
+        await runCascadeAndSettle(
+          myEpoch,
+          workingGrid,
+          workingCrates,
+          workingStones,
+          [b, a],
+          startCombo,
+          remainingMoves,
+          nextStreakMult,
+          scoreDelta,
+          specialBlast !== null
+        );
+      } finally {
+        if (myEpoch === runEpochRef.current && busyRef.current) {
+          setBusy(false);
+        }
+      }
     },
     [
       applyHazardDamage,
@@ -1009,6 +1081,7 @@ export function PuzzleBoard({
       flashBeams,
       gameMode,
       holeSet,
+      lang,
       level.conveyors,
       level.numColors,
       onCratesChange,
@@ -1020,6 +1093,7 @@ export function PuzzleBoard({
       onTurnSettled,
       runCascadeAndSettle,
       scheduleTimeout,
+      setBusy,
       sleep,
       spawnFloatingText,
       spawnParticlesForCells,
@@ -1113,7 +1187,7 @@ export function PuzzleBoard({
   }
 
   return (
-    <div className="relative w-full max-w-[392px] mx-auto">
+    <div className="relative w-full max-w-[min(calc(100%-12px),392px,calc(100dvh-304px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] mx-auto">
       {hammerActive && (
         <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1 rounded-full bg-gradient-to-b from-[#FCE6DF] to-[#F6C8BC] border-[2px] border-[#8C3724] text-[#5E1D11] text-[11px] font-display font-extrabold flex items-center gap-1.5 shadow-[0_2px_0_#6B2415] whitespace-nowrap anim-hammer-pulse pointer-events-none">
           <Hammer className="w-3.5 h-3.5" />
@@ -1243,7 +1317,7 @@ export function PuzzleBoard({
                     <button
                       type="button"
                       data-testid={`stone-${r}-${c}`}
-                      aria-label={`${t.stones} ${stone.hp} HP r${r + 1} c${c + 1}`}
+                      aria-label={`${t.stones} ${stone.hp} ${t.hpShort} r${r + 1} c${c + 1}`}
                       onClick={() => {
                         if (hammerActive) void triggerHammerAt({ row: r, col: c });
                       }}
@@ -1272,15 +1346,30 @@ export function PuzzleBoard({
                           dragStartRef.current = null;
                         }}
                         style={{
-                          transform: offset ? `translate(${offset.x}%, ${offset.y}%)` : undefined,
-                          transition: offset
-                            ? 'transform 150ms cubic-bezier(0.22, 1.2, 0.36, 1)'
+                          transform: offset
+                            ? `translate3d(${offset.x}%, ${offset.y}%, 0)`
                             : undefined,
+                          transition: offset
+                            ? `transform ${MOTION_DURATIONS.swapMs}ms ${MOTION_EASE.springSoft}`
+                            : 'transform 120ms ease-out',
+                          ['--drop-y' as string]: tile.isNew
+                            ? `${computeDropOffsetPct(tile.fallDistance ?? 1)}%`
+                            : undefined,
+                          ['--dur' as string]: tile.isNew
+                            ? `${computeFallDropDuration(tile.fallDistance ?? 1)}ms`
+                            : isPopping
+                              ? `${MOTION_DURATIONS.matchClearMs}ms`
+                              : undefined,
+                          ['--delay' as string]: tile.isNew
+                            ? `${computeTileStaggerMs(r, c, MOTION_DURATIONS.gravityStaggerMs, 80)}ms`
+                            : isPopping
+                              ? `${computeTileStaggerMs(r, c, MOTION_DURATIONS.clearStaggerMs, 48)}ms`
+                              : undefined,
                         }}
                         className={`relative z-10 focus-visible:outline-2 focus-visible:outline-white rounded-[9px] ${
                           hammerActive || paintbrushActive
                             ? 'cursor-crosshair hover:scale-105'
-                            : 'cursor-pointer'
+                            : 'cursor-pointer active:scale-[1.06] active:-translate-y-0.5'
                         } ${
                           crate
                             ? 'w-[68%] h-[68%] bg-[#FFFDF8]/45 rounded-[8px] shadow-[0_1px_2px_rgba(92,64,34,0.18)]'
@@ -1330,8 +1419,8 @@ export function PuzzleBoard({
                   key={beam.id}
                   style={{
                     top: `${topPct}%`,
-                    background: `linear-gradient(90deg, transparent, ${colorHex}, #FFFFFF, ${colorHex}, transparent)`,
-                    boxShadow: `0 0 18px ${colorHex}`,
+                    background: `linear-gradient(90deg, transparent, ${colorHex}CC, ${MOTION_PALETTE.sparkCream}, ${colorHex}CC, transparent)`,
+                    boxShadow: `0 0 12px ${colorHex}77`,
                   }}
                   className="absolute left-0 right-0 h-5 -translate-y-1/2 rounded-full anim-beam-x"
                 />
@@ -1343,8 +1432,8 @@ export function PuzzleBoard({
                 key={beam.id}
                 style={{
                   left: `${leftPct}%`,
-                  background: `linear-gradient(180deg, transparent, ${colorHex}, #FFFFFF, ${colorHex}, transparent)`,
-                  boxShadow: `0 0 18px ${colorHex}`,
+                  background: `linear-gradient(180deg, transparent, ${colorHex}CC, ${MOTION_PALETTE.sparkCream}, ${colorHex}CC, transparent)`,
+                  boxShadow: `0 0 12px ${colorHex}77`,
                 }}
                 className="absolute top-0 bottom-0 w-5 -translate-x-1/2 rounded-full anim-beam-y"
               />
@@ -1352,7 +1441,7 @@ export function PuzzleBoard({
           })}
         </div>
 
-        {/* Pop Particles & Cozy Sparkle Bursts Layer */}
+        {/* Pop Particles & Warm Sparkle Bursts Layer */}
         <div className="pointer-events-none absolute inset-0 overflow-visible z-40">
           {particles.map((p) => (
             <span
@@ -1366,9 +1455,10 @@ export function PuzzleBoard({
                 clipPath: p.sparkle
                   ? 'polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%)'
                   : undefined,
-                boxShadow: p.sparkle ? '0 0 8px rgba(246, 196, 69, 0.85)' : undefined,
+                boxShadow: p.sparkle ? '0 0 6px rgba(218, 168, 66, 0.58)' : undefined,
                 ['--tx' as string]: `${p.tx}px`,
                 ['--ty' as string]: `${p.ty}px`,
+                ['--dur' as string]: `${MOTION_DURATIONS.particleMs}ms`,
               }}
               className={`absolute anim-particle -translate-x-1/2 -translate-y-1/2 ${
                 p.sparkle ? '' : 'rounded-full shadow-xs'

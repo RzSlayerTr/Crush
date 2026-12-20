@@ -10,8 +10,10 @@ import {
   calculateStreakMultiplier,
   canClaimEarlyWin,
   canSwapCells,
+  checkEndlessOutcome,
   checkLevelOutcome,
   checkTimeAttackOutcome,
+  createEndlessBoardDef,
   createInitialCrates,
   createInitialGrid,
   createInitialStones,
@@ -22,6 +24,7 @@ import {
   findValidMove,
   getElementForColor,
   getElementalBoosterTitle,
+  getEndlessTier,
   getSpecialSwapBlast,
   getTimeAttackDuration,
   getTimeBonusSeconds,
@@ -46,9 +49,13 @@ import {
   getModeProgress,
   loadProgress,
   migrateProgress,
+  recordEndlessRunStart,
   recordModeLevelLaunch,
   recordModeLevelWin,
+  updateEndlessRecord,
 } from './storage';
+import { BOOSTER_CONFIG, INITIAL_BOOSTERS, isBoosterUnlocked } from './economy';
+import { getT } from './i18n';
 import { CrateState, GemColor, Tile } from './types';
 
 function makeSeededRng(seed = 42): () => number {
@@ -468,7 +475,8 @@ test('migrateProgress safely remaps legacy v1/v2/v3/v4 saves into v5 mode-isolat
     assert.equal(loaded.timeAttack.currentLevel, 1);
     assert.equal(loaded.timeAttack.maxUnlockedLevel, 1);
     assert.equal(loaded.placedStyles.h1_liv_rug, 2);
-    assert.equal(loaded.boosters.paintbrush, 2);
+    assert.equal(loaded.boosters.paintbrush, INITIAL_BOOSTERS.paintbrush);
+    assert.equal(loaded.musicEnabled, true);
     assert.equal(loaded.preferredMode, 'normal');
     assert.ok(store.has('tile_and_style_progress_v1'));
   } finally {
@@ -598,3 +606,227 @@ test('Decor combo system maps all 5 groups, triggers pair bonuses, and unleashes
   assert.equal(nexusRes.fusion.bonusPoints, 1200);
   assert.deepEqual(nexusRes.nextCharged, []);
 });
+
+test('audit: Time Attack never unlocks furniture in storage or spawns non-replay furniture crates', () => {
+  const base = createDefaultProgress();
+  const afterTA = recordModeLevelWin(base, 'time_attack', {
+    levelId: 1,
+    finalLevelScore: 2500,
+    bonusPoints: 300,
+    earnedStars: 3,
+    discoveredFurnitureIds: ['h1_liv_rug', 'h1_liv_sofa'],
+  });
+  assert.deepEqual(afterTA.discoveredFurnitureIds, []);
+  assert.deepEqual(afterTA.timeAttack.completedLevels, [1]);
+  assert.deepEqual(afterTA.normal.completedLevels, []);
+
+  const taCrates = createInitialCrates(LEVELS[0], new Set(), true);
+  assert.ok(taCrates.length > 0);
+  assert.ok(taCrates.every((c) => c.isReplayToken === true));
+});
+
+test('audit: shuffleGrid deterministic fallback guarantees zero matches and a valid move on constrained boards', () => {
+  // Board with holes, stones, chains, and specials leaving tight corridors
+  const constrained: (Tile | null)[][] = makeGridFromStrings([
+    'SREAM',
+    'EMTSA',
+    'RAESM',
+    'TSMRA',
+    'AMETS',
+  ]);
+  constrained[0][0] = null;
+  constrained[2][2] = null;
+  constrained[4][4] = null;
+  constrained[1][1]!.chainHp = 1;
+  constrained[3][3]!.special = 'line_h';
+
+  const blocked = new Set(['0,0', '2,2', '4,4']);
+  const shuffled = shuffleGrid(constrained, 5, () => 0.123, blocked);
+  assert.equal(findMatches(shuffled).length, 0);
+  assert.notEqual(findValidMove(shuffled), null);
+  assert.equal(shuffled[0][0], null);
+  assert.equal(shuffled[2][2], null);
+  assert.equal(shuffled[4][4], null);
+  assert.equal(shuffled[1][1]?.chainHp, 1);
+  assert.equal(shuffled[3][3]?.special, 'line_h');
+});
+
+test('audit: rebalanced economy config, starting counts, and unlock gating', () => {
+  assert.equal(BOOSTER_CONFIG.shuffle.cost, 3);
+  assert.equal(BOOSTER_CONFIG.hammer.cost, 4);
+  assert.equal(BOOSTER_CONFIG.extraMoves.cost, 5);
+  assert.equal(BOOSTER_CONFIG.paintbrush.cost, 6);
+
+  assert.deepEqual(INITIAL_BOOSTERS, {
+    shuffle: 2,
+    hammer: 1,
+    extraMoves: 1,
+    paintbrush: 1,
+  });
+
+  assert.equal(isBoosterUnlocked('shuffle', 1), true);
+  assert.equal(isBoosterUnlocked('hammer', 1), false);
+  assert.equal(isBoosterUnlocked('hammer', 4), true);
+  assert.equal(isBoosterUnlocked('extraMoves', 5), false);
+  assert.equal(isBoosterUnlocked('extraMoves', 6), true);
+  assert.equal(isBoosterUnlocked('paintbrush', 9), false);
+  assert.equal(isBoosterUnlocked('paintbrush', 10), true);
+});
+
+test('audit: smooth 100-level pacing without chapter boundary drops or extreme targets', () => {
+  // No brutal drops at chapter boundaries (25->26, 50->51, 75->76)
+  for (const boundary of [24, 49, 74]) {
+    const prev = LEVELS[boundary];
+    const next = LEVELS[boundary + 1];
+    assert.ok(
+      next.starThresholds[0] >= prev.starThresholds[0],
+      `Level ${next.id} 1-star (${next.starThresholds[0]}) dropped below Level ${prev.id} (${prev.starThresholds[0]})`
+    );
+  }
+  // Lv 100 should be challenging yet fair (not 45,600 in 25 moves)
+  const lv100 = LEVELS[99];
+  assert.ok(lv100.starThresholds[0] <= 11000, `Lv 100 1★ too high: ${lv100.starThresholds[0]}`);
+  assert.ok(lv100.starThresholds[2] <= 22000, `Lv 100 3★ too high: ${lv100.starThresholds[2]}`);
+  assert.ok(lv100.moves >= 22 && lv100.moves <= 30, `Lv 100 moves out of fair range: ${lv100.moves}`);
+
+  // All 100 levels maintain fair ascending thresholds and positive move budgets
+  for (let i = 0; i < LEVELS.length; i++) {
+    const lvl = LEVELS[i];
+    assert.ok(lvl.moves >= 12 && lvl.moves <= 32, `Lv ${lvl.id} unfair moves: ${lvl.moves}`);
+    assert.ok(lvl.starThresholds[0] < lvl.starThresholds[1]);
+    assert.ok(lvl.starThresholds[1] < lvl.starThresholds[2]);
+    if (i >= 4) {
+      assert.ok(
+        lvl.starThresholds[0] >= LEVELS[i - 1].starThresholds[0],
+        `Lv ${lvl.id} 1★ dipped below Lv ${LEVELS[i - 1].id}`
+      );
+    }
+  }
+});
+
+test('audit: TR/EN audio labels, special swap localization, and musicEnabled migration', () => {
+  const tr = getT('tr');
+  const en = getT('en');
+  assert.equal(tr.soundOn, 'Açık');
+  assert.equal(tr.soundOff, 'Kapalı');
+  assert.equal(en.soundOn, 'ON');
+  assert.equal(en.soundOff, 'OFF');
+  assert.equal(tr.music, 'Müzik');
+  assert.equal(en.music, 'Music');
+
+  const g = makeGridFromStrings(['SRS', 'EAS', 'ASR']);
+  g[0][1].special = 'rainbow';
+  const blastTr = getSpecialSwapBlast(g, { row: 0, col: 1 }, { row: 0, col: 0 }, 'tr');
+  const blastEn = getSpecialSwapBlast(g, { row: 0, col: 1 }, { row: 0, col: 0 }, 'en');
+  assert.equal(blastTr?.comboLabel, tr.specialDecorBurst);
+  assert.equal(blastEn?.comboLabel, en.specialDecorBurst);
+
+  const migratedDefault = migrateProgress({ version: 4, language: 'tr' });
+  assert.equal(migratedDefault.musicEnabled, true);
+  const migratedOff = migrateProgress({ version: 5, musicEnabled: false });
+  assert.equal(migratedOff.musicEnabled, false);
+});
+
+test('endless mode: obstacle-free board, non-ending outcome, calm tier bar, and valid shuffle guarantee', () => {
+  const def = createEndlessBoardDef();
+  assert.equal(def.rows, 7);
+  assert.equal(def.cols, 7);
+  assert.equal(def.crates.length, 0);
+  assert.equal(def.stones?.length ?? 0, 0);
+  assert.equal(def.chains?.length ?? 0, 0);
+  assert.equal(def.holes?.length ?? 0, 0);
+  assert.equal(def.conveyors?.length ?? 0, 0);
+  assert.equal(def.moves, 0);
+  assert.equal(checkEndlessOutcome(), 'playing');
+
+  const grid = createInitialGrid(def, makeSeededRng(2026));
+  assert.equal(findMatches(grid).length, 0);
+  assert.notEqual(findValidMove(grid), null);
+  const shuffled = shuffleGrid(grid, def.numColors, makeSeededRng(7));
+  assert.equal(findMatches(shuffled).length, 0);
+  assert.notEqual(findValidMove(shuffled), null);
+
+  assert.equal(getEndlessTier(0).labelKey, 'endlessTier1');
+  assert.equal(getEndlessTier(2500).labelKey, 'endlessTier2');
+  assert.equal(getEndlessTier(7500).labelKey, 'endlessTier3');
+  assert.equal(getEndlessTier(15000).labelKey, 'endlessTier4');
+  assert.equal(getEndlessTier(60000).labelKey, 'endlessTier5');
+  assert.ok(getEndlessTier(1250).progressPct === 50);
+});
+
+test('endless mode: strict isolation and persistent high-score/combo/run migration', () => {
+  let state = createDefaultProgress();
+  // Seed Normal and Time Attack progress
+  state = recordModeLevelWin(state, 'normal', {
+    levelId: 1,
+    finalLevelScore: 1800,
+    bonusPoints: 300,
+    earnedStars: 3,
+    discoveredFurnitureIds: ['h1_liv_rug'],
+  });
+  state = recordModeLevelWin(state, 'time_attack', {
+    levelId: 1,
+    finalLevelScore: 1500,
+    bonusPoints: 200,
+    earnedStars: 2,
+    discoveredFurnitureIds: ['h1_liv_sofa'],
+  });
+  const snapshotBefore = structuredClone(state);
+
+  // Run Endless lifecycle helpers + verify recordModeLevelLaunch/Win are strict no-ops in 'endless'
+  state = recordEndlessRunStart(state);
+  state = updateEndlessRecord(state, 4200, 5);
+  state = recordModeLevelLaunch(state, 'endless', 10);
+  state = recordModeLevelWin(state, 'endless', {
+    levelId: 10,
+    finalLevelScore: 99999,
+    bonusPoints: 5000,
+    earnedStars: 3,
+    discoveredFurnitureIds: ['h1_liv_table', 'h1_liv_lamp'],
+  });
+
+  // Endless fields updated
+  assert.equal(state.endlessRunCount, 1);
+  assert.equal(state.endlessBestScore, 4200);
+  assert.equal(state.endlessBestCombo, 5);
+
+  // Lower score must never overwrite higher Endless record
+  state = updateEndlessRecord(state, 1200, 2);
+  assert.equal(state.endlessBestScore, 4200);
+  assert.equal(state.endlessBestCombo, 5);
+
+  // Normal, Time Attack, furniture, tokens, and campaign scores MUST be untouched
+  assert.deepEqual(state.normal, snapshotBefore.normal);
+  assert.deepEqual(state.timeAttack, snapshotBefore.timeAttack);
+  assert.deepEqual(state.discoveredFurnitureIds, snapshotBefore.discoveredFurnitureIds);
+  assert.equal(state.score, snapshotBefore.score);
+  assert.equal(state.highScore, snapshotBefore.highScore);
+  assert.equal(state.blueprintTokens, snapshotBefore.blueprintTokens);
+  assert.deepEqual(state.boosters, snapshotBefore.boosters);
+
+  // Backward-compatible migration defaults missing Endless fields to 0 and preserves valid saved ones
+  const migratedOld = migrateProgress({ version: 5, language: 'tr' });
+  assert.equal(migratedOld.endlessBestScore, 0);
+  assert.equal(migratedOld.endlessRunCount, 0);
+  assert.equal(migratedOld.endlessBestCombo, 0);
+
+  const migratedSaved = migrateProgress({
+    version: 5,
+    preferredMode: 'endless',
+    endlessBestScore: 8450,
+    endlessRunCount: 4,
+    endlessBestCombo: 7,
+  });
+  assert.equal(migratedSaved.preferredMode, 'endless');
+  assert.equal(migratedSaved.endlessBestScore, 8450);
+  assert.equal(migratedSaved.endlessRunCount, 4);
+  assert.equal(migratedSaved.endlessBestCombo, 7);
+
+  // TR/EN Endless localization check
+  assert.equal(getT('tr').endlessMode, 'Sonsuz');
+  assert.equal(getT('en').endlessMode, 'Endless');
+  assert.equal(getT('tr').endlessNewRecord, 'Yeni Rekor!');
+  assert.equal(getT('en').endlessNewRecord, 'New Record!');
+});
+
+

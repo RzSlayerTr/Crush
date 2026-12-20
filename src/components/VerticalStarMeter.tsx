@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { calculateStars } from '../game/matchEngine';
+import { MOTION_DURATIONS, MOTION_EASE, computeStarScaleX } from '../game/motion';
 
 interface VerticalStarMeterProps {
   score: number;
@@ -13,7 +14,7 @@ interface VerticalStarMeterProps {
  */
 export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalStarMeterProps) {
   const maxScore = Math.max(1, thresholds[2]);
-  const pct = Math.min(100, Math.max(0, (score / maxScore) * 100));
+  const fillScaleX = computeStarScaleX(score, thresholds);
   const earned = calculateStars(score, thresholds);
   const prevEarnedRef = useRef(0);
   const [flashStar, setFlashStar] = useState<number | null>(null);
@@ -24,7 +25,7 @@ export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalS
       prevEarnedRef.current = earned;
       onStarEarned?.(idx);
       const startTimer = window.setTimeout(() => setFlashStar(idx), 0);
-      const endTimer = window.setTimeout(() => setFlashStar(null), 580);
+      const endTimer = window.setTimeout(() => setFlashStar(null), MOTION_DURATIONS.starFlashMs);
       return () => {
         window.clearTimeout(startTimer);
         window.clearTimeout(endTimer);
@@ -93,9 +94,12 @@ export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalS
       {/* Horizontal Oak-Rimmed Cream Capsule Track */}
       <div className="relative h-[12px] w-full rounded-full bg-[#DFCBB0] border-[1.5px] border-[#9E7852] shadow-[inset_0_2px_3px_rgba(88,58,28,0.24)] overflow-hidden">
         <div
-          className="h-full rounded-full transition-all duration-300 ease-out"
+          className="h-full w-full rounded-full"
           style={{
-            width: `${pct}%`,
+            transform: `scaleX(${fillScaleX})`,
+            transformOrigin: 'left center',
+            transition: `transform ${MOTION_DURATIONS.starFillMs}ms ${MOTION_EASE.springSoft}`,
+            willChange: 'transform',
             background: 'linear-gradient(180deg, #FFE47A 0%, #F5B932 52%, #D98218 100%)',
             boxShadow: 'inset 0 1.5px 0 rgba(255,253,235,0.85)',
           }}

@@ -1,9 +1,21 @@
 import { Lock, Plus, Sparkles } from 'lucide-react';
 import { getFurnitureById } from '../game/catalog';
 import { formatStr, getT } from '../game/i18n';
-import { ROOM_VIEWBOX, computeSlotPlacement, isoFloorPoint } from '../game/isoLayout';
+import {
+  ROOM_VIEWBOX,
+  computeSlotPlacement,
+  isoFloorPoint,
+  wallLeftPoint,
+} from '../game/isoLayout';
+import { MOTION_PALETTE } from '../game/motion';
 import { FurnitureSlotDef, Language, RoomDef } from '../game/types';
 import { FurnitureArt } from './FurnitureArt';
+
+const ROOM_MOTES = [
+  { left: '66%', top: '34%', size: 3.5, dur: '9.5s', delay: '0s' },
+  { left: '54%', top: '48%', size: 3, dur: '11.2s', delay: '2.4s' },
+  { left: '46%', top: '61%', size: 2.5, dur: '8.8s', delay: '4.1s' },
+];
 
 interface RoomSceneProps {
   lang: Language;
@@ -71,6 +83,64 @@ export function RoomScene({
   const floorAORightC = isoFloorPoint(1, aoDepth);
   const floorAORightD = isoFloorPoint(0, aoDepth);
 
+  // Exact left-wall geometry helpers for kitchen backsplash & floating shelf (strictly follows 80/178 wall plane)
+  const ISO_SLOPE = (R.y - T.y) / (R.x - T.x);
+  const fmtPt = (p: { x: number; y: number }) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  const kitTilePoly = [
+    wallLeftPoint(0.06, 0.49),
+    wallLeftPoint(0.94, 0.49),
+    wallLeftPoint(0.94, 0.1),
+    wallLeftPoint(0.06, 0.1),
+  ]
+    .map(fmtPt)
+    .join(' ');
+  const kitCapPoly = [
+    wallLeftPoint(0.055, 0.515),
+    wallLeftPoint(0.945, 0.515),
+    wallLeftPoint(0.945, 0.49),
+    wallLeftPoint(0.055, 0.49),
+  ]
+    .map(fmtPt)
+    .join(' ');
+  const kitCapShadowPoly = [
+    wallLeftPoint(0.06, 0.49),
+    wallLeftPoint(0.94, 0.49),
+    wallLeftPoint(0.94, 0.468),
+    wallLeftPoint(0.06, 0.468),
+  ]
+    .map(fmtPt)
+    .join(' ');
+  const kitRows = [0.2, 0.3, 0.4];
+  const kitBands: Array<{ h0: number; h1: number; cols: number[] }> = [
+    { h0: 0.1, h1: 0.2, cols: [0.23, 0.4, 0.58, 0.76] },
+    { h0: 0.2, h1: 0.3, cols: [0.15, 0.32, 0.49, 0.67, 0.85] },
+    { h0: 0.3, h1: 0.4, cols: [0.23, 0.4, 0.58, 0.76] },
+    { h0: 0.4, h1: 0.49, cols: [0.15, 0.32, 0.49, 0.67, 0.85] },
+  ];
+
+  // Floating oak kitchen shelf anchored flush on left wall at h=0.65, u=0.14..0.85
+  const shDepthX = 8;
+  const shDepthY = shDepthX * ISO_SLOPE;
+  const shThick = 6.5;
+  const shBackR = wallLeftPoint(0.14, 0.65);
+  const shBackL = wallLeftPoint(0.85, 0.65);
+  const shFrontR = { x: shBackR.x + shDepthX, y: shBackR.y + shDepthY };
+  const shFrontL = { x: shBackL.x + shDepthX, y: shBackL.y + shDepthY };
+  const shelfCenterOnTop = (u: number) => {
+    const bp = wallLeftPoint(u, 0.65);
+    return { x: bp.x + shDepthX * 0.52, y: bp.y + shDepthY * 0.52 };
+  };
+  const jarPos = shelfCenterOnTop(0.65);
+  const potPos = shelfCenterOnTop(0.35);
+
+  // Subtle ambient drop-shadow / soft warm pool on floor under any placed pendant lamp
+  const placedPendants = items
+    .filter(({ slot }) => slot.anchor === 'ceiling' && placedStyles[slot.id] !== undefined)
+    .map(({ slot }) => ({
+      id: slot.id,
+      floorPt: isoFloorPoint(slot.anchorU, slot.anchorV),
+    }));
+
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
       <div
@@ -81,7 +151,10 @@ export function RoomScene({
             'radial-gradient(circle, rgba(255,250,238,0.95) 0%, rgba(235,218,192,0.48) 55%, rgba(235,218,192,0) 78%)',
         }}
       />
-      <div className="relative w-full max-w-[432px] aspect-[10/9]">
+      <div
+        key={room.id}
+        className="relative aspect-[10/9] w-full max-w-[min(100%,432px,calc((100dvh-260px-env(safe-area-inset-top)-env(safe-area-inset-bottom))*1.11))] max-h-full anim-room-enter"
+      >
         <svg
           viewBox={`0 0 ${ROOM_VIEWBOX.width} ${ROOM_VIEWBOX.height}`}
           className="w-full h-full drop-shadow-[0_20px_30px_rgba(54,38,24,0.22)]"
@@ -133,6 +206,16 @@ export function RoomScene({
               <stop offset="65%" stopColor="#E6F2F0" />
               <stop offset="100%" stopColor="#D6E6CA" />
             </linearGradient>
+            <linearGradient id={`kitTile-${room.id}`} x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FBF8F2" stopOpacity="0.82" />
+              <stop offset="62%" stopColor="#F4EFE6" stopOpacity="0.72" />
+              <stop offset="100%" stopColor="#E8DFD1" stopOpacity="0.64" />
+            </linearGradient>
+            <radialGradient id={`pendantPool-${room.id}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFF8E2" stopOpacity="0.28" />
+              <stop offset="48%" stopColor="#5C442E" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#5C442E" stopOpacity="0" />
+            </radialGradient>
           </defs>
 
           {/* Architectural beveled diorama base slab */}
@@ -191,35 +274,174 @@ export function RoomScene({
           {/* Room-specific 3D-lite architectural wall detailing */}
           {isKitchen && (
             <g>
-              {/* Bevelled ceramic tile backsplash */}
-              <polygon points="40,168 194,98 194,149 40,219" fill="#FFFDF8" opacity="0.82" />
-              <polygon points="40,168 194,98 194,102 40,172" fill="#E6DAC9" />
-              <g stroke="#C8B9A6" strokeWidth="1" opacity="0.55">
-                <line x1="40" y1="186" x2="194" y2="116" />
-                <line x1="40" y1="203" x2="194" y2="133" />
-                <line x1="78" y1="151" x2="78" y2="202" />
-                <line x1="116" y1="134" x2="116" y2="185" />
-                <line x1="155" y1="116" x2="155" y2="167" />
+              {/* Refined seamless running-bond ceramic backsplash aligned strictly to wallLeftPoint */}
+              <polygon points={kitTilePoly} fill={`url(#kitTile-${room.id})`} />
+              <polygon points={kitCapShadowPoly} fill="rgba(78,58,40,0.09)" />
+              <g stroke="rgba(154,136,114,0.22)" strokeWidth="0.75">
+                {kitRows.map((h) => {
+                  const a = wallLeftPoint(0.06, h);
+                  const b = wallLeftPoint(0.94, h);
+                  return <line key={`kr-${h}`} x1={a.x.toFixed(1)} y1={a.y.toFixed(1)} x2={b.x.toFixed(1)} y2={b.y.toFixed(1)} />;
+                })}
+                {kitBands.map((band, bi) =>
+                  band.cols.map((u) => {
+                    const a = wallLeftPoint(u, band.h0);
+                    const b = wallLeftPoint(u, band.h1);
+                    return (
+                      <line
+                        key={`kc-${bi}-${u}`}
+                        x1={a.x.toFixed(1)}
+                        y1={a.y.toFixed(1)}
+                        x2={b.x.toFixed(1)}
+                        y2={b.y.toFixed(1)}
+                      />
+                    );
+                  })
+                )}
               </g>
-              {/* Solid oiled-oak floating kitchen shelf with beveled front & props */}
-              <polygon points="58,125 168,75 174,78 64,128" fill="#D9A874" />
-              <polygon points="64,128 174,78 174,85 64,135" fill="#9E6E40" />
-              <polygon points="58,125 64,128 64,135 58,132" fill="#82562E" />
-              {/* Ceramic jar & mini herb pot on shelf */}
-              <rect
-                x="86"
-                y="102"
-                width="11"
-                height="14"
-                rx="3"
-                fill="#F2E9DB"
-                stroke="#9C846B"
+              {/* Soft beveled top cap molding on backsplash */}
+              <polygon points={kitCapPoly} fill="#E7DDD0" opacity="0.92" />
+              <line
+                x1={wallLeftPoint(0.055, 0.515).x.toFixed(1)}
+                y1={wallLeftPoint(0.055, 0.515).y.toFixed(1)}
+                x2={wallLeftPoint(0.945, 0.515).x.toFixed(1)}
+                y2={wallLeftPoint(0.945, 0.515).y.toFixed(1)}
+                stroke="rgba(255,253,248,0.72)"
                 strokeWidth="1"
               />
-              <rect x="87" y="99" width="9" height="4" rx="1.5" fill="#B58252" />
-              <path d="M126 83 L138 83 L136 95 L128 95 Z" fill="#C97754" />
-              <circle cx="132" cy="79" r="5.5" fill="#639660" />
-              <circle cx="128" cy="81" r="3.5" fill="#77AA73" />
+
+              {/* Underside wall cast shadow beneath floating oak shelf */}
+              <polygon
+                points={`${shBackL.x.toFixed(1)},${(shBackL.y + shThick).toFixed(1)} ${shBackR.x.toFixed(1)},${(shBackR.y + shThick).toFixed(1)} ${shBackR.x.toFixed(1)},${(shBackR.y + shThick + 9).toFixed(1)} ${shBackL.x.toFixed(1)},${(shBackL.y + shThick + 9).toFixed(1)}`}
+                fill="rgba(54,38,24,0.14)"
+              />
+              {/* Solid oiled-oak floating kitchen shelf aligned exactly to left wall plane */}
+              <polygon
+                points={`${fmtPt(shBackL)} ${fmtPt(shBackR)} ${fmtPt(shFrontR)} ${fmtPt(shFrontL)}`}
+                fill="#D8AA78"
+              />
+              <polygon
+                points={`${fmtPt(shFrontL)} ${fmtPt(shFrontR)} ${shFrontR.x.toFixed(1)},${(shFrontR.y + shThick).toFixed(1)} ${shFrontL.x.toFixed(1)},${(shFrontL.y + shThick).toFixed(1)}`}
+                fill="#9E6E40"
+              />
+              <polygon
+                points={`${fmtPt(shBackL)} ${fmtPt(shFrontL)} ${shFrontL.x.toFixed(1)},${(shFrontL.y + shThick).toFixed(1)} ${shBackL.x.toFixed(1)},${(shBackL.y + shThick).toFixed(1)}`}
+                fill="#7B512B"
+              />
+              <line
+                x1={shFrontL.x.toFixed(1)}
+                y1={shFrontL.y.toFixed(1)}
+                x2={shFrontR.x.toFixed(1)}
+                y2={shFrontR.y.toFixed(1)}
+                stroke="rgba(255,244,224,0.48)"
+                strokeWidth="0.9"
+              />
+
+              {/* Grounded ceramic canister jar seated flush on shelf surface with contact AO */}
+              <ellipse
+                cx={(jarPos.x - 1).toFixed(1)}
+                cy={(jarPos.y + 0.8).toFixed(1)}
+                rx="7.4"
+                ry="2.6"
+                fill="rgba(46,30,16,0.28)"
+              />
+              <path
+                d={`M${(jarPos.x - 5.2).toFixed(1)},${(jarPos.y - 0.6).toFixed(1)} L${(jarPos.x - 5.2).toFixed(1)},${(jarPos.y - 12.2).toFixed(1)} Q${(jarPos.x - 5.2).toFixed(1)},${(jarPos.y - 14.2).toFixed(1)} ${(jarPos.x - 3.2).toFixed(1)},${(jarPos.y - 14.2).toFixed(1)} L${(jarPos.x + 3.2).toFixed(1)},${(jarPos.y - 14.2).toFixed(1)} Q${(jarPos.x + 5.2).toFixed(1)},${(jarPos.y - 14.2).toFixed(1)} ${(jarPos.x + 5.2).toFixed(1)},${(jarPos.y - 12.2).toFixed(1)} L${(jarPos.x + 5.2).toFixed(1)},${(jarPos.y - 0.6).toFixed(1)} A5.2,2 0 0,1 ${(jarPos.x - 5.2).toFixed(1)},${(jarPos.y - 0.6).toFixed(1)} Z`}
+                fill="#F2E9DB"
+                stroke="#9C846B"
+                strokeWidth="0.8"
+              />
+              <line
+                x1={(jarPos.x + 2.6).toFixed(1)}
+                y1={(jarPos.y - 12.2).toFixed(1)}
+                x2={(jarPos.x + 2.6).toFixed(1)}
+                y2={(jarPos.y - 2.2).toFixed(1)}
+                stroke="rgba(255,253,248,0.72)"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx={jarPos.x.toFixed(1)}
+                cy={(jarPos.y - 14.2).toFixed(1)}
+                rx="4.6"
+                ry="1.6"
+                fill="#9A6C41"
+              />
+              <ellipse
+                cx={jarPos.x.toFixed(1)}
+                cy={(jarPos.y - 15.8).toFixed(1)}
+                rx="4.4"
+                ry="1.5"
+                fill="#BE8C5A"
+              />
+
+              {/* Grounded terracotta mini herb planter seated flush on shelf surface with contact AO */}
+              <ellipse
+                cx={(potPos.x - 0.9).toFixed(1)}
+                cy={(potPos.y + 0.8).toFixed(1)}
+                rx="7.2"
+                ry="2.5"
+                fill="rgba(46,30,16,0.28)"
+              />
+              <path
+                d={`M${(potPos.x - 6.1).toFixed(1)},${(potPos.y - 10.6).toFixed(1)} L${(potPos.x + 6.1).toFixed(1)},${(potPos.y - 10.6).toFixed(1)} L${(potPos.x + 4.5).toFixed(1)},${(potPos.y - 0.6).toFixed(1)} A4.5,1.7 0 0,1 ${(potPos.x - 4.5).toFixed(1)},${(potPos.y - 0.6).toFixed(1)} Z`}
+                fill="#C87551"
+              />
+              <line
+                x1={(potPos.x + 3.2).toFixed(1)}
+                y1={(potPos.y - 9.4).toFixed(1)}
+                x2={(potPos.x + 2.3).toFixed(1)}
+                y2={(potPos.y - 1.6).toFixed(1)}
+                stroke="rgba(255,228,205,0.45)"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx={potPos.x.toFixed(1)}
+                cy={(potPos.y - 10.8).toFixed(1)}
+                rx="6.6"
+                ry="2.1"
+                fill="#D48460"
+              />
+              <ellipse
+                cx={potPos.x.toFixed(1)}
+                cy={(potPos.y - 10.9).toFixed(1)}
+                rx="5.2"
+                ry="1.5"
+                fill="#4B3626"
+              />
+              {/* Organic clustered sage herb leaves */}
+              <ellipse
+                cx={(potPos.x - 3.6).toFixed(1)}
+                cy={(potPos.y - 14.8).toFixed(1)}
+                rx="4.2"
+                ry="2.9"
+                fill="#5A8B58"
+                transform={`rotate(-28 ${(potPos.x - 3.6).toFixed(1)} ${(potPos.y - 14.8).toFixed(1)})`}
+              />
+              <ellipse
+                cx={(potPos.x + 3.6).toFixed(1)}
+                cy={(potPos.y - 14.6).toFixed(1)}
+                rx="4.1"
+                ry="2.8"
+                fill="#6B9E68"
+                transform={`rotate(26 ${(potPos.x + 3.6).toFixed(1)} ${(potPos.y - 14.6).toFixed(1)})`}
+              />
+              <ellipse
+                cx={(potPos.x + 0.3).toFixed(1)}
+                cy={(potPos.y - 17.2).toFixed(1)}
+                rx="4.4"
+                ry="3.6"
+                fill="#7EB079"
+              />
+              <ellipse
+                cx={(potPos.x + 1.4).toFixed(1)}
+                cy={(potPos.y - 18).toFixed(1)}
+                rx="1.6"
+                ry="1.2"
+                fill="#A7CEA1"
+                opacity="0.6"
+              />
             </g>
           )}
           {isSalon && (
@@ -352,6 +574,19 @@ export function RoomScene({
             pointerEvents="none"
           />
 
+          {/* Soft ambient drop shadow & overhead warmth directly beneath placed pendant lamps */}
+          {placedPendants.map((p) => (
+            <ellipse
+              key={`pl-floor-${p.id}`}
+              cx={p.floorPt.x.toFixed(1)}
+              cy={p.floorPt.y.toFixed(1)}
+              rx="66"
+              ry="26"
+              fill={`url(#pendantPool-${room.id})`}
+              pointerEvents="none"
+            />
+          ))}
+
           {/* Baseboard floor ambient occlusion strips */}
           <polygon
             points={`${floorAOLeftA.x},${floorAOLeftA.y} ${floorAOLeftB.x},${floorAOLeftB.y} ${floorAOLeftC.x},${floorAOLeftC.y} ${floorAOLeftD.x},${floorAOLeftD.y}`}
@@ -470,6 +705,7 @@ export function RoomScene({
                 <polygon
                   points="225,150 359,211 218,308 112,258"
                   fill={`url(#sunRay-${room.id})`}
+                  className="anim-room-sunray"
                   pointerEvents="none"
                 />
               </>
@@ -574,6 +810,7 @@ export function RoomScene({
                 <polygon
                   points="255,155 345,196 230,292 142,252"
                   fill={`url(#sunRay-${room.id})`}
+                  className="anim-room-sunray"
                   pointerEvents="none"
                 />
               </>
@@ -594,6 +831,26 @@ export function RoomScene({
           />
         </svg>
 
+        {/* Subtle sunlit ambient dust motes */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-[5]">
+          {ROOM_MOTES.map((m, idx) => (
+            <span
+              key={idx}
+              className="absolute rounded-full anim-dust-float"
+              style={{
+                left: m.left,
+                top: m.top,
+                width: `${m.size}px`,
+                height: `${m.size}px`,
+                backgroundColor: MOTION_PALETTE.sparkCream,
+                opacity: 0.45,
+                ['--dur' as string]: m.dur,
+                ['--delay' as string]: m.delay,
+              }}
+            />
+          ))}
+        </div>
+
         {/* Placed Furniture Layers using strict isoLayout anchors + depth sorting */}
         <div className="absolute inset-0 pointer-events-none">
           {items.map(({ slot, placement }) => {
@@ -601,6 +858,15 @@ export function RoomScene({
             if (styleIdx === undefined) return null;
             const chosenStyle = slot.styles[styleIdx] ?? slot.styles[0];
             const isRecent = recentlyPlacedId === slot.id;
+
+            const aspectRatio =
+              placement.surfaceType === 'floor'
+                ? 'xMidYMax meet'
+                : placement.surfaceType === 'ceiling'
+                  ? 'xMidYMin meet'
+                  : 'xMidYMid meet';
+            const showDustPuff =
+              isRecent && (placement.surfaceType === 'floor' || placement.surfaceType === 'rug');
 
             return (
               <div
@@ -613,14 +879,28 @@ export function RoomScene({
                   zIndex: placement.zIndex,
                   transform: placement.transform,
                   transformOrigin: placement.transformOrigin,
+                  isolation: 'isolate',
                 }}
                 className="absolute flex items-end justify-center"
               >
+                {showDustPuff && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 bottom-[4%] w-[68%] h-[22%] rounded-full anim-room-puff"
+                    style={{
+                      background: `radial-gradient(ellipse at center, ${MOTION_PALETTE.sparkCream}CC 0%, ${MOTION_PALETTE.dustOat}99 52%, transparent 80%)`,
+                    }}
+                  />
+                )}
                 <div
                   style={{ transformOrigin: placement.transformOrigin }}
-                  className={`w-full h-full ${isRecent ? 'anim-furniture-pop' : ''}`}
+                  className={`relative w-full h-full ${isRecent ? 'anim-furniture-pop' : ''}`}
                 >
-                  <FurnitureArt kind={slot.kind} style={chosenStyle} />
+                  <FurnitureArt
+                    kind={slot.kind}
+                    style={chosenStyle}
+                    preserveAspectRatio={aspectRatio}
+                  />
                 </div>
               </div>
             );
