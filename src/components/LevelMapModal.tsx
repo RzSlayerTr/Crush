@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import {
   Check,
   Clock,
+  Crown,
   Home,
   LayoutGrid,
   Lock,
@@ -9,7 +10,9 @@ import {
   MapPin,
   Settings,
   ShoppingBag,
+  Sparkles,
   Star,
+  Trophy,
   X,
 } from 'lucide-react';
 import { GARDEN_MAP_BACKDROP, HOUSES, LEVELS, getHouseSlotIds } from '../game/catalog';
@@ -27,6 +30,8 @@ interface LevelMapModalProps {
   levelBestScores: Record<number, number>;
   placedStyles: Record<string, number>;
   blueprintTokens: number;
+  unclaimedChallengesCount?: number;
+  onOpenChallenges?: () => void;
   onChangeGameMode: (mode: GameMode) => void;
   onSelectLevel: (levelIndex: number) => void;
   onGoMenu: () => void;
@@ -65,6 +70,8 @@ export function LevelMapModal({
   levelBestScores,
   placedStyles,
   blueprintTokens,
+  unclaimedChallengesCount = 0,
+  onOpenChallenges,
   onChangeGameMode,
   onSelectLevel,
   onGoMenu,
@@ -178,6 +185,23 @@ export function LevelMapModal({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenChallenges && (
+                <button
+                  type="button"
+                  data-testid="map-challenges-btn"
+                  aria-label={t.challengesBtn}
+                  title={t.challengesBtn}
+                  onClick={onOpenChallenges}
+                  className="relative px-2.5 h-8 rounded-full bg-gradient-to-b from-[#FCE6A6] to-[#E9B546] border-[2px] border-[#8A5612] text-[#4E2C04] text-[11px] font-display font-black inline-flex items-center gap-1 cursor-pointer shadow-[0_2.5px_0_rgba(110,68,14,0.45)] active:translate-y-[1px]"
+                >
+                  <Trophy className="w-3.5 h-3.5 text-[#7A4409]" />
+                  {unclaimedChallengesCount > 0 && (
+                    <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#C65848] border border-[#FFFDF8] text-[#FFFDF8] text-[9px] font-black flex items-center justify-center tabular-nums">
+                      {unclaimedChallengesCount}
+                    </span>
+                  )}
+                </button>
+              )}
               {blueprintTokens > 0 && (
                 <div className="ts-hud-pill px-2.5 h-8 rounded-full text-[11px] font-display font-extrabold text-[#663F0A] flex items-center tabular-nums">
                   {blueprintTokens} {t.tokens}
@@ -400,19 +424,40 @@ export function LevelMapModal({
                     type="button"
                     disabled={!unlocked}
                     data-testid={`map-level-${def.id}`}
-                    aria-label={`${t.lvl} ${def.id}`}
-                    title={best > 0 ? `${t.best}: ${best}` : `${t.lvl} ${def.id}`}
+                    aria-label={`${t.lvl} ${def.id}${def.isBoss ? ` (${t.bossStageBadge})` : def.isMiniBoss ? ` (${t.miniBossBadge})` : ''}`}
+                    title={`${t.lvl} ${def.id}${def.archetype ? ` · ${t.archetypes[def.archetype]}` : ''}${best > 0 ? ` · ${t.best}: ${best}` : ''}`}
                     onClick={() => onSelectLevel(idx)}
-                    className={`relative w-14 h-14 rounded-full font-display font-extrabold flex items-center justify-center transition-transform ${
+                    className={`relative rounded-full font-display font-extrabold flex items-center justify-center transition-transform ${
+                      def.isBoss ? 'w-16 h-16' : 'w-14 h-14'
+                    } ${
                       !unlocked
-                        ? 'bg-gradient-to-b from-[#D2CCC0] to-[#A79E90] border-[3px] border-[#787064] text-[#5C5449] shadow-[0_4px_0_#595249] cursor-not-allowed opacity-90'
-                        : isCurrent
-                          ? 'bg-gradient-to-b from-[#FFE684] via-[#F7B928] to-[#D98218] border-[3px] border-[#FFF6CF] ring-4 ring-[#F5BA3B]/65 text-[#4A2703] shadow-[0_5px_0_#8E4D08,0_8px_16px_rgba(74,42,8,0.35)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
-                          : completed
-                            ? 'bg-gradient-to-b from-[#FFF3C4] via-[#F6C84C] to-[#D79221] border-[3px] border-[#FFFDF8] text-[#4C2C07] shadow-[0_4px_0_#8F570C,0_5px_10px_rgba(68,42,10,0.26)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
-                            : 'bg-gradient-to-b from-[#FFFDF8] to-[#EBD9BA] border-[3px] border-[#C9913B] text-[#4A3623] shadow-[0_4px_0_#8C5E1E] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                        ? def.isBoss
+                          ? 'bg-gradient-to-b from-[#C7BA9E] to-[#98876A] border-[3px] border-[#6E5C3E] text-[#4E3F29] shadow-[0_4px_0_#4F422D] cursor-not-allowed opacity-92'
+                          : 'bg-gradient-to-b from-[#D2CCC0] to-[#A79E90] border-[3px] border-[#787064] text-[#5C5449] shadow-[0_4px_0_#595249] cursor-not-allowed opacity-90'
+                        : def.isBoss
+                          ? 'bg-gradient-to-b from-[#FFEFA2] via-[#F2B233] to-[#C87612] border-[3.5px] border-[#FFFDF8] ring-4 ring-[#F5C542]/75 text-[#472402] shadow-[0_5px_0_#7F4406,0_9px_18px_rgba(74,42,8,0.4)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                          : isCurrent
+                            ? 'bg-gradient-to-b from-[#FFE684] via-[#F7B928] to-[#D98218] border-[3px] border-[#FFF6CF] ring-4 ring-[#F5BA3B]/65 text-[#4A2703] shadow-[0_5px_0_#8E4D08,0_8px_16px_rgba(74,42,8,0.35)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                            : completed
+                              ? 'bg-gradient-to-b from-[#FFF3C4] via-[#F6C84C] to-[#D79221] border-[3px] border-[#FFFDF8] text-[#4C2C07] shadow-[0_4px_0_#8F570C,0_5px_10px_rgba(68,42,10,0.26)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                              : def.isMiniBoss
+                                ? 'bg-gradient-to-b from-[#F4EBFA] to-[#DEC9EE] border-[3px] border-[#8A63B0] text-[#4A2F66] shadow-[0_4px_0_#5E3D7D] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                                : 'bg-gradient-to-b from-[#FFFDF8] to-[#EBD9BA] border-[3px] border-[#C9913B] text-[#4A3623] shadow-[0_4px_0_#8C5E1E] cursor-pointer hover:scale-105 active:translate-y-[2px]'
                     }`}
                   >
+                    {/* Boss Crown Emblem */}
+                    {def.isBoss && (
+                      <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#4E2C04] border border-[#FFE592] text-[#FFD966] shadow-sm flex items-center">
+                        <Crown className="w-3 h-3 fill-[#FFD966]" />
+                      </span>
+                    )}
+                    {/* Mini-Boss Milestone Crest */}
+                    {!def.isBoss && def.isMiniBoss && (
+                      <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-[#8A63B0] border border-[#FFFDF8] text-white shadow-sm flex items-center justify-center">
+                        <Sparkles className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+
                     {!unlocked ? (
                       <div className="flex flex-col items-center leading-none">
                         <Lock className="w-3.5 h-3.5 text-[#524A40] mb-0.5" />

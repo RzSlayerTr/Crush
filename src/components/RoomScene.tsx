@@ -8,7 +8,8 @@ import {
   wallLeftPoint,
 } from '../game/isoLayout';
 import { MOTION_PALETTE } from '../game/motion';
-import { FurnitureSlotDef, Language, RoomDef } from '../game/types';
+import { resolveRoomSurfaces } from '../game/surfaces';
+import { FurnitureSlotDef, Language, RoomDef, RoomSurfacePref } from '../game/types';
 import { FurnitureArt } from './FurnitureArt';
 
 const ROOM_MOTES = [
@@ -24,6 +25,10 @@ interface RoomSceneProps {
   placedStyles: Record<string, number>;
   selectedSlotId: string | null;
   recentlyPlacedId: string | null;
+  surfacePref?: RoomSurfacePref;
+  photoMode?: boolean;
+  isBeforePreview?: boolean;
+  idSuffix?: string;
   onSelectSlot: (slot: FurnitureSlotDef) => void;
   onLockedSlotClick: (slot: FurnitureSlotDef) => void;
 }
@@ -39,10 +44,16 @@ export function RoomScene({
   placedStyles,
   selectedSlotId,
   recentlyPlacedId,
+  surfacePref,
+  photoMode = false,
+  isBeforePreview = false,
+  idSuffix,
   onSelectSlot,
   onLockedSlotClick,
 }: RoomSceneProps) {
   const t = getT(lang);
+  const svgKey = idSuffix ? `${room.id}-${idSuffix}` : room.id;
+  const surfaces = resolveRoomSurfaces(room, isBeforePreview ? undefined : surfacePref);
   const items = room.slotIds
     .map((id) => getFurnitureById(id))
     .filter((s): s is FurnitureSlotDef => Boolean(s))
@@ -152,8 +163,12 @@ export function RoomScene({
         }}
       />
       <div
-        key={room.id}
-        className="relative aspect-[10/9] w-full max-w-[min(100%,432px,calc((100dvh-260px-env(safe-area-inset-top)-env(safe-area-inset-bottom))*1.11))] max-h-full anim-room-enter"
+        key={svgKey}
+        className={`relative aspect-[10/9] w-full max-h-full ${
+          photoMode
+            ? 'max-w-[min(100%,468px,calc((100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))*1.11))]'
+            : 'max-w-[min(100%,432px,calc((100dvh-260px-env(safe-area-inset-top)-env(safe-area-inset-bottom))*1.11))]'
+        } ${isBeforePreview ? '' : 'anim-room-enter'}`}
       >
         <svg
           viewBox={`0 0 ${ROOM_VIEWBOX.width} ${ROOM_VIEWBOX.height}`}
@@ -162,60 +177,66 @@ export function RoomScene({
         >
           <defs>
             {/* Left wall receives warm sunlight from right-wall window */}
-            <linearGradient id={`wallL-${room.id}`} x1="1" y1="0.15" x2="0" y2="0.95">
-              <stop offset="0%" stopColor={room.wallColorA} />
-              <stop offset="65%" stopColor={room.wallColorA} />
-              <stop offset="100%" stopColor={room.wallColorB} />
+            <linearGradient id={`wallL-${svgKey}`} x1="1" y1="0.15" x2="0" y2="0.95">
+              <stop offset="0%" stopColor={surfaces.wallColorA} />
+              <stop offset="65%" stopColor={surfaces.wallColorA} />
+              <stop offset="100%" stopColor={surfaces.wallColorB} />
             </linearGradient>
             {/* Right wall sits at oblique angle to window light */}
-            <linearGradient id={`wallR-${room.id}`} x1="0" y1="0" x2="0.85" y2="1">
-              <stop offset="0%" stopColor={room.wallColorB} />
-              <stop offset="100%" stopColor="#CDBBA5" stopOpacity="0.92" />
+            <linearGradient id={`wallR-${svgKey}`} x1="0" y1="0" x2="0.85" y2="1">
+              <stop offset="0%" stopColor={surfaces.wallColorB} />
+              <stop offset="100%" stopColor={surfaces.wallColorB} stopOpacity="0.9" />
             </linearGradient>
             {/* Corner vertical ambient occlusion */}
-            <linearGradient id={`cornerAO-${room.id}`} x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={`cornerAO-${svgKey}`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="rgba(68,48,32,0)" />
               <stop offset="50%" stopColor="rgba(68,48,32,0.14)" />
               <stop offset="100%" stopColor="rgba(68,48,32,0)" />
             </linearGradient>
             {/* Rich floor gradient with warm sunlit center */}
-            <linearGradient id={`floor-${room.id}`} x1="0.1" y1="0.1" x2="0.9" y2="0.95">
-              <stop offset="0%" stopColor={room.floorColorA} />
-              <stop offset="60%" stopColor={room.floorColorA} />
-              <stop offset="100%" stopColor={room.floorColorB} />
+            <linearGradient id={`floor-${svgKey}`} x1="0.1" y1="0.1" x2="0.9" y2="0.95">
+              <stop offset="0%" stopColor={surfaces.floorColorA} />
+              <stop offset="60%" stopColor={surfaces.floorColorA} />
+              <stop offset="100%" stopColor={surfaces.floorColorB} />
             </linearGradient>
-            <linearGradient id={`floorAO-L-${room.id}`} x1="0" y1="0" x2="1" y2="0.45">
+            <linearGradient id={`floorAO-L-${svgKey}`} x1="0" y1="0" x2="1" y2="0.45">
               <stop offset="0%" stopColor="rgba(54,38,24,0.22)" />
               <stop offset="100%" stopColor="rgba(54,38,24,0)" />
             </linearGradient>
-            <linearGradient id={`floorAO-R-${room.id}`} x1="1" y1="0" x2="0" y2="0.45">
+            <linearGradient id={`floorAO-R-${svgKey}`} x1="1" y1="0" x2="0" y2="0.45">
               <stop offset="0%" stopColor="rgba(54,38,24,0.24)" />
               <stop offset="100%" stopColor="rgba(54,38,24,0)" />
             </linearGradient>
-            <linearGradient id={`sunRay-${room.id}`} x1="0.6" y1="0" x2="0.1" y2="1">
+            <linearGradient id={`sunRay-${svgKey}`} x1="0.6" y1="0" x2="0.1" y2="1">
               <stop offset="0%" stopColor="#FFFDF2" stopOpacity="0.52" />
               <stop offset="55%" stopColor="#FFF5D6" stopOpacity="0.18" />
               <stop offset="100%" stopColor="#FFF3D4" stopOpacity="0" />
             </linearGradient>
-            <radialGradient id={`sunPool-${room.id}`} cx="50%" cy="50%" r="50%">
+            <radialGradient id={`sunPool-${svgKey}`} cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#FFF9E2" stopOpacity="0.34" />
               <stop offset="100%" stopColor="#FFF9E2" stopOpacity="0" />
             </radialGradient>
-            <linearGradient id={`skyView-${room.id}`} x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={`skyView-${svgKey}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#BFE0EF" />
               <stop offset="65%" stopColor="#E6F2F0" />
               <stop offset="100%" stopColor="#D6E6CA" />
             </linearGradient>
-            <linearGradient id={`kitTile-${room.id}`} x1="1" y1="0" x2="0" y2="1">
+            <linearGradient id={`kitTile-${svgKey}`} x1="1" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#FBF8F2" stopOpacity="0.82" />
               <stop offset="62%" stopColor="#F4EFE6" stopOpacity="0.72" />
               <stop offset="100%" stopColor="#E8DFD1" stopOpacity="0.64" />
             </linearGradient>
-            <radialGradient id={`pendantPool-${room.id}`} cx="50%" cy="50%" r="50%">
+            <radialGradient id={`pendantPool-${svgKey}`} cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#FFF8E2" stopOpacity="0.28" />
               <stop offset="48%" stopColor="#5C442E" stopOpacity="0.12" />
               <stop offset="100%" stopColor="#5C442E" stopOpacity="0" />
             </radialGradient>
+            {/* Strict architectural clip for left-wall treatments so zero slats or molding poke past ceiling/floor */}
+            <clipPath id={`wallL-clip-${svgKey}`}>
+              <polygon
+                points={`${L.x},${L.y - H} ${T.x},${T.y - H} ${T.x},${T.y} ${L.x},${L.y}`}
+              />
+            </clipPath>
           </defs>
 
           {/* Architectural beveled diorama base slab */}
@@ -246,11 +267,11 @@ export function RoomScene({
           {/* Left & Right plaster walls */}
           <polygon
             points={`${L.x},${L.y - H} ${T.x},${T.y - H} ${T.x},${T.y} ${L.x},${L.y}`}
-            fill={`url(#wallL-${room.id})`}
+            fill={`url(#wallL-${svgKey})`}
           />
           <polygon
             points={`${T.x},${T.y - H} ${R.x},${R.y - H} ${R.x},${R.y} ${T.x},${T.y}`}
-            fill={`url(#wallR-${room.id})`}
+            fill={`url(#wallR-${svgKey})`}
           />
 
           {/* Soft vertical corner ambient occlusion */}
@@ -259,7 +280,7 @@ export function RoomScene({
             y={T.y - H}
             width="32"
             height={H}
-            fill={`url(#cornerAO-${room.id})`}
+            fill={`url(#cornerAO-${svgKey})`}
             pointerEvents="none"
           />
           <line
@@ -271,11 +292,12 @@ export function RoomScene({
             strokeWidth="1.6"
           />
 
-          {/* Room-specific 3D-lite architectural wall detailing */}
+          {/* Room-specific 3D-lite architectural wall detailing (strictly clipped to left wall polygon) */}
+          <g clipPath={`url(#wallL-clip-${svgKey})`}>
           {isKitchen && (
             <g>
               {/* Refined seamless running-bond ceramic backsplash aligned strictly to wallLeftPoint */}
-              <polygon points={kitTilePoly} fill={`url(#kitTile-${room.id})`} />
+              <polygon points={kitTilePoly} fill={`url(#kitTile-${svgKey})`} />
               <polygon points={kitCapShadowPoly} fill="rgba(78,58,40,0.09)" />
               <g stroke="rgba(154,136,114,0.22)" strokeWidth="0.75">
                 {kitRows.map((h) => {
@@ -446,49 +468,67 @@ export function RoomScene({
           )}
           {isSalon && (
             <g>
-              {/* Molded wainscoting wall frames with subtle bevel highlight & shadow */}
-              <polygon
-                points="46,120 94,98 94,196 46,218"
-                fill="none"
-                stroke="rgba(78,58,40,0.16)"
-                strokeWidth="2.2"
-              />
-              <polygon
-                points="48,121 92,101 92,195 48,215"
-                fill="none"
-                stroke="rgba(255,252,245,0.55)"
-                strokeWidth="1.2"
-              />
-              <polygon
-                points="108,92 184,58 184,154 108,188"
-                fill="none"
-                stroke="rgba(78,58,40,0.16)"
-                strokeWidth="2.2"
-              />
-              <polygon
-                points="110,93 182,61 182,153 110,185"
-                fill="none"
-                stroke="rgba(255,252,245,0.55)"
-                strokeWidth="1.2"
-              />
+              {/* Molded wainscoting wall frames strictly derived from wallLeftPoint */}
+              {[
+                { u0: 0.1, u1: 0.44, h0: 0.16, h1: 0.8 },
+                { u0: 0.54, u1: 0.88, h0: 0.16, h1: 0.8 },
+              ].map((panel, idx) => {
+                const outer = [
+                  wallLeftPoint(panel.u0, panel.h1),
+                  wallLeftPoint(panel.u1, panel.h1),
+                  wallLeftPoint(panel.u1, panel.h0),
+                  wallLeftPoint(panel.u0, panel.h0),
+                ]
+                  .map(fmtPt)
+                  .join(' ');
+                const inner = [
+                  wallLeftPoint(panel.u0 + 0.015, panel.h1 - 0.02),
+                  wallLeftPoint(panel.u1 - 0.015, panel.h1 - 0.02),
+                  wallLeftPoint(panel.u1 - 0.015, panel.h0 + 0.02),
+                  wallLeftPoint(panel.u0 + 0.015, panel.h0 + 0.02),
+                ]
+                  .map(fmtPt)
+                  .join(' ');
+                return (
+                  <g key={`sal-pan-${idx}`}>
+                    <polygon
+                      points={outer}
+                      fill="none"
+                      stroke="rgba(78,58,40,0.16)"
+                      strokeWidth="2.1"
+                    />
+                    <polygon
+                      points={inner}
+                      fill="none"
+                      stroke="rgba(255,252,245,0.58)"
+                      strokeWidth="1.1"
+                    />
+                  </g>
+                );
+              })}
             </g>
           )}
           {isLoft && (
             <g>
-              {/* 3D oak vertical architectural slats */}
-              {[56, 108, 160].map((x) => {
-                const yBase = 232 - ((x - 22) / 178) * 80;
+              {/* 3D oak vertical architectural slats cleanly seated between baseboard and ceiling molding */}
+              {[0.18, 0.48, 0.78].map((u) => {
+                const p0 = wallLeftPoint(u, 0.08);
+                const p1 = wallLeftPoint(u + 0.036, 0.08);
+                const p2 = wallLeftPoint(u + 0.056, 0.08);
+                const t0 = wallLeftPoint(u, 0.952);
+                const t1 = wallLeftPoint(u + 0.036, 0.952);
+                const t2 = wallLeftPoint(u + 0.056, 0.952);
                 return (
-                  <g key={x}>
+                  <g key={`loft-slat-${u}`}>
                     <polygon
-                      points={`${x},${yBase - 140} ${x + 7},${yBase - 143} ${x + 7},${yBase - 12} ${x},${yBase - 9}`}
+                      points={`${fmtPt(t0)} ${fmtPt(t1)} ${fmtPt(p1)} ${fmtPt(p0)}`}
                       fill="#C69D72"
-                      opacity="0.48"
+                      opacity="0.46"
                     />
                     <polygon
-                      points={`${x + 7},${yBase - 143} ${x + 11},${yBase - 141} ${x + 11},${yBase - 10} ${x + 7},${yBase - 12}`}
+                      points={`${fmtPt(t1)} ${fmtPt(t2)} ${fmtPt(p2)} ${fmtPt(p1)}`}
                       fill="#8E6743"
-                      opacity="0.42"
+                      opacity="0.4"
                     />
                   </g>
                 );
@@ -497,29 +537,112 @@ export function RoomScene({
           )}
           {isLibrary && (
             <g>
-              {/* Recessed walnut wall paneling */}
-              {[44, 72, 100, 128, 156].map((x) => {
-                const yBottom = 232 - ((x - 22) / 178) * 80;
+              {/* Architectural recessed walnut wainscoting with crisp chair rail molding */}
+              <polygon
+                points={[
+                  wallLeftPoint(0, 0.45),
+                  wallLeftPoint(1, 0.45),
+                  wallLeftPoint(1, 0),
+                  wallLeftPoint(0, 0),
+                ]
+                  .map(fmtPt)
+                  .join(' ')}
+                fill="rgba(128,88,54,0.11)"
+              />
+              {[0.08, 0.3, 0.52, 0.74].map((u0) => {
+                const u1 = u0 + 0.17;
+                const outer = [
+                  wallLeftPoint(u0, 0.39),
+                  wallLeftPoint(u1, 0.39),
+                  wallLeftPoint(u1, 0.12),
+                  wallLeftPoint(u0, 0.12),
+                ]
+                  .map(fmtPt)
+                  .join(' ');
+                const hi = [
+                  wallLeftPoint(u0 + 0.012, 0.375),
+                  wallLeftPoint(u1 - 0.012, 0.375),
+                  wallLeftPoint(u1 - 0.012, 0.135),
+                  wallLeftPoint(u0 + 0.012, 0.135),
+                ]
+                  .map(fmtPt)
+                  .join(' ');
                 return (
-                  <g key={x}>
+                  <g key={`lib-pan-${u0}`}>
                     <polygon
-                      points={`${x},${yBottom - 128} ${x + 18},${yBottom - 136} ${x + 18},${yBottom - 16} ${x},${yBottom - 8}`}
-                      fill="rgba(128,88,54,0.12)"
-                      stroke="rgba(96,64,38,0.14)"
-                      strokeWidth="1.1"
+                      points={outer}
+                      fill="rgba(108,74,44,0.1)"
+                      stroke="rgba(86,56,32,0.22)"
+                      strokeWidth="1.2"
+                    />
+                    <polygon
+                      points={hi}
+                      fill="none"
+                      stroke="rgba(255,248,236,0.38)"
+                      strokeWidth="0.9"
                     />
                   </g>
                 );
               })}
+              {/* Crisp beveled chair rail molding */}
+              <polygon
+                points={[
+                  wallLeftPoint(0, 0.47),
+                  wallLeftPoint(1, 0.47),
+                  wallLeftPoint(1, 0.445),
+                  wallLeftPoint(0, 0.445),
+                ]
+                  .map(fmtPt)
+                  .join(' ')}
+                fill="#C4A688"
+                opacity="0.72"
+              />
+              <line
+                x1={wallLeftPoint(0, 0.47).x.toFixed(1)}
+                y1={wallLeftPoint(0, 0.47).y.toFixed(1)}
+                x2={wallLeftPoint(1, 0.47).x.toFixed(1)}
+                y2={wallLeftPoint(1, 0.47).y.toFixed(1)}
+                stroke="rgba(255,252,245,0.65)"
+                strokeWidth="1"
+              />
             </g>
           )}
           {isBedroom && (
             <g>
-              {/* Soft sage-cream linen wainscoting behind headboard */}
-              <polygon points="36,154 192,83 192,158 36,229" fill="rgba(255,252,244,0.48)" />
-              <polygon points="36,154 192,83 192,87 36,158" fill="rgba(186,164,136,0.45)" />
+              {/* Full-width linen wainscoting strictly aligned to left wall plane with beveled top rail */}
+              <polygon
+                points={[
+                  wallLeftPoint(0, 0.44),
+                  wallLeftPoint(1, 0.44),
+                  wallLeftPoint(1, 0),
+                  wallLeftPoint(0, 0),
+                ]
+                  .map(fmtPt)
+                  .join(' ')}
+                fill="rgba(255,252,244,0.48)"
+              />
+              <polygon
+                points={[
+                  wallLeftPoint(0, 0.46),
+                  wallLeftPoint(1, 0.46),
+                  wallLeftPoint(1, 0.435),
+                  wallLeftPoint(0, 0.435),
+                ]
+                  .map(fmtPt)
+                  .join(' ')}
+                fill="rgba(186,164,136,0.52)"
+              />
+              <line
+                x1={wallLeftPoint(0, 0.46).x.toFixed(1)}
+                y1={wallLeftPoint(0, 0.46).y.toFixed(1)}
+                x2={wallLeftPoint(1, 0.46).x.toFixed(1)}
+                y2={wallLeftPoint(1, 0.46).y.toFixed(1)}
+                stroke="rgba(255,253,248,0.7)"
+                strokeWidth="1"
+              />
             </g>
           )}
+          </g>
 
           {/* Crisp beveled baseboards */}
           <polygon
@@ -548,12 +671,12 @@ export function RoomScene({
           {/* Floor plane */}
           <polygon
             points={`${L.x},${L.y} ${T.x},${T.y} ${R.x},${R.y} ${B.x},${B.y}`}
-            fill={`url(#floor-${room.id})`}
+            fill={`url(#floor-${svgKey})`}
           />
 
           {/* Isometric wood planks / travertine tiles */}
           <g
-            stroke={isSalon || isKitchen ? 'rgba(255,252,245,0.42)' : 'rgba(72,48,28,0.14)'}
+            stroke={surfaces.floorLineColor}
             strokeWidth="1.15"
           >
             {uLines.map((l) => (
@@ -570,32 +693,33 @@ export function RoomScene({
             cy="242"
             rx="94"
             ry="44"
-            fill={`url(#sunPool-${room.id})`}
+            fill={`url(#sunPool-${svgKey})`}
             pointerEvents="none"
           />
 
           {/* Soft ambient drop shadow & overhead warmth directly beneath placed pendant lamps */}
-          {placedPendants.map((p) => (
-            <ellipse
-              key={`pl-floor-${p.id}`}
-              cx={p.floorPt.x.toFixed(1)}
-              cy={p.floorPt.y.toFixed(1)}
-              rx="66"
-              ry="26"
-              fill={`url(#pendantPool-${room.id})`}
-              pointerEvents="none"
-            />
-          ))}
+          {!isBeforePreview &&
+            placedPendants.map((p) => (
+              <ellipse
+                key={`pl-floor-${p.id}`}
+                cx={p.floorPt.x.toFixed(1)}
+                cy={p.floorPt.y.toFixed(1)}
+                rx="66"
+                ry="26"
+                fill={`url(#pendantPool-${svgKey})`}
+                pointerEvents="none"
+              />
+            ))}
 
           {/* Baseboard floor ambient occlusion strips */}
           <polygon
             points={`${floorAOLeftA.x},${floorAOLeftA.y} ${floorAOLeftB.x},${floorAOLeftB.y} ${floorAOLeftC.x},${floorAOLeftC.y} ${floorAOLeftD.x},${floorAOLeftD.y}`}
-            fill={`url(#floorAO-L-${room.id})`}
+            fill={`url(#floorAO-L-${svgKey})`}
             pointerEvents="none"
           />
           <polygon
             points={`${floorAORightA.x},${floorAORightA.y} ${floorAORightB.x},${floorAORightB.y} ${floorAORightC.x},${floorAORightC.y} ${floorAORightD.x},${floorAORightD.y}`}
-            fill={`url(#floorAO-R-${room.id})`}
+            fill={`url(#floorAO-R-${svgKey})`}
             pointerEvents="none"
           />
 
@@ -612,7 +736,7 @@ export function RoomScene({
                 />
                 <polygon
                   points="225,53 359,114 359,211 225,150"
-                  fill={`url(#skyView-${room.id})`}
+                  fill={`url(#skyView-${svgKey})`}
                 />
                 {/* Distant botanical garden silhouette */}
                 <path
@@ -704,7 +828,7 @@ export function RoomScene({
                 />
                 <polygon
                   points="225,150 359,211 218,308 112,258"
-                  fill={`url(#sunRay-${room.id})`}
+                  fill={`url(#sunRay-${svgKey})`}
                   className="anim-room-sunray"
                   pointerEvents="none"
                 />
@@ -721,7 +845,7 @@ export function RoomScene({
                 {/* Recessed inner window pane */}
                 <polygon
                   points="255,75 345,116 345,196 255,155"
-                  fill={`url(#skyView-${room.id})`}
+                  fill={`url(#skyView-${svgKey})`}
                 />
                 {/* Distant garden & sun */}
                 <path
@@ -809,7 +933,7 @@ export function RoomScene({
                 )}
                 <polygon
                   points="255,155 345,196 230,292 142,252"
-                  fill={`url(#sunRay-${room.id})`}
+                  fill={`url(#sunRay-${svgKey})`}
                   className="anim-room-sunray"
                   pointerEvents="none"
                 />
@@ -832,158 +956,164 @@ export function RoomScene({
         </svg>
 
         {/* Subtle sunlit ambient dust motes */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-[5]">
-          {ROOM_MOTES.map((m, idx) => (
-            <span
-              key={idx}
-              className="absolute rounded-full anim-dust-float"
-              style={{
-                left: m.left,
-                top: m.top,
-                width: `${m.size}px`,
-                height: `${m.size}px`,
-                backgroundColor: MOTION_PALETTE.sparkCream,
-                opacity: 0.45,
-                ['--dur' as string]: m.dur,
-                ['--delay' as string]: m.delay,
-              }}
-            />
-          ))}
-        </div>
+        {!isBeforePreview && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-[5]">
+            {ROOM_MOTES.map((m, idx) => (
+              <span
+                key={idx}
+                className="absolute rounded-full anim-dust-float"
+                style={{
+                  left: m.left,
+                  top: m.top,
+                  width: `${m.size}px`,
+                  height: `${m.size}px`,
+                  backgroundColor: MOTION_PALETTE.sparkCream,
+                  opacity: 0.45,
+                  ['--dur' as string]: m.dur,
+                  ['--delay' as string]: m.delay,
+                }}
+              />
+            ))}
+          </div>
+        )}
 
         {/* Placed Furniture Layers using strict isoLayout anchors + depth sorting */}
-        <div className="absolute inset-0 pointer-events-none">
-          {items.map(({ slot, placement }) => {
-            const styleIdx = placedStyles[slot.id];
-            if (styleIdx === undefined) return null;
-            const chosenStyle = slot.styles[styleIdx] ?? slot.styles[0];
-            const isRecent = recentlyPlacedId === slot.id;
+        {!isBeforePreview && (
+          <div className="absolute inset-0 pointer-events-none">
+            {items.map(({ slot, placement }) => {
+              const styleIdx = placedStyles[slot.id];
+              if (styleIdx === undefined) return null;
+              const chosenStyle = slot.styles[styleIdx] ?? slot.styles[0];
+              const isRecent = recentlyPlacedId === slot.id;
 
-            const aspectRatio =
-              placement.surfaceType === 'floor'
-                ? 'xMidYMax meet'
-                : placement.surfaceType === 'ceiling'
-                  ? 'xMidYMin meet'
-                  : 'xMidYMid meet';
-            const showDustPuff =
-              isRecent && (placement.surfaceType === 'floor' || placement.surfaceType === 'rug');
+              const aspectRatio =
+                placement.surfaceType === 'floor'
+                  ? 'xMidYMax meet'
+                  : placement.surfaceType === 'ceiling'
+                    ? 'xMidYMin meet'
+                    : 'xMidYMid meet';
+              const showDustPuff =
+                isRecent && (placement.surfaceType === 'floor' || placement.surfaceType === 'rug');
 
-            return (
-              <div
-                key={`art-${slot.id}`}
-                style={{
-                  left: `${placement.leftPct}%`,
-                  top: `${placement.topPct}%`,
-                  width: `${placement.widthPct}%`,
-                  height: `${placement.heightPct}%`,
-                  zIndex: placement.zIndex,
-                  transform: placement.transform,
-                  transformOrigin: placement.transformOrigin,
-                  isolation: 'isolate',
-                }}
-                className="absolute flex items-end justify-center"
-              >
-                {showDustPuff && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 bottom-[4%] w-[68%] h-[22%] rounded-full anim-room-puff"
-                    style={{
-                      background: `radial-gradient(ellipse at center, ${MOTION_PALETTE.sparkCream}CC 0%, ${MOTION_PALETTE.dustOat}99 52%, transparent 80%)`,
-                    }}
-                  />
-                )}
-                <div
-                  style={{ transformOrigin: placement.transformOrigin }}
-                  className={`relative w-full h-full ${isRecent ? 'anim-furniture-pop' : ''}`}
-                >
-                  <FurnitureArt
-                    kind={slot.kind}
-                    style={chosenStyle}
-                    preserveAspectRatio={aspectRatio}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Interactive Hotspots Layer (exact anchored centroids, >=44px touch targets) */}
-        <div className="absolute inset-0" style={{ zIndex: 45 }}>
-          {items.map(({ slot, placement }) => {
-            const isPlaced = placedStyles[slot.id] !== undefined;
-            const isDiscovered = discoveredIds.has(slot.id);
-            const isSelected = selectedSlotId === slot.id;
-            const isRug = slot.kind === 'rug' || slot.kind === 'statement_rug';
-            const badgeTopPct =
-              isRug && !isPlaced ? placement.hotspotTopPct + 6 : placement.hotspotTopPct;
-
-            if (isPlaced) {
               return (
-                <button
-                  key={`slot-${slot.id}`}
-                  type="button"
-                  data-testid={`hotspot-placed-${slot.id}`}
-                  aria-label={`${t.restyleHint}: ${slot.name[lang]}`}
-                  onClick={() => onSelectSlot(slot)}
+                <div
+                  key={`art-${slot.id}`}
                   style={{
                     left: `${placement.leftPct}%`,
-                    top: `${placement.hotspotTopPct}%`,
-                    transform: 'translate(-50%, -50%)',
+                    top: `${placement.topPct}%`,
+                    width: `${placement.widthPct}%`,
+                    height: `${placement.heightPct}%`,
+                    zIndex: placement.zIndex,
+                    transform: placement.transform,
+                    transformOrigin: placement.transformOrigin,
+                    isolation: 'isolate',
                   }}
-                  className={`absolute w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#3D7A55] ${
-                    isSelected
-                      ? 'bg-[#3D7A55]/92 text-white shadow-lg ring-4 ring-[#FFFDF8]/85'
-                      : 'bg-transparent hover:bg-[#FFFDF8]/58 text-transparent hover:text-[#4B3A2C]'
-                  }`}
+                  className="absolute flex items-end justify-center"
                 >
-                  <Sparkles className="w-4 h-4" />
-                </button>
+                  {showDustPuff && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 bottom-[4%] w-[68%] h-[22%] rounded-full anim-room-puff"
+                      style={{
+                        background: `radial-gradient(ellipse at center, ${MOTION_PALETTE.sparkCream}CC 0%, ${MOTION_PALETTE.dustOat}99 52%, transparent 80%)`,
+                      }}
+                    />
+                  )}
+                  <div
+                    style={{ transformOrigin: placement.transformOrigin }}
+                    className={`relative w-full h-full ${isRecent ? 'anim-furniture-pop' : ''}`}
+                  >
+                    <FurnitureArt
+                      kind={slot.kind}
+                      style={chosenStyle}
+                      preserveAspectRatio={aspectRatio}
+                    />
+                  </div>
+                </div>
               );
-            }
+            })}
+          </div>
+        )}
 
-            if (isDiscovered) {
+        {/* Interactive Hotspots Layer (exact anchored centroids, >=44px touch targets) */}
+        {!photoMode && !isBeforePreview && (
+          <div className="absolute inset-0" style={{ zIndex: 45 }}>
+            {items.map(({ slot, placement }) => {
+              const isPlaced = placedStyles[slot.id] !== undefined;
+              const isDiscovered = discoveredIds.has(slot.id);
+              const isSelected = selectedSlotId === slot.id;
+              const isRug = slot.kind === 'rug' || slot.kind === 'statement_rug';
+              const badgeTopPct =
+                isRug && !isPlaced ? placement.hotspotTopPct + 6 : placement.hotspotTopPct;
+
+              if (isPlaced) {
+                return (
+                  <button
+                    key={`slot-${slot.id}`}
+                    type="button"
+                    data-testid={`hotspot-placed-${slot.id}`}
+                    aria-label={`${t.restyleHint}: ${slot.name[lang]}`}
+                    onClick={() => onSelectSlot(slot)}
+                    style={{
+                      left: `${placement.leftPct}%`,
+                      top: `${placement.hotspotTopPct}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className={`absolute w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#3D7A55] ${
+                      isSelected
+                        ? 'bg-[#3D7A55]/92 text-white shadow-lg ring-4 ring-[#FFFDF8]/85'
+                        : 'bg-transparent hover:bg-[#FFFDF8]/58 text-transparent hover:text-[#4B3A2C]'
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                  </button>
+                );
+              }
+
+              if (isDiscovered) {
+                return (
+                  <button
+                    key={`slot-${slot.id}`}
+                    type="button"
+                    data-testid={`hotspot-ready-${slot.id}`}
+                    aria-label={slot.name[lang]}
+                    onClick={() => onSelectSlot(slot)}
+                    style={{
+                      left: `${placement.leftPct}%`,
+                      top: `${badgeTopPct}%`,
+                    }}
+                    className={`absolute w-11 h-11 rounded-full bg-[#479469] text-[#FFFDF8] border-[2.5px] border-[#FFFDF8] shadow-[0_6px_16px_rgba(45,96,65,0.44)] flex items-center justify-center cursor-pointer active:opacity-90 focus-visible:outline-2 focus-visible:outline-[#265239] ${
+                      isSelected ? 'ring-4 ring-[#B9DFC6]' : 'anim-hotspot-pulse'
+                    }`}
+                  >
+                    <Plus className="w-5 h-5 stroke-[2.8]" />
+                  </button>
+                );
+              }
+
               return (
                 <button
                   key={`slot-${slot.id}`}
                   type="button"
-                  data-testid={`hotspot-ready-${slot.id}`}
-                  aria-label={slot.name[lang]}
-                  onClick={() => onSelectSlot(slot)}
+                  data-testid={`hotspot-locked-${slot.id}`}
+                  aria-label={formatStr(t.foundInLevel, {
+                    name: slot.name[lang],
+                    lvl: slot.foundInLevel,
+                  })}
+                  onClick={() => onLockedSlotClick(slot)}
                   style={{
                     left: `${placement.leftPct}%`,
                     top: `${badgeTopPct}%`,
+                    transform: 'translate(-50%, -50%)',
                   }}
-                  className={`absolute w-11 h-11 rounded-full bg-[#479469] text-[#FFFDF8] border-[2.5px] border-[#FFFDF8] shadow-[0_6px_16px_rgba(45,96,65,0.44)] flex items-center justify-center cursor-pointer active:opacity-90 focus-visible:outline-2 focus-visible:outline-[#265239] ${
-                    isSelected ? 'ring-4 ring-[#B9DFC6]' : 'anim-hotspot-pulse'
-                  }`}
+                  className="absolute w-9 h-9 rounded-full bg-[#FFFDF8]/88 border border-[#A89681] text-[#6F5C4A] shadow-sm flex items-center justify-center cursor-pointer hover:bg-[#FFFDF8] hover:text-[#3A2F26] transition-colors"
                 >
-                  <Plus className="w-5 h-5 stroke-[2.8]" />
+                  <Lock className="w-3.5 h-3.5" />
                 </button>
               );
-            }
-
-            return (
-              <button
-                key={`slot-${slot.id}`}
-                type="button"
-                data-testid={`hotspot-locked-${slot.id}`}
-                aria-label={formatStr(t.foundInLevel, {
-                  name: slot.name[lang],
-                  lvl: slot.foundInLevel,
-                })}
-                onClick={() => onLockedSlotClick(slot)}
-                style={{
-                  left: `${placement.leftPct}%`,
-                  top: `${badgeTopPct}%`,
-                  transform: 'translate(-50%, -50%)',
-                }}
-                className="absolute w-9 h-9 rounded-full bg-[#FFFDF8]/88 border border-[#A89681] text-[#6F5C4A] shadow-sm flex items-center justify-center cursor-pointer hover:bg-[#FFFDF8] hover:text-[#3A2F26] transition-colors"
-              >
-                <Lock className="w-3.5 h-3.5" />
-              </button>
-            );
-          })}
-        </div>
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

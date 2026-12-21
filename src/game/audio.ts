@@ -435,8 +435,48 @@ class GameAudio {
     this.tone(320, 0.09, 'sine', 0.04, 0.05, 260);
   }
 
+  public playBombBlast(): void {
+    this.tone(130, 0.24, 'sawtooth', 0.11, 0, 52);
+    this.tone(260, 0.18, 'triangle', 0.09, 0.02, 88);
+    this.tone(540, 0.14, 'sine', 0.06, 0.05, 210);
+  }
+
+  public playFrostCrack(): void {
+    this.tone(1180, 0.08, 'triangle', 0.07, 0, 1720);
+    this.tone(1520, 0.1, 'sine', 0.06, 0.03, 980);
+  }
+
+  public playDeliveryCollect(): void {
+    this.tone(587.33, 0.14, 'sine', 0.1, 0, 880);
+    this.tone(880, 0.2, 'triangle', 0.09, 0.06, 1174.66);
+  }
+
+  public playBossFanfare(): void {
+    const notes = [392.0, 493.88, 587.33, 783.99];
+    notes.forEach((n, i) => {
+      this.tone(n, 0.24, 'triangle', 0.09, i * 0.07, n * 1.02);
+    });
+  }
+
+  public playMilestoneClaim(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, i) => {
+      this.tone(n, 0.28, 'sine', 0.09, i * 0.055);
+    });
+  }
+
   public playUiToggle(): void {
     this.tone(620, 0.07, 'sine', 0.06, 0, 760);
+  }
+
+  public playIvyClear(): void {
+    this.tone(520, 0.09, 'triangle', 0.07, 0, 780);
+    this.tone(740, 0.11, 'sine', 0.05, 0.03, 980);
+  }
+
+  public playIvySpread(): void {
+    this.tone(260, 0.14, 'triangle', 0.06, 0, 195);
+    this.tone(195, 0.16, 'sine', 0.05, 0.06, 165);
   }
 }
 

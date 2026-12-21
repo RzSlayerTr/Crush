@@ -10,6 +10,8 @@ import {
   GemColor,
   Language,
   LevelDef,
+  LevelObjective,
+  LevelObjectiveProgress,
   MatchGroup,
   SpecialType,
   StoneState,
@@ -107,7 +109,7 @@ export function findMatches(
     let c = 0;
     while (c < cols) {
       const tile = grid[r][c];
-      if (!tile || tile.special === 'rainbow') {
+      if (!tile || tile.special === 'rainbow' || tile.isCollectible) {
         c++;
         continue;
       }
@@ -116,6 +118,7 @@ export function findMatches(
         end < cols &&
         grid[r][end] &&
         grid[r][end]!.special !== 'rainbow' &&
+        !grid[r][end]!.isCollectible &&
         grid[r][end]!.color === tile.color
       ) {
         end++;
@@ -135,7 +138,7 @@ export function findMatches(
     let r = 0;
     while (r < rows) {
       const tile = grid[r][c];
-      if (!tile || tile.special === 'rainbow') {
+      if (!tile || tile.special === 'rainbow' || tile.isCollectible) {
         r++;
         continue;
       }
@@ -144,6 +147,7 @@ export function findMatches(
         end < rows &&
         grid[end][c] &&
         grid[end][c]!.special !== 'rainbow' &&
+        !grid[end][c]!.isCollectible &&
         grid[end][c]!.color === tile.color
       ) {
         end++;
@@ -212,8 +216,10 @@ export function findMatches(
     const orientation: 'h' | 'v' | 'cluster' = hasH && hasV ? 'cluster' : hasH ? 'h' : 'v';
 
     let spawnSpecial: SpecialType = 'none';
-    if (maxRunLen >= 5 || (hasH && hasV && cells.length >= 5)) {
+    if (maxRunLen >= 5) {
       spawnSpecial = 'rainbow';
+    } else if (hasH && hasV && cells.length >= 5) {
+      spawnSpecial = 'bomb';
     } else if (maxRunLen === 4) {
       spawnSpecial = orientation === 'h' ? 'line_h' : 'line_v';
     }
@@ -242,7 +248,7 @@ export function findMostCommonColor(grid: (Tile | null)[][]): GemColor {
   const counts = new Map<GemColor, number>();
   for (const row of grid) {
     for (const tile of row) {
-      if (tile && tile.special !== 'rainbow') {
+      if (tile && tile.special !== 'rainbow' && !tile.isCollectible) {
         counts.set(tile.color, (counts.get(tile.color) ?? 0) + 1);
       }
     }
@@ -265,12 +271,14 @@ export function expandSpecialClears(
 ): {
   clearedKeys: Set<string>;
   beams: Array<{ type: 'row' | 'col'; index: number; color: GemColor }>;
+  bombs: Array<{ row: number; col: number; color: GemColor }>;
 } {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   const cleared = new Set<string>(initialKeys);
   const triggered = new Set<string>();
   const beams: Array<{ type: 'row' | 'col'; index: number; color: GemColor }> = [];
+  const bombs: Array<{ row: number; col: number; color: GemColor }> = [];
   const queue = Array.from(initialKeys);
 
   while (queue.length > 0) {
@@ -278,13 +286,15 @@ export function expandSpecialClears(
     if (triggered.has(key)) continue;
     const { row, col } = parseCellKey(key);
     const tile = grid[row]?.[col];
-    if (!tile || tile.special === 'none') continue;
+    if (!tile || tile.special === 'none' || tile.isCollectible) continue;
 
     triggered.add(key);
 
     if (tile.special === 'line_h') {
       beams.push({ type: 'row', index: row, color: tile.color });
       for (let c = 0; c < cols; c++) {
+        const target = grid[row]?.[c];
+        if (target?.isCollectible) continue;
         const k = cellKey(row, c);
         if (!cleared.has(k)) {
           cleared.add(k);
@@ -294,10 +304,28 @@ export function expandSpecialClears(
     } else if (tile.special === 'line_v') {
       beams.push({ type: 'col', index: col, color: tile.color });
       for (let r = 0; r < rows; r++) {
+        const target = grid[r]?.[col];
+        if (target?.isCollectible) continue;
         const k = cellKey(r, col);
         if (!cleared.has(k)) {
           cleared.add(k);
           queue.push(k);
+        }
+      }
+    } else if (tile.special === 'bomb') {
+      bombs.push({ row, col, color: tile.color });
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = row + dr;
+          const nc = col + dc;
+          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+          const target = grid[nr]?.[nc];
+          if (target?.isCollectible) continue;
+          const k = cellKey(nr, nc);
+          if (!cleared.has(k)) {
+            cleared.add(k);
+            queue.push(k);
+          }
         }
       }
     } else if (tile.special === 'rainbow') {
@@ -305,7 +333,7 @@ export function expandSpecialClears(
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const t = grid[r][c];
-          if (t && t.color === targetColor) {
+          if (t && !t.isCollectible && t.color === targetColor) {
             const k = cellKey(r, c);
             if (!cleared.has(k)) {
               cleared.add(k);
@@ -317,7 +345,7 @@ export function expandSpecialClears(
     }
   }
 
-  return { clearedKeys: cleared, beams };
+  return { clearedKeys: cleared, beams, bombs };
 }
 
 export function getSpecialSwapBlast(
@@ -328,17 +356,21 @@ export function getSpecialSwapBlast(
 ): {
   clearedKeys: Set<string>;
   beams: Array<{ type: 'row' | 'col'; index: number; color: GemColor }>;
+  bombs: Array<{ row: number; col: number; color: GemColor }>;
   comboLabel: string;
 } | null {
   const t = getT(lang);
   const tileA = grid[a.row]?.[a.col];
   const tileB = grid[b.row]?.[b.col];
   if (!tileA || !tileB) return null;
+  if (tileA.isCollectible || tileB.isCollectible) return null;
 
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   const aIsRainbow = tileA.special === 'rainbow';
   const bIsRainbow = tileB.special === 'rainbow';
+  const aIsBomb = tileA.special === 'bomb';
+  const bIsBomb = tileB.special === 'bomb';
   const aIsLine = tileA.special === 'line_h' || tileA.special === 'line_v';
   const bIsLine = tileB.special === 'line_h' || tileB.special === 'line_v';
 
@@ -346,6 +378,7 @@ export function getSpecialSwapBlast(
     const all = new Set<string>();
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
+        if (grid[r]?.[c]?.isCollectible) continue;
         all.add(cellKey(r, c));
       }
     }
@@ -355,7 +388,38 @@ export function getSpecialSwapBlast(
         { type: 'row', index: b.row, color: 'amethyst' },
         { type: 'col', index: b.col, color: 'sapphire' },
       ],
+      bombs: [{ row: b.row, col: b.col, color: 'amber' }],
       comboLabel: t.specialGrandDesign,
+    };
+  }
+
+  if ((aIsRainbow && bIsBomb) || (bIsRainbow && aIsBomb)) {
+    const targetColor = aIsBomb ? tileA.color : tileB.color;
+    const seeds = new Set<string>([cellKey(a.row, a.col), cellKey(b.row, b.col)]);
+    const extraBombs: Array<{ row: number; col: number; color: GemColor }> = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = grid[r]?.[c];
+        if (cell && !cell.isCollectible && cell.color === targetColor) {
+          extraBombs.push({ row: r, col: c, color: targetColor });
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = r + dr;
+              const nc = c + dc;
+              if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+              if (grid[nr]?.[nc]?.isCollectible) continue;
+              seeds.add(cellKey(nr, nc));
+            }
+          }
+        }
+      }
+    }
+    const expanded = expandSpecialClears(grid, seeds, targetColor);
+    return {
+      clearedKeys: expanded.clearedKeys,
+      beams: expanded.beams,
+      bombs: [...extraBombs, ...expanded.bombs],
+      comboLabel: t.specialBombStorm,
     };
   }
 
@@ -368,8 +432,8 @@ export function getSpecialSwapBlast(
     ];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const t = grid[r][c];
-        if (t && (t.color === targetColor || r === b.row || c === b.col)) {
+        const cell = grid[r][c];
+        if (cell && !cell.isCollectible && (cell.color === targetColor || r === b.row || c === b.col)) {
           seeds.add(cellKey(r, c));
         }
       }
@@ -378,6 +442,7 @@ export function getSpecialSwapBlast(
     return {
       clearedKeys: expanded.clearedKeys,
       beams: [...beams, ...expanded.beams],
+      bombs: expanded.bombs,
       comboLabel: t.specialStyleSweep,
     };
   }
@@ -387,8 +452,8 @@ export function getSpecialSwapBlast(
     const seeds = new Set<string>([cellKey(a.row, a.col), cellKey(b.row, b.col)]);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const t = grid[r][c];
-        if (t && t.color === targetColor) {
+        const cell = grid[r][c];
+        if (cell && !cell.isCollectible && cell.color === targetColor) {
           seeds.add(cellKey(r, c));
         }
       }
@@ -397,14 +462,69 @@ export function getSpecialSwapBlast(
     return {
       clearedKeys: expanded.clearedKeys,
       beams: expanded.beams,
+      bombs: expanded.bombs,
       comboLabel: t.specialDecorBurst,
+    };
+  }
+
+  if (aIsBomb && bIsBomb) {
+    const seeds = new Set<string>([cellKey(a.row, a.col), cellKey(b.row, b.col)]);
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        const nr = b.row + dr;
+        const nc = b.col + dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        if (grid[nr]?.[nc]?.isCollectible) continue;
+        seeds.add(cellKey(nr, nc));
+      }
+    }
+    const expanded = expandSpecialClears(grid, seeds);
+    return {
+      clearedKeys: expanded.clearedKeys,
+      beams: expanded.beams,
+      bombs: [{ row: b.row, col: b.col, color: tileB.color }, ...expanded.bombs],
+      comboLabel: t.specialMegaBomb,
+    };
+  }
+
+  if ((aIsBomb && bIsLine) || (bIsBomb && aIsLine)) {
+    const seeds = new Set<string>([cellKey(a.row, a.col), cellKey(b.row, b.col)]);
+    const crossBeams: Array<{ type: 'row' | 'col'; index: number; color: GemColor }> = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      const rr = b.row + dr;
+      if (rr >= 0 && rr < rows) {
+        crossBeams.push({ type: 'row', index: rr, color: tileB.color });
+        for (let c = 0; c < cols; c++) {
+          if (!grid[rr]?.[c]?.isCollectible) seeds.add(cellKey(rr, c));
+        }
+      }
+    }
+    for (let dc = -1; dc <= 1; dc++) {
+      const cc = b.col + dc;
+      if (cc >= 0 && cc < cols) {
+        crossBeams.push({ type: 'col', index: cc, color: tileA.color });
+        for (let r = 0; r < rows; r++) {
+          if (!grid[r]?.[cc]?.isCollectible) seeds.add(cellKey(r, cc));
+        }
+      }
+    }
+    const expanded = expandSpecialClears(grid, seeds);
+    return {
+      clearedKeys: expanded.clearedKeys,
+      beams: [...crossBeams, ...expanded.beams],
+      bombs: [{ row: b.row, col: b.col, color: tileB.color }, ...expanded.bombs],
+      comboLabel: t.specialGiantCross,
     };
   }
 
   if (aIsLine && bIsLine) {
     const seeds = new Set<string>([cellKey(a.row, a.col), cellKey(b.row, b.col)]);
-    for (let c = 0; c < cols; c++) seeds.add(cellKey(b.row, c));
-    for (let r = 0; r < rows; r++) seeds.add(cellKey(r, b.col));
+    for (let c = 0; c < cols; c++) {
+      if (!grid[b.row]?.[c]?.isCollectible) seeds.add(cellKey(b.row, c));
+    }
+    for (let r = 0; r < rows; r++) {
+      if (!grid[r]?.[b.col]?.isCollectible) seeds.add(cellKey(r, b.col));
+    }
     const expanded = expandSpecialClears(grid, seeds);
     return {
       clearedKeys: expanded.clearedKeys,
@@ -413,6 +533,7 @@ export function getSpecialSwapBlast(
         { type: 'col', index: b.col, color: tileB.color },
         ...expanded.beams,
       ],
+      bombs: expanded.bombs,
       comboLabel: t.specialRoomSweep,
     };
   }
@@ -557,14 +678,322 @@ export function createInitialStones(level: LevelDef): StoneState[] {
   }));
 }
 
+export function createInitialFrost(
+  level: Pick<LevelDef, 'rows' | 'cols' | 'frost' | 'holes'>
+): number[][] {
+  const frostGrid: number[][] = Array.from({ length: level.rows }, () =>
+    Array.from({ length: level.cols }, () => 0)
+  );
+  const holeSet = buildHoleSet(level);
+  for (const f of level.frost ?? []) {
+    if (
+      f.row >= 0 &&
+      f.row < level.rows &&
+      f.col >= 0 &&
+      f.col < level.cols &&
+      !holeSet.has(cellKey(f.row, f.col))
+    ) {
+      frostGrid[f.row][f.col] = Math.max(1, Math.min(2, f.hp));
+    }
+  }
+  return frostGrid;
+}
+
+export function applyFrostDamage(
+  frostGrid: number[][],
+  damagedKeys: Set<string>
+): {
+  nextFrost: number[][];
+  crackedCoords: CellCoord[];
+  clearedCoords: CellCoord[];
+} {
+  if (frostGrid.length === 0 || damagedKeys.size === 0) {
+    return { nextFrost: frostGrid, crackedCoords: [], clearedCoords: [] };
+  }
+  let changed = false;
+  const crackedCoords: CellCoord[] = [];
+  const clearedCoords: CellCoord[] = [];
+  const nextFrost = frostGrid.map((row) => [...row]);
+
+  for (const key of damagedKeys) {
+    const { row, col } = parseCellKey(key);
+    const hp = nextFrost[row]?.[col] ?? 0;
+    if (hp > 0) {
+      changed = true;
+      nextFrost[row][col] = hp - 1;
+      if (hp - 1 <= 0) {
+        clearedCoords.push({ row, col });
+      } else {
+        crackedCoords.push({ row, col });
+      }
+    }
+  }
+
+  return {
+    nextFrost: changed ? nextFrost : frostGrid,
+    crackedCoords,
+    clearedCoords,
+  };
+}
+
+export function createInitialIvy(
+  level: Pick<LevelDef, 'rows' | 'cols' | 'ivy' | 'holes'>
+): number[][] {
+  const ivyGrid: number[][] = Array.from({ length: level.rows }, () =>
+    Array.from({ length: level.cols }, () => 0)
+  );
+  const holeSet = buildHoleSet(level);
+  for (const cell of level.ivy ?? []) {
+    if (
+      cell.row >= 0 &&
+      cell.row < level.rows &&
+      cell.col >= 0 &&
+      cell.col < level.cols &&
+      !holeSet.has(cellKey(cell.row, cell.col))
+    ) {
+      ivyGrid[cell.row][cell.col] = 1;
+    }
+  }
+  return ivyGrid;
+}
+
+export function countIvyCells(ivyGrid: number[][] | undefined): number {
+  if (!ivyGrid || ivyGrid.length === 0) return 0;
+  let total = 0;
+  for (const row of ivyGrid) {
+    for (const v of row) {
+      if (v > 0) total++;
+    }
+  }
+  return total;
+}
+
+export function applyIvyDamage(
+  ivyGrid: number[][],
+  clearedKeys: Set<string>
+): {
+  nextIvy: number[][];
+  clearedCoords: CellCoord[];
+} {
+  if (ivyGrid.length === 0 || clearedKeys.size === 0) {
+    return { nextIvy: ivyGrid, clearedCoords: [] };
+  }
+  let changed = false;
+  const clearedCoords: CellCoord[] = [];
+  const nextIvy = ivyGrid.map((row) => [...row]);
+
+  for (const key of clearedKeys) {
+    const { row, col } = parseCellKey(key);
+    if ((nextIvy[row]?.[col] ?? 0) > 0) {
+      nextIvy[row][col] = 0;
+      clearedCoords.push({ row, col });
+      changed = true;
+    }
+  }
+
+  return {
+    nextIvy: changed ? nextIvy : ivyGrid,
+    clearedCoords,
+  };
+}
+
+/**
+ * Spreads botanical Ivy to 1 random orthogonally adjacent open playable cell.
+ * Caps total coverage at 45% of playable cells so boards never soft-lock.
+ */
+export function spreadIvy(
+  ivyGrid: number[][],
+  blockedSet: Set<string>,
+  crates: CrateState[],
+  grid: (Tile | null)[][],
+  rng: () => number = Math.random
+): {
+  nextIvy: number[][];
+  spreadCoord: CellCoord | null;
+} {
+  const rows = ivyGrid.length;
+  const cols = ivyGrid[0]?.length ?? 0;
+  if (rows === 0 || cols === 0) {
+    return { nextIvy: ivyGrid, spreadCoord: null };
+  }
+
+  const currentCount = countIvyCells(ivyGrid);
+  if (currentCount === 0) {
+    return { nextIvy: ivyGrid, spreadCoord: null };
+  }
+
+  let playableCount = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!blockedSet.has(cellKey(r, c))) playableCount++;
+    }
+  }
+  const maxIvy = Math.max(1, Math.floor(playableCount * 0.45));
+  if (currentCount >= maxIvy) {
+    return { nextIvy: ivyGrid, spreadCoord: null };
+  }
+
+  const activeCrateKeys = new Set(
+    crates.filter((cr) => !cr.opened).map((cr) => cellKey(cr.row, cr.col))
+  );
+  const candidateMap = new Map<string, CellCoord>();
+  const dirs = [
+    { dr: -1, dc: 0 },
+    { dr: 1, dc: 0 },
+    { dr: 0, dc: -1 },
+    { dr: 0, dc: 1 },
+  ];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if ((ivyGrid[r]?.[c] ?? 0) <= 0) continue;
+      for (const { dr, dc } of dirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        if ((ivyGrid[nr]?.[nc] ?? 0) > 0) continue;
+        const nk = cellKey(nr, nc);
+        if (blockedSet.has(nk)) continue;
+        if (activeCrateKeys.has(nk)) continue;
+        const tile = grid[nr]?.[nc];
+        if (tile?.isCollectible) continue;
+        candidateMap.set(nk, { row: nr, col: nc });
+      }
+    }
+  }
+
+  const candidates = Array.from(candidateMap.values());
+  if (candidates.length === 0) {
+    return { nextIvy: ivyGrid, spreadCoord: null };
+  }
+
+  const pick = candidates[Math.floor(rng() * candidates.length)];
+  const nextIvy = ivyGrid.map((row) => [...row]);
+  nextIvy[pick.row][pick.col] = 1;
+  return { nextIvy, spreadCoord: pick };
+}
+
+export function getDeliveryExitCells(
+  level: Pick<LevelDef, 'rows' | 'cols' | 'holes' | 'deliveryCols'>,
+  stones: StoneState[] = []
+): CellCoord[] {
+  if (!level.deliveryCols || level.deliveryCols.length === 0) return [];
+  const holeSet = buildHoleSet(level);
+  const stoneKeys = new Set(stones.filter((s) => !s.cleared).map((s) => cellKey(s.row, s.col)));
+  const exits: CellCoord[] = [];
+
+  for (const c of level.deliveryCols) {
+    if (c < 0 || c >= level.cols) continue;
+    for (let r = level.rows - 1; r >= 0; r--) {
+      const k = cellKey(r, c);
+      if (!holeSet.has(k) && !stoneKeys.has(k)) {
+        exits.push({ row: r, col: c });
+        break;
+      }
+    }
+  }
+  return exits;
+}
+
+export function collectDeliveryItems(
+  grid: (Tile | null)[][],
+  level: Pick<LevelDef, 'rows' | 'cols' | 'holes' | 'deliveryCols'>,
+  stones: StoneState[] = []
+): {
+  grid: (Tile | null)[][];
+  collectedCount: number;
+  collectedCoords: CellCoord[];
+} {
+  const exits = getDeliveryExitCells(level, stones);
+  if (exits.length === 0) {
+    return { grid, collectedCount: 0, collectedCoords: [] };
+  }
+
+  const collectedCoords: CellCoord[] = [];
+  let nextGrid: (Tile | null)[][] | null = null;
+
+  for (const exit of exits) {
+    const tile = grid[exit.row]?.[exit.col];
+    if (tile?.isCollectible) {
+      if (!nextGrid) nextGrid = cloneGrid(grid);
+      nextGrid[exit.row][exit.col] = null;
+      collectedCoords.push(exit);
+    }
+  }
+
+  return {
+    grid: nextGrid ?? grid,
+    collectedCount: collectedCoords.length,
+    collectedCoords,
+  };
+}
+
+export function countCollectiblesOnBoard(grid: (Tile | null)[][]): number {
+  let count = 0;
+  for (const row of grid) {
+    for (const tile of row) {
+      if (tile?.isCollectible) count++;
+    }
+  }
+  return count;
+}
+
+export function spawnDeliveryCollectible(
+  grid: (Tile | null)[][],
+  blockedSet: Set<string>,
+  rng: () => number = Math.random
+): (Tile | null)[][] {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const candidateCols: Array<{ row: number; col: number }> = [];
+
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) {
+      const k = cellKey(r, c);
+      if (blockedSet.has(k)) continue;
+      const cell = grid[r]?.[c];
+      if (cell && !cell.isCollectible && cell.special === 'none' && (cell.chainHp ?? 0) === 0) {
+        candidateCols.push({ row: r, col: c });
+      }
+      break;
+    }
+  }
+
+  if (candidateCols.length === 0) return grid;
+  const pick = candidateCols[Math.floor(rng() * candidateCols.length)];
+  const next = cloneGrid(grid);
+  next[pick.row][pick.col] = {
+    id: allocTileId(),
+    color: 'amber',
+    special: 'none',
+    isCollectible: true,
+    isNew: true,
+    fallDistance: 1,
+    chainHp: 0,
+  };
+  return next;
+}
+
 export function createInitialGrid(
-  level: Pick<LevelDef, 'rows' | 'cols' | 'numColors' | 'holes' | 'stones' | 'chains'>,
+  level: Pick<
+    LevelDef,
+    'rows' | 'cols' | 'numColors' | 'holes' | 'stones' | 'chains' | 'chainSpecs' | 'collectibles'
+  >,
   rng: () => number = Math.random
 ): (Tile | null)[][] {
   const { rows, cols, numColors } = level;
   const holeSet = buildHoleSet(level);
   const stoneSet = new Set<string>((level.stones ?? []).map((s) => cellKey(s.row, s.col)));
-  const chainSet = new Set<string>((level.chains ?? []).map((c) => cellKey(c.row, c.col)));
+  const chainHpMap = new Map<string, number>();
+  for (const ch of level.chains ?? []) {
+    chainHpMap.set(cellKey(ch.row, ch.col), 1);
+  }
+  for (const spec of level.chainSpecs ?? []) {
+    chainHpMap.set(cellKey(spec.row, spec.col), spec.hp);
+  }
+  const collectibleSet = new Set<string>(
+    (level.collectibles ?? []).map((c) => cellKey(c.row, c.col))
+  );
   const blockedSet = new Set<string>([...holeSet, ...stoneSet]);
 
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -577,12 +1006,26 @@ export function createInitialGrid(
           row.push(null);
           continue;
         }
+        if (collectibleSet.has(k)) {
+          row.push({
+            id: allocTileId(),
+            color: 'amber',
+            special: 'none',
+            isCollectible: true,
+            isNew: false,
+            fallDistance: 0,
+            chainHp: 0,
+          });
+          continue;
+        }
         let color = pickRandomColor(numColors, rng);
         let guard = 0;
         while (
           guard < 24 &&
-          ((c >= 2 && row[c - 1]?.color === color && row[c - 2]?.color === color) ||
-            (r >= 2 && grid[r - 1][c]?.color === color && grid[r - 2][c]?.color === color))
+          ((c >= 2 && row[c - 1] && !row[c - 1]!.isCollectible && row[c - 1]?.color === color &&
+            row[c - 2] && !row[c - 2]!.isCollectible && row[c - 2]?.color === color) ||
+            (r >= 2 && grid[r - 1][c] && !grid[r - 1][c]!.isCollectible && grid[r - 1][c]?.color === color &&
+            grid[r - 2][c] && !grid[r - 2][c]!.isCollectible && grid[r - 2][c]?.color === color))
         ) {
           color = pickRandomColor(numColors, rng);
           guard++;
@@ -593,7 +1036,7 @@ export function createInitialGrid(
           special: 'none',
           isNew: false,
           fallDistance: 0,
-          chainHp: chainSet.has(k) ? 1 : 0,
+          chainHp: chainHpMap.get(k) ?? 0,
         });
       }
       grid.push(row);
@@ -604,7 +1047,7 @@ export function createInitialGrid(
     }
   }
 
-  return createSimpleNoMatchGrid(rows, cols, numColors, blockedSet, chainSet);
+  return createSimpleNoMatchGrid(rows, cols, numColors, blockedSet, chainHpMap, collectibleSet);
 }
 
 function createSimpleNoMatchGrid(
@@ -612,7 +1055,8 @@ function createSimpleNoMatchGrid(
   cols: number,
   numColors: number,
   blockedSet: Set<string>,
-  chainSet: Set<string>
+  chainHpMap: Map<string, number>,
+  collectibleSet: Set<string> = new Set()
 ): (Tile | null)[][] {
   const grid: (Tile | null)[][] = [];
   for (let r = 0; r < rows; r++) {
@@ -623,6 +1067,18 @@ function createSimpleNoMatchGrid(
         row.push(null);
         continue;
       }
+      if (collectibleSet.has(k)) {
+        row.push({
+          id: allocTileId(),
+          color: 'amber',
+          special: 'none',
+          isCollectible: true,
+          isNew: false,
+          fallDistance: 0,
+          chainHp: 0,
+        });
+        continue;
+      }
       const color = ALL_GEM_COLORS[(r * 2 + c) % numColors];
       row.push({
         id: allocTileId(),
@@ -630,7 +1086,7 @@ function createSimpleNoMatchGrid(
         special: 'none',
         isNew: false,
         fallDistance: 0,
-        chainHp: chainSet.has(k) ? 1 : 0,
+        chainHp: chainHpMap.get(k) ?? 0,
       });
     }
     grid.push(row);
@@ -662,7 +1118,7 @@ export function shuffleGrid(
             color: pickRandomColor(numColors, rng),
             special: 'none',
           };
-        } else if (t.special === 'none' && (t.chainHp ?? 0) === 0) {
+        } else if (t.special === 'none' && (t.chainHp ?? 0) === 0 && !t.isCollectible) {
           regularPositions.push({ row: r, col: c });
           regularColors.push(t.color);
         }
@@ -695,7 +1151,7 @@ export function shuffleGrid(
     for (let c = 0; c < cols; c++) {
       if (blockedSet.has(cellKey(r, c))) continue;
       const t = fallback[r][c];
-      if (t && (t.special !== 'none' || (t.chainHp ?? 0) > 0)) continue;
+      if (t && (t.special !== 'none' || (t.chainHp ?? 0) > 0 || t.isCollectible)) continue;
       fallback[r][c] = {
         id: t?.id ?? allocTileId(),
         color: ALL_GEM_COLORS[(r * 2 + c) % safeColors],
@@ -725,7 +1181,8 @@ export function shuffleGrid(
             !blockedSet.has(cellKey(pt.row, pt.col)) &&
             cell !== null &&
             cell.special === 'none' &&
-            (cell.chainHp ?? 0) === 0
+            (cell.chainHp ?? 0) === 0 &&
+            !cell.isCollectible
           );
         });
         if (!usable) continue;
@@ -838,30 +1295,120 @@ export function calculateStars(score: number, thresholds: [number, number, numbe
   return 0;
 }
 
-export function canClaimEarlyWin(score: number, thresholds: [number, number, number]): boolean {
-  return score >= thresholds[0];
+export function createEmptyObjectiveProgress(): LevelObjectiveProgress {
+  return {
+    score: 0,
+    cratesOpened: 0,
+    frostCleared: 0,
+    ivyCleared: 0,
+    stonesCleared: 0,
+    chainsBroken: 0,
+    delivered: 0,
+    specialsCreated: 0,
+    colorCounts: {},
+  };
+}
+
+export function getObjectiveCurrentValue(
+  obj: LevelObjective,
+  progress: LevelObjectiveProgress,
+  currentScore: number,
+  ivyRemaining?: number
+): number {
+  switch (obj.kind) {
+    case 'score':
+      return currentScore;
+    case 'crates':
+      return progress.cratesOpened;
+    case 'frost':
+      return progress.frostCleared;
+    case 'ivy':
+      if (ivyRemaining !== undefined) {
+        return Math.max(0, obj.target - ivyRemaining);
+      }
+      return progress.ivyCleared;
+    case 'stones':
+      return progress.stonesCleared;
+    case 'chains':
+      return progress.chainsBroken;
+    case 'deliver':
+      return progress.delivered;
+    case 'special':
+      return progress.specialsCreated;
+    case 'color':
+      return obj.color ? progress.colorCounts[obj.color] ?? 0 : 0;
+  }
+}
+
+export function areObjectivesComplete(
+  objectives: LevelObjective[] | undefined,
+  progress: LevelObjectiveProgress | undefined,
+  starThresholds: [number, number, number],
+  currentScore: number,
+  ivyRemaining?: number
+): boolean {
+  if (calculateStars(currentScore, starThresholds) < 1) return false;
+  if (!objectives || objectives.length === 0 || !progress) return true;
+  return objectives.every((obj) => {
+    if (obj.kind === 'ivy' && ivyRemaining !== undefined) {
+      return ivyRemaining === 0;
+    }
+    return getObjectiveCurrentValue(obj, progress, currentScore, ivyRemaining) >= obj.target;
+  });
+}
+
+export interface OutcomeObjectiveContext {
+  objectives?: LevelObjective[];
+  progress?: LevelObjectiveProgress;
+  ivyRemaining?: number;
+}
+
+export function canClaimEarlyWin(
+  score: number,
+  thresholds: [number, number, number],
+  objectiveContext?: OutcomeObjectiveContext
+): boolean {
+  if (score < thresholds[0]) return false;
+  if (!objectiveContext?.objectives || !objectiveContext.progress) return true;
+  return areObjectivesComplete(
+    objectiveContext.objectives,
+    objectiveContext.progress,
+    thresholds,
+    score,
+    objectiveContext.ivyRemaining
+  );
 }
 
 /**
- * Score-first win evaluation:
- * - Instant Perfect Win when player hits 3 stars AND opens all bonus crates.
- * - On movesLeft <= 0: won if score >= 1-star target (starThresholds[0]), else lost.
- * - While moves remain: player can keep chasing 2-3 stars or bonus crates, or Claim Win manually.
+ * Objective + score-aware win evaluation:
+ * - Instant Perfect Win when player hits 3 stars AND opens all bonus crates AND completes all level objectives.
+ * - On movesLeft <= 0: won if 1-star target AND all required level objectives are met, else lost.
+ * - While moves remain: player can keep chasing 2-3 stars or bonus crates, or Claim Win manually once objectives + 1★ are done.
  */
 export function checkLevelOutcome(
   movesLeft: number,
   crates: CrateState[],
   starThresholds: [number, number, number],
-  currentScore: number
+  currentScore: number,
+  objectiveContext?: OutcomeObjectiveContext
 ): GameOutcome {
   const allCratesOpened = crates.length === 0 || crates.every((c) => c.opened);
   const stars = calculateStars(currentScore, starThresholds);
+  const objectivesMet = objectiveContext
+    ? areObjectivesComplete(
+        objectiveContext.objectives,
+        objectiveContext.progress,
+        starThresholds,
+        currentScore,
+        objectiveContext.ivyRemaining
+      )
+    : true;
 
-  if (stars >= 3 && allCratesOpened) {
+  if (stars >= 3 && allCratesOpened && objectivesMet) {
     return 'won';
   }
   if (movesLeft <= 0) {
-    return stars >= 1 ? 'won' : 'lost';
+    return stars >= 1 && objectivesMet ? 'won' : 'lost';
   }
   return 'playing';
 }
@@ -891,16 +1438,26 @@ export function checkTimeAttackOutcome(
   secondsLeft: number,
   crates: CrateState[],
   starThresholds: [number, number, number],
-  currentScore: number
+  currentScore: number,
+  objectiveContext?: OutcomeObjectiveContext
 ): GameOutcome {
   const allCratesOpened = crates.length === 0 || crates.every((c) => c.opened);
   const stars = calculateStars(currentScore, starThresholds);
+  const objectivesMet = objectiveContext
+    ? areObjectivesComplete(
+        objectiveContext.objectives,
+        objectiveContext.progress,
+        starThresholds,
+        currentScore,
+        objectiveContext.ivyRemaining
+      )
+    : true;
 
-  if (stars >= 3 && allCratesOpened) {
+  if (stars >= 3 && allCratesOpened && objectivesMet) {
     return 'won';
   }
   if (secondsLeft <= 0) {
-    return stars >= 1 ? 'won' : 'lost';
+    return stars >= 1 && objectivesMet ? 'won' : 'lost';
   }
   return 'playing';
 }
@@ -915,7 +1472,7 @@ export function applyPaintbrushAt(
   blockedSet: Set<string> = new Set()
 ): { grid: (Tile | null)[][]; paintedKeys: Set<string>; targetColor: GemColor } | null {
   const center = grid[coord.row]?.[coord.col];
-  if (!center || blockedSet.has(cellKey(coord.row, coord.col))) return null;
+  if (!center || center.isCollectible || blockedSet.has(cellKey(coord.row, coord.col))) return null;
 
   const next = cloneGrid(grid);
   const targetColor = center.special === 'rainbow' ? findMostCommonColor(grid) : center.color;
@@ -934,7 +1491,7 @@ export function applyPaintbrushAt(
     const k = cellKey(nr, nc);
     if (blockedSet.has(k)) continue;
     const neighbor = next[nr]?.[nc];
-    if (!neighbor || (neighbor.chainHp ?? 0) > 0) continue;
+    if (!neighbor || neighbor.isCollectible || (neighbor.chainHp ?? 0) > 0) continue;
     neighbor.color = targetColor;
     paintedKeys.add(k);
   }

@@ -16,9 +16,63 @@ export interface ElementalFusionResult {
   isNexusChest: boolean;
 }
 
-export type SpecialType = 'none' | 'line_h' | 'line_v' | 'rainbow';
+export type SpecialType = 'none' | 'line_h' | 'line_v' | 'bomb' | 'rainbow';
 
 export type Language = 'tr' | 'en';
+
+export type IntroMechanic =
+  | 'lines'
+  | 'bomb'
+  | 'rainbow'
+  | 'chains'
+  | 'stones'
+  | 'frost'
+  | 'conveyor'
+  | 'delivery'
+  | 'ivy';
+
+export type LevelArchetype =
+  | 'tutorial'
+  | 'score_rush'
+  | 'crate_hunt'
+  | 'stone_breaker'
+  | 'frost_clear'
+  | 'color_harvest'
+  | 'delivery'
+  | 'conveyor_flow'
+  | 'bomb_craft'
+  | 'milestone_boss'
+  | 'bonus_puzzle'
+  | 'ivy_control';
+
+export type LevelObjectiveKind =
+  | 'score'
+  | 'crates'
+  | 'frost'
+  | 'stones'
+  | 'chains'
+  | 'color'
+  | 'deliver'
+  | 'special'
+  | 'ivy';
+
+export interface LevelObjective {
+  kind: LevelObjectiveKind;
+  target: number;
+  color?: GemColor;
+}
+
+export interface LevelObjectiveProgress {
+  score: number;
+  cratesOpened: number;
+  frostCleared: number;
+  stonesCleared: number;
+  chainsBroken: number;
+  delivered: number;
+  specialsCreated: number;
+  ivyCleared: number;
+  colorCounts: Partial<Record<GemColor, number>>;
+}
 
 export interface Tile {
   id: number;
@@ -28,6 +82,8 @@ export interface Tile {
   fallDistance?: number;
   /** Locked/chained tiles cannot be swapped until unlocked by a match or blast */
   chainHp?: number;
+  /** Non-matching blueprint scroll / delivery item that exits at bottom deliveryCols */
+  isCollectible?: boolean;
 }
 
 export interface CellCoord {
@@ -101,6 +157,8 @@ export interface LevelDef {
   holes?: CellCoord[];
   stones?: Array<{ row: number; col: number; hp: number }>;
   chains?: CellCoord[];
+  /** Multi-hit chain coordinates (optional overrides with HP 1 or 2) */
+  chainSpecs?: Array<{ row: number; col: number; hp: 1 | 2 }>;
   conveyors?: ConveyorDef[];
   crates: Array<{
     furnitureId: string;
@@ -108,6 +166,24 @@ export interface LevelDef {
     col: number;
     hp: number;
   }>;
+  /** Underlying ceramic glaze frost cells (1 or 2 layers) cleared by matching/blasting on them */
+  frost?: Array<{ row: number; col: number; hp: 1 | 2 }>;
+  /** Initial spreading botanical ivy vine coordinates */
+  ivy?: CellCoord[];
+  /** Initial delivery blueprint scroll positions */
+  collectibles?: CellCoord[];
+  /** Columns whose bottommost playable cell collects delivery items */
+  deliveryCols?: number[];
+  /** Level archetype tag for UI & variety balancing */
+  archetype?: LevelArchetype;
+  chapter?: number;
+  difficulty?: 1 | 2 | 3 | 4 | 5;
+  isBoss?: boolean;
+  isMiniBoss?: boolean;
+  introMechanic?: IntroMechanic;
+  tutorialTip?: { tr: string; en: string };
+  objectives?: LevelObjective[];
+  rewardTokens?: number;
 }
 
 export interface FurnitureStyleOption {
@@ -205,6 +281,7 @@ export type AppScreen = 'title' | 'playing';
 export type ViewMode = 'puzzle' | 'home';
 export type GameOutcome = 'playing' | 'won' | 'lost';
 export type GameMode = 'normal' | 'time_attack' | 'endless';
+export type ActiveSessionMode = GameMode | 'daily' | 'weekly' | 'bonus';
 
 export interface BoosterInventory {
   hammer: number;
@@ -221,6 +298,44 @@ export interface ModeProgressState {
   stars: Record<number, number>;
 }
 
+export interface DailyChallengeState {
+  lastCompletedDate: string | null;
+  completedDates: string[];
+  streak: number;
+  bestStreak: number;
+  bestScore: number;
+}
+
+export interface WeeklyChallengeState {
+  weekKey: string;
+  completedStages: number[];
+  bestScores: Record<number, number>;
+  grandRewardClaimed: boolean;
+}
+
+export interface RoomSurfacePref {
+  wallStyle: number;
+  floorStyle: number;
+}
+
+export interface LoginCalendarState {
+  lastClaimDate: string | null;
+  streakDay: number; // 0..7 (count of consecutive claimed days in current 7-day cycle)
+  totalDaysClaimed: number;
+}
+
+export interface LifetimeStats {
+  matchesMade: number;
+  bombsTriggered: number;
+  rainbowsTriggered: number;
+  frostCleared: number;
+  ivyCleared: number;
+  deliveriesCompleted: number;
+  stonesCleared: number;
+  chainsBroken: number;
+  cratesOpened: number;
+}
+
 export interface PersistedProgress {
   version: number;
   language: Language;
@@ -233,6 +348,7 @@ export interface PersistedProgress {
   highScore: number;
   discoveredFurnitureIds: string[];
   placedStyles: Record<string, number>;
+  roomSurfaces: Record<string, RoomSurfacePref>;
   completedHouseIds: string[];
   blueprintTokens: number;
   boosters: BoosterInventory;
@@ -241,4 +357,12 @@ export interface PersistedProgress {
   endlessBestScore: number;
   endlessRunCount: number;
   endlessBestCombo: number;
+  dailyChallenge: DailyChallengeState;
+  weeklyChallenge: WeeklyChallengeState;
+  loginCalendar: LoginCalendarState;
+  bonusLevelsCompleted: number[];
+  bonusBestScores: Record<number, number>;
+  claimedMilestoneIds: string[];
+  unlockedAchievementIds: string[];
+  lifetimeStats: LifetimeStats;
 }

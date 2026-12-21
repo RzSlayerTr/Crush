@@ -1,4 +1,4 @@
-import { FurnitureAnchor, FurnitureSlotDef, RoomDef, SurfaceType } from './types';
+import { FurnitureAnchor, FurnitureKind, FurnitureSlotDef, RoomDef, SurfaceType } from './types';
 
 /**
  * Shared isometric room geometry contract for SVG viewBox 400 x 360.
@@ -19,6 +19,43 @@ export const ROOM_VIEWBOX = {
   /** Vertical wall height in SVG units */
   wallHeight: 144,
 } as const;
+
+/** Exact isometric floor-edge slope (dy / dx = 80 / 178) shared by RoomScene and FurnitureArt. */
+export const ISO_SLOPE =
+  (ROOM_VIEWBOX.floorRight.y - ROOM_VIEWBOX.floorTop.y) /
+  (ROOM_VIEWBOX.floorRight.x - ROOM_VIEWBOX.floorTop.x);
+
+/**
+ * Canonical viewBox dimensions and anchor-pivot contract per furniture kind.
+ * Enforces unified proportions, silhouettes, and contact grounding across all 3 style variants.
+ */
+export const FURNITURE_ART_SPECS: Record<
+  FurnitureKind,
+  {
+    viewBoxWidth: number;
+    viewBoxHeight: number;
+    surfaceType: SurfaceType;
+    /** Normalized vertical contact line inside the SVG viewBox (0=top, 1=bottom). */
+    contactYRatio: number;
+  }
+> = {
+  rug: { viewBoxWidth: 220, viewBoxHeight: 112, surfaceType: 'rug', contactYRatio: 0.5 },
+  statement_rug: { viewBoxWidth: 220, viewBoxHeight: 112, surfaceType: 'rug', contactYRatio: 0.5 },
+  sofa: { viewBoxWidth: 240, viewBoxHeight: 164, surfaceType: 'floor', contactYRatio: 0.9 },
+  sectional_sofa: { viewBoxWidth: 248, viewBoxHeight: 174, surfaceType: 'floor', contactYRatio: 0.9 },
+  armchair: { viewBoxWidth: 148, viewBoxHeight: 138, surfaceType: 'floor', contactYRatio: 0.9 },
+  coffee_table: { viewBoxWidth: 172, viewBoxHeight: 116, surfaceType: 'floor', contactYRatio: 0.9 },
+  marble_table: { viewBoxWidth: 166, viewBoxHeight: 108, surfaceType: 'floor', contactYRatio: 0.9 },
+  platform_bed: { viewBoxWidth: 244, viewBoxHeight: 168, surfaceType: 'floor', contactYRatio: 0.9 },
+  desk: { viewBoxWidth: 220, viewBoxHeight: 152, surfaceType: 'floor', contactYRatio: 0.9 },
+  bookshelf: { viewBoxWidth: 136, viewBoxHeight: 204, surfaceType: 'floor', contactYRatio: 0.9 },
+  floor_lamp: { viewBoxWidth: 96, viewBoxHeight: 196, surfaceType: 'floor', contactYRatio: 0.91 },
+  arch_lamp: { viewBoxWidth: 138, viewBoxHeight: 200, surfaceType: 'floor', contactYRatio: 0.9 },
+  plant_monstera: { viewBoxWidth: 128, viewBoxHeight: 156, surfaceType: 'floor', contactYRatio: 0.9 },
+  fiddle_tree: { viewBoxWidth: 136, viewBoxHeight: 202, surfaceType: 'floor', contactYRatio: 0.9 },
+  wall_art: { viewBoxWidth: 184, viewBoxHeight: 122, surfaceType: 'wall', contactYRatio: 0.5 },
+  pendant_light: { viewBoxWidth: 136, viewBoxHeight: 136, surfaceType: 'ceiling', contactYRatio: 0.04 },
+};
 
 const WALL_SLOPE_DEG = Number(
   (
@@ -233,7 +270,7 @@ export function computeSlotPlacement(slot: FurnitureSlotDef): IsoPlacement {
 
   if (slot.anchor === 'ceiling') {
     const floorPt = isoFloorPoint(u, v);
-    const ceilingY = Math.max(24, floorPt.y - wallHeight - 54);
+    const ceilingY = Math.max(12, floorPt.y - wallHeight - 64);
     const leftPct = (floorPt.x / width) * 100;
     const topPct = (ceilingY / height) * 100;
     return {
@@ -322,6 +359,10 @@ export function auditRoomFurniture(room: RoomDef, slots: FurnitureSlotDef[]): st
       issues.push(
         `Slot ${slot.id} rendered box [${xMin.toFixed(1)}..${xMax.toFixed(1)}, ${yMin.toFixed(1)}..${yMax.toFixed(1)}] clips room canvas`
       );
+    }
+
+    if (slot.styles.length !== 3) {
+      issues.push(`Slot ${slot.id} must define exactly 3 style options (found ${slot.styles.length})`);
     }
 
     if (

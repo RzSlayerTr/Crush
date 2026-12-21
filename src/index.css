@@ -848,6 +848,40 @@
   animation: fusionBurst 1180ms cubic-bezier(0.22, 1.12, 0.36, 1) forwards;
 }
 
+@keyframes bombBlast {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.28);
+    opacity: 0.96;
+  }
+  60% {
+    transform: translate3d(-50%, -50%, 0) scale(1.06);
+    opacity: 0.86;
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(1.32);
+    opacity: 0;
+  }
+}
+
+.anim-bomb-blast {
+  animation: bombBlast 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes scrollChuteBob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 2.5px, 0);
+  }
+}
+
+.anim-scroll-chute {
+  animation: scrollChuteBob 1.35s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-hotspot-pulse,
   .anim-urgent,
@@ -860,7 +894,8 @@
   .anim-sun-beam,
   .anim-dust-float,
   .anim-room-sunray,
-  .anim-special-telegraph {
+  .anim-special-telegraph,
+  .anim-scroll-chute {
     animation: none;
   }
 
@@ -883,7 +918,8 @@
   .anim-modal-pop,
   .anim-star-flash,
   .anim-star-pop,
-  .anim-fusion-burst {
+  .anim-fusion-burst,
+  .anim-bomb-blast {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
   }

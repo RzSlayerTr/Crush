@@ -3,11 +3,14 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Clock,
+  Crown,
   Globe,
   Grid3x3,
   Hammer,
   Home,
   Infinity as InfinityIcon,
+  Leaf,
+  Lightbulb,
   Link2,
   Lock,
   Map,
@@ -19,6 +22,7 @@ import {
   Shield,
   ShoppingBag,
   Shuffle,
+  Snowflake,
   Sparkles,
   Star,
   Trophy,
@@ -26,11 +30,18 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
+import { GEM_META, getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
 import { BOOSTER_CONFIG, BOOSTER_SHOP_ORDER, isBoosterUnlocked } from '../game/economy';
 import { formatStr, getT } from '../game/i18n';
 import { getTimeAttackDuration } from '../game/matchEngine';
-import { BoosterInventory, GameMode, HouseDef, Language, LevelDef } from '../game/types';
+import {
+  ActiveSessionMode,
+  BoosterInventory,
+  GameMode,
+  HouseDef,
+  Language,
+  LevelDef,
+} from '../game/types';
 import { FurnitureArt } from './FurnitureArt';
 
 const CONFETTI_COLORS = ['#479469', '#4A7BC7', '#DC9A2E', '#D1604D', '#8A63B0', '#398F8F'];
@@ -88,11 +99,15 @@ export function PreLevelBriefModal({
 }: PreLevelBriefModalProps) {
   const t = getT(lang);
   const room = getRoomById(level.roomId);
-  const hasChains = (level.chains?.length ?? 0) > 0;
+  const hasChains = (level.chains?.length ?? 0) > 0 || (level.chainSpecs?.length ?? 0) > 0;
   const hasStones = (level.stones?.length ?? 0) > 0;
   const hasHoles = (level.holes?.length ?? 0) > 0;
   const hasConveyors = (level.conveyors?.length ?? 0) > 0;
+  const hasFrost = (level.frost?.length ?? 0) > 0;
+  const hasIvy = (level.ivy?.length ?? 0) > 0;
+  const hasDelivery = (level.collectibles?.length ?? 0) > 0 || (level.deliveryCols?.length ?? 0) > 0;
   const timeAttackSec = getTimeAttackDuration(level);
+  const difficulty = level.difficulty ?? 1;
 
   return (
     <div
@@ -104,19 +119,33 @@ export function PreLevelBriefModal({
         role="dialog"
         data-testid="brief-modal"
         aria-label={formatStr(t.levelLabel, { lvl: level.id })}
-        className="w-full max-w-[356px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
+        className="w-full max-w-[364px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between mb-2">
-          <span className="px-2.5 py-1 rounded-full bg-[#4A3A2D] text-[#FFFDF8] font-display text-xs font-extrabold tabular-nums">
-            {formatStr(t.levelLabel, { lvl: level.id })}
-          </span>
+        <div className="flex items-start justify-between gap-2 mb-2">
+          <div className="flex items-center flex-wrap gap-1.5">
+            <span className="px-2.5 py-1 rounded-full bg-[#4A3A2D] text-[#FFFDF8] font-display text-xs font-extrabold tabular-nums">
+              {formatStr(t.levelLabel, { lvl: level.id })}
+            </span>
+            {level.isBoss && (
+              <span className="px-2.5 py-1 rounded-full bg-gradient-to-b from-[#FFE69D] to-[#E5A732] border border-[#8F5A12] text-[#4E2C04] font-display text-[10px] font-black inline-flex items-center gap-1">
+                <Crown className="w-3 h-3" />
+                {t.bossStageBadge}
+              </span>
+            )}
+            {!level.isBoss && level.isMiniBoss && (
+              <span className="px-2 py-1 rounded-full bg-[#E8DDF5] border border-[#9E84C2] text-[#4F3275] font-display text-[10px] font-black inline-flex items-center gap-1">
+                <Sparkles className="w-3 h-3" />
+                {t.miniBossBadge}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             data-testid="brief-close-btn"
             aria-label={t.cancel}
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4C3C2F] flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4C3C2F] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -126,11 +155,30 @@ export function PreLevelBriefModal({
           {getLevelTitle(level, lang)}
         </h2>
         <p className="text-xs font-semibold text-[#7A6756] mt-0.5 tabular-nums">
-          {room.name[lang]} · {level.numColors} {t.colors} ·{' '}
+          {room.name[lang]} · {level.rows}×{level.cols} · {level.numColors} {t.colors} ·{' '}
           {gameMode === 'time_attack'
             ? `${timeAttackSec} ${t.secondsShort}`
             : `${level.moves} ${t.moves}`}
         </p>
+
+        {/* Archetype + Difficulty Pips */}
+        <div className="mt-2 flex items-center justify-center gap-2">
+          {level.archetype && (
+            <span className="px-2 py-0.5 rounded-full bg-[#EAF3EC] border border-[#82AF90] text-[#2A5A3C] font-display text-[10px] font-extrabold">
+              {t.archetypes[level.archetype]}
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5EFE4] border border-[#DED1BE]">
+            {[1, 2, 3, 4, 5].map((pip) => (
+              <span
+                key={pip}
+                className={`w-1.5 h-1.5 rounded-full ${
+                  pip <= difficulty ? 'bg-[#C97C36]' : 'bg-[#D9CCB8]'
+                }`}
+              />
+            ))}
+          </span>
+        </div>
 
         {/* Classic vs Time Attack Switcher inside Brief */}
         <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#EFE6D8] border border-[#D4C3AD] mt-2.5">
@@ -197,6 +245,90 @@ export function PreLevelBriefModal({
             <div className="px-2.5 py-1.5 rounded-xl bg-[#EAF3EC] border-[1.5px] border-[#82AF90] text-[11px] font-extrabold text-[#2A5A3C] tabular-nums">
               {t.target}: {level.starThresholds[0]} {t.pts}
             </div>
+            {(level.objectives ?? []).map((obj, idx) => {
+              if (obj.kind === 'score' || obj.kind === 'crates') return null;
+              if (obj.kind === 'frost') {
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#E4F0F8] border-[1.5px] border-[#8BB8D6] text-[10.5px] font-extrabold text-[#215273] tabular-nums"
+                  >
+                    <Snowflake className="w-3 h-3" />
+                    {t.objFrost}: {obj.target}
+                  </div>
+                );
+              }
+              if (obj.kind === 'ivy') {
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#E5F2E0] border-[1.5px] border-[#78A866] text-[10.5px] font-extrabold text-[#2F5E24] tabular-nums"
+                  >
+                    <Leaf className="w-3 h-3" />
+                    {t.objIvy}: {obj.target}
+                  </div>
+                );
+              }
+              if (obj.kind === 'deliver') {
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#FCF2DC] border-[1.5px] border-[#D49F4F] text-[10.5px] font-extrabold text-[#7D4F12] tabular-nums"
+                  >
+                    {t.objDeliver}: {obj.target}
+                  </div>
+                );
+              }
+              if (obj.kind === 'stones') {
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#EDE6DA] border-[1.5px] border-[#B9A792] text-[10.5px] font-extrabold text-[#4E3E2E] tabular-nums"
+                  >
+                    <Shield className="w-3 h-3" />
+                    {t.objStones}: {obj.target}
+                  </div>
+                );
+              }
+              if (obj.kind === 'chains') {
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#E8DEC9] border-[1.5px] border-[#B8A182] text-[10.5px] font-extrabold text-[#4C3C2F] tabular-nums"
+                  >
+                    <Link2 className="w-3 h-3" />
+                    {t.objChains}: {obj.target}
+                  </div>
+                );
+              }
+              if (obj.kind === 'special') {
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F9EAE4] border-[1.5px] border-[#D68B78] text-[10.5px] font-extrabold text-[#7E3222] tabular-nums"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    {t.objSpecial}: {obj.target}
+                  </div>
+                );
+              }
+              if (obj.kind === 'color' && obj.color) {
+                const meta = GEM_META[obj.color];
+                return (
+                  <div
+                    key={`obj-${idx}`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#FFFDF8] border-[1.5px] border-[#D4C3AD] text-[10.5px] font-extrabold text-[#3A2F26] tabular-nums"
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: meta.color }}
+                    />
+                    {lang === 'tr' ? meta.labelTr : meta.label}: {obj.target}
+                  </div>
+                );
+              }
+              return null;
+            })}
             {level.crates.map((c, idx) => {
               const furn = getFurnitureById(c.furnitureId);
               if (!furn) return null;
@@ -249,6 +381,21 @@ export function PreLevelBriefModal({
                 <Shield className="w-3 h-3" /> {t.stones}
               </span>
             )}
+            {hasFrost && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E4F0F8] text-[#215273]">
+                <Snowflake className="w-3 h-3" /> {t.frostLabel}
+              </span>
+            )}
+            {hasIvy && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E5F2E0] text-[#2F5E24]">
+                <Leaf className="w-3 h-3" /> {t.ivyLabel}
+              </span>
+            )}
+            {hasDelivery && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FCF2DC] text-[#7D4F12]">
+                {t.deliveryLabel}
+              </span>
+            )}
             {hasHoles && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E8DEC9] text-[#4C3C2F]">
                 {t.cutout}
@@ -256,6 +403,15 @@ export function PreLevelBriefModal({
             )}
           </div>
         </div>
+
+        {level.tutorialTip && (
+          <div className="mb-3 rounded-2xl bg-[#EAF3EC] border-[1.5px] border-[#82AF90] px-3 py-2 text-left flex items-start gap-2">
+            <Lightbulb className="w-4 h-4 text-[#2A5A3C] shrink-0 mt-0.5" />
+            <p className="text-[11px] font-bold text-[#244E34] leading-snug">
+              {level.tutorialTip[lang]}
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-4 gap-1.5 mb-4">
           <div className="py-1.5 px-1 rounded-xl bg-[#EFE6D8] text-[10px] font-bold text-[#524133] flex items-center justify-center gap-1 tabular-nums">
@@ -291,6 +447,12 @@ export function PreLevelBriefModal({
 interface LevelWinModalProps {
   lang: Language;
   gameMode: GameMode;
+  sessionMode?: ActiveSessionMode;
+  customTitle?: string;
+  bonusTokensGranted?: number;
+  hasNextWeeklyStage?: boolean;
+  onNextWeeklyStage?: () => void;
+  onBackToHub?: () => void;
   level: LevelDef;
   score: number;
   starsEarned: number;
@@ -309,6 +471,12 @@ interface LevelWinModalProps {
 export function LevelWinModal({
   lang,
   gameMode,
+  sessionMode,
+  customTitle,
+  bonusTokensGranted = 0,
+  hasNextWeeklyStage = false,
+  onNextWeeklyStage,
+  onBackToHub,
   level,
   score,
   starsEarned,
@@ -325,6 +493,10 @@ export function LevelWinModal({
 }: LevelWinModalProps) {
   const t = getT(lang);
   const [revealedStars, setRevealedStars] = useState(0);
+  const effectiveMode: ActiveSessionMode = sessionMode ?? gameMode;
+  const isChallengeMode =
+    effectiveMode === 'daily' || effectiveMode === 'weekly' || effectiveMode === 'bonus';
+  const totalBonusTokens = tokensGained + bonusTokensGranted;
 
   useEffect(() => {
     const timers: number[] = [];
@@ -346,7 +518,7 @@ export function LevelWinModal({
       <div
         role="dialog"
         data-testid="win-modal"
-        aria-label={formatStr(t.levelCleared, { lvl: level.id })}
+        aria-label={customTitle ?? formatStr(t.levelCleared, { lvl: level.id })}
         className="relative overflow-x-clip overflow-y-auto w-full max-w-[354px] max-h-full rounded-[28px] bg-[#FFFDF8] p-5 sm:p-6 text-center casa-panel anim-modal-pop"
       >
         <ConfettiOverlay />
@@ -372,22 +544,33 @@ export function LevelWinModal({
           </div>
 
           <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">
-            {starsEarned >= 3 ? t.perfectWin : formatStr(t.levelCleared, { lvl: level.id })}
+            {customTitle ??
+              (starsEarned >= 3 ? t.perfectWin : formatStr(t.levelCleared, { lvl: level.id }))}
           </h2>
           <p className="text-xs font-semibold text-[#75614F] mt-1">
-            {gameMode === 'time_attack'
-              ? tokensGained > 0
-                ? `${formatStr(t.tokensEarned, { n: tokensGained })} · ${t.timeAttackWinHint}`
-                : t.timeAttackWinHint
-              : tokensGained > 0
-                ? formatStr(t.tokensEarned, { n: tokensGained })
-                : uniqueFurniture.length > 0
-                  ? t.blueprintsUnlocked
-                  : formatStr(t.levelCleared, { lvl: level.id })}
+            {isChallengeMode
+              ? totalBonusTokens > 0
+                ? formatStr(t.tokensEarned, { n: totalBonusTokens })
+                : t.challengeHubTitle
+              : effectiveMode === 'time_attack'
+                ? totalBonusTokens > 0
+                  ? `${formatStr(t.tokensEarned, { n: totalBonusTokens })} · ${t.timeAttackWinHint}`
+                  : t.timeAttackWinHint
+                : totalBonusTokens > 0
+                  ? formatStr(t.tokensEarned, { n: totalBonusTokens })
+                  : uniqueFurniture.length > 0
+                    ? t.blueprintsUnlocked
+                    : formatStr(t.levelCleared, { lvl: level.id })}
           </p>
+          {!isChallengeMode && starsEarned >= 3 && (
+            <p className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FCF2DC] border border-[#D49F4F] text-[10px] font-extrabold text-[#7D4F12]">
+              <Sparkles className="w-3 h-3" />
+              {t.threeStarBonusHint}
+            </p>
+          )}
 
           {/* Discovered furniture badges (Normal mode only) */}
-          {gameMode === 'normal' && uniqueFurniture.length > 0 && (
+          {effectiveMode === 'normal' && uniqueFurniture.length > 0 && (
             <div className="flex items-center justify-center flex-wrap gap-2 mt-3">
               {uniqueFurniture.map((furn) => (
                 <div
@@ -426,57 +609,97 @@ export function LevelWinModal({
             <div className="w-px h-8 bg-[#D5C6B2]" />
             <div>
               <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
-                {gameMode === 'time_attack' ? t.bonusTimeLeft : t.bonusMoves}
+                {effectiveMode === 'time_attack' ? t.bonusTimeLeft : t.bonusMoves}
               </div>
               <div className="font-display text-xl font-extrabold text-[#3D7A55] tabular-nums">
-                {gameMode === 'time_attack' ? `+${timeLeft}${t.secondsShort}` : `+${movesLeft}`}
+                {effectiveMode === 'time_attack' ? `+${timeLeft}${t.secondsShort}` : `+${movesLeft}`}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            {hasMoreLevels && (
+          {isChallengeMode ? (
+            <div className="flex flex-col gap-2">
+              {hasNextWeeklyStage && onNextWeeklyStage && (
+                <button
+                  type="button"
+                  data-start="true"
+                  data-testid="win-next-weekly-btn"
+                  onClick={onNextWeeklyStage}
+                  className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+                >
+                  {t.nextLevel}
+                  <ArrowRight className="w-4 h-4 stroke-[2.8]" />
+                </button>
+              )}
               <button
                 type="button"
-                data-start="true"
-                data-testid="win-next-btn"
-                onClick={onNextLevel}
-                className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+                data-start={!hasNextWeeklyStage ? 'true' : undefined}
+                data-testid="win-hub-btn"
+                onClick={onBackToHub ?? onOpenMap}
+                className={`w-full h-11 px-4 rounded-[16px] font-display font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer ${
+                  hasNextWeeklyStage
+                    ? 'casa-btn-cream text-[#3A2F26]'
+                    : 'casa-btn-sage text-[#FFFDF8]'
+                }`}
               >
-                {t.nextLevel}
-                <ArrowRight className="w-4 h-4 stroke-[2.8]" />
+                <Trophy className="w-4 h-4" />
+                {t.challengesBtn}
               </button>
-            )}
-            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="win-replay-btn"
                 onClick={onReplay}
-                className="h-11 px-3 rounded-[16px] text-[#3A2F26] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer casa-btn-cream"
+                className="w-full h-9 px-3 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-3.5 h-3.5" />
                 {t.replay}
               </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {hasMoreLevels && (
+                <button
+                  type="button"
+                  data-start="true"
+                  data-testid="win-next-btn"
+                  onClick={onNextLevel}
+                  className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+                >
+                  {t.nextLevel}
+                  <ArrowRight className="w-4 h-4 stroke-[2.8]" />
+                </button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="win-replay-btn"
+                  onClick={onReplay}
+                  className="h-11 px-3 rounded-[16px] text-[#3A2F26] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer casa-btn-cream"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  {t.replay}
+                </button>
+                <button
+                  type="button"
+                  data-testid="win-home-btn"
+                  onClick={onDecorate}
+                  className="h-11 px-3 rounded-[16px] text-[#493012] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer casa-btn-honey"
+                >
+                  <Home className="w-4 h-4" />
+                  {t.myHome}
+                </button>
+              </div>
               <button
                 type="button"
-                data-testid="win-home-btn"
-                onClick={onDecorate}
-                className="h-11 px-3 rounded-[16px] text-[#493012] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer casa-btn-honey"
+                data-testid="win-map-btn"
+                onClick={onOpenMap}
+                className="w-full h-9 px-3 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Home className="w-4 h-4" />
-                {t.myHome}
+                <Map className="w-3.5 h-3.5" />
+                {t.levelsMap}
               </button>
             </div>
-            <button
-              type="button"
-              data-testid="win-map-btn"
-              onClick={onOpenMap}
-              className="w-full h-9 px-3 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Map className="w-3.5 h-3.5" />
-              {t.levelsMap}
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </div>
@@ -486,6 +709,9 @@ export function LevelWinModal({
 interface OutOfMovesModalProps {
   lang: Language;
   gameMode: GameMode;
+  sessionMode?: ActiveSessionMode;
+  objectiveHint?: string;
+  onOpenChallenges?: () => void;
   level: LevelDef;
   foundCount: number;
   totalCount: number;
@@ -499,6 +725,9 @@ interface OutOfMovesModalProps {
 export function OutOfMovesModal({
   lang,
   gameMode,
+  sessionMode,
+  objectiveHint,
+  onOpenChallenges,
   level,
   foundCount,
   totalCount,
@@ -509,7 +738,11 @@ export function OutOfMovesModal({
   onOpenMap,
 }: OutOfMovesModalProps) {
   const t = getT(lang);
-  const isTimeMode = gameMode === 'time_attack';
+  const effectiveMode: ActiveSessionMode = sessionMode ?? gameMode;
+  const isTimeMode = effectiveMode === 'time_attack';
+  const isChallengeMode =
+    effectiveMode === 'daily' || effectiveMode === 'weekly' || effectiveMode === 'bonus';
+  const metScoreButNotObjectives = score >= level.starThresholds[0];
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/58 safe-modal-pad overflow-y-auto anim-backdrop-in">
@@ -525,7 +758,10 @@ export function OutOfMovesModal({
           {isTimeMode ? t.timeUp : t.outOfMoves}
         </h2>
         <p className="text-xs font-semibold text-[#75614F] mt-1">
-          {formatStr(t.soClose, { lvl: level.id, score: level.starThresholds[0] })}
+          {objectiveHint ??
+            (metScoreButNotObjectives
+              ? formatStr(t.objectivesIncompleteHint, { score: level.starThresholds[0] })
+              : formatStr(t.soClose, { lvl: level.id, score: level.starThresholds[0] }))}
         </p>
 
         <div className="flex items-center justify-center gap-6 py-3 my-4 rounded-2xl bg-[#F5EFE4] border-[2px] border-[#DED1BE]">
@@ -537,15 +773,19 @@ export function OutOfMovesModal({
               {score} / {level.starThresholds[0]}
             </div>
           </div>
-          <div className="w-px h-8 bg-[#D5C6B2]" />
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
-              {t.crates}
-            </div>
-            <div className="font-display text-lg font-extrabold text-[#B57B20] tabular-nums">
-              {foundCount}/{totalCount}
-            </div>
-          </div>
+          {totalCount > 0 && (
+            <>
+              <div className="w-px h-8 bg-[#D5C6B2]" />
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+                  {t.crates}
+                </div>
+                <div className="font-display text-lg font-extrabold text-[#B57B20] tabular-nums">
+                  {foundCount}/{totalCount}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -570,10 +810,10 @@ export function OutOfMovesModal({
           </button>
           <button
             type="button"
-            onClick={onOpenMap}
+            onClick={isChallengeMode && onOpenChallenges ? onOpenChallenges : onOpenMap}
             className="w-full h-10 px-4 rounded-[14px] bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#594638] font-display font-bold text-xs cursor-pointer"
           >
-            {t.backToMap}
+            {isChallengeMode ? t.challengesBtn : t.backToMap}
           </button>
         </div>
       </div>
@@ -742,6 +982,7 @@ interface HouseCompleteModalProps {
   isFinalHouse: boolean;
   onNextHouse: () => void;
   onStayInHouse: () => void;
+  onOpenBeforeAfter?: () => void;
 }
 
 export function HouseCompleteModal({
@@ -750,6 +991,7 @@ export function HouseCompleteModal({
   isFinalHouse,
   onNextHouse,
   onStayInHouse,
+  onOpenBeforeAfter,
 }: HouseCompleteModalProps) {
   const t = getT(lang);
 
@@ -774,6 +1016,17 @@ export function HouseCompleteModal({
           </p>
 
           <div className="flex flex-col gap-2.5 mt-5">
+            {onOpenBeforeAfter && (
+              <button
+                type="button"
+                data-testid="house-complete-before-after-btn"
+                onClick={onOpenBeforeAfter}
+                className="w-full h-11 px-4 rounded-[16px] casa-btn-cream text-[#3A2F26] font-display font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-[#4A805A]" />
+                {t.beforeAfterBtn}
+              </button>
+            )}
             <button
               type="button"
               onClick={onNextHouse}

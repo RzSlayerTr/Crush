@@ -1,24 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   Clock,
+  Crown,
   Flame,
   Hammer,
   Home,
   Infinity as InfinityIcon,
+  Leaf,
+  Link2,
   Lock,
   Map as MapIcon,
+  PaintRoller,
   Paintbrush,
   Play,
   Plus,
+  ScrollText,
   Settings,
+  Shield,
   ShoppingBag,
   Shuffle,
+  Snowflake,
+  Sparkles,
+  SplitSquareHorizontal,
   Star,
   Trophy,
+  X,
 } from 'lucide-react';
 import { gameAudio } from './game/audio';
 import {
+  GEM_META,
   HOUSES,
   LEVELS,
   getFurnitureById,
@@ -30,6 +42,15 @@ import {
   isHouseUnlocked,
   isRoomComplete,
 } from './game/catalog';
+import {
+  BonusLevelDef,
+  DailyChallengeDef,
+  WEEKLY_GRAND_REWARD_TOKENS,
+  WeeklyStageDef,
+  getIsoWeekKey,
+  getUtcDateKey,
+  getWeeklyChallengeStages,
+} from './game/challenges';
 import { formatStr, getT } from './game/i18n';
 import { BOOSTER_CONFIG, isBoosterUnlocked } from './game/economy';
 import {
@@ -39,25 +60,44 @@ import {
   checkEndlessOutcome,
   checkLevelOutcome,
   checkTimeAttackOutcome,
+  countIvyCells,
+  createEmptyObjectiveProgress,
   createEndlessBoardDef,
   createInitialCrates,
+  createInitialFrost,
   createInitialGrid,
+  createInitialIvy,
   createInitialStones,
   getEndlessTier,
+  getObjectiveCurrentValue,
   getTimeAttackDuration,
 } from './game/matchEngine';
 import { MOTION_DURATIONS } from './game/motion';
+import { canClaimLoginToday, claimDailyLoginReward } from './game/loginCalendar';
 import {
+  StarMilestoneDef,
+  evaluateNewlyUnlockedAchievements,
+  getClaimableMilestones,
+} from './game/progression';
+import {
+  claimMilestoneReward,
   clearProgress,
   getModeProgress,
   loadProgress,
+  recordBonusLevelWin,
+  recordDailyChallengeWin,
   recordEndlessRunStart,
+  recordLifetimeDelta,
   recordModeLevelLaunch,
   recordModeLevelWin,
+  recordWeeklyStageWin,
   saveProgress,
+  unlockAchievements,
   updateEndlessRecord,
+  updateRoomSurface,
 } from './game/storage';
 import {
+  ActiveSessionMode,
   AppScreen,
   BoosterInventory,
   CrateState,
@@ -65,14 +105,19 @@ import {
   FurnitureSlotDef,
   GameMode,
   GameOutcome,
+  LevelObjectiveProgress,
   PersistedProgress,
+  RoomSurfacePref,
   StoneState,
   Tile,
   ViewMode,
 } from './game/types';
+import { BeforeAfterModal } from './components/BeforeAfterModal';
 import { BottomNavBar } from './components/BottomNavBar';
+import { ChallengeHubModal, ChallengeHubTab } from './components/ChallengeHubModal';
 import { FurnitureArt } from './components/FurnitureArt';
 import { LevelMapModal } from './components/LevelMapModal';
+import { LoginCalendarModal } from './components/LoginCalendarModal';
 import {
   EndlessSummaryModal,
   HouseCompleteModal,
@@ -82,9 +127,10 @@ import {
   SettingsModal,
   ShopModal,
 } from './components/Modals';
-import { PuzzleBoard } from './components/PuzzleBoard';
+import { PuzzleBoard, WaveStatsDelta } from './components/PuzzleBoard';
 import { RoomScene } from './components/RoomScene';
 import { StyleDrawer } from './components/StyleDrawer';
+import { SurfaceDrawer } from './components/SurfaceDrawer';
 import { TitleScreen } from './components/TitleScreen';
 import { VerticalStarMeter } from './components/VerticalStarMeter';
 
@@ -98,9 +144,17 @@ interface FlyingBlueprint {
   dy: number;
 }
 
+type ChallengeSpec =
+  | { kind: 'daily'; daily: DailyChallengeDef }
+  | { kind: 'weekly'; stage: WeeklyStageDef }
+  | { kind: 'bonus'; bonus: BonusLevelDef };
+
 type ActiveModal =
   | { type: 'none' }
   | { type: 'map' }
+  | { type: 'challenges'; initialTab?: ChallengeHubTab }
+  | { type: 'loginCalendar' }
+  | { type: 'beforeAfter'; roomId: string; titleOverride?: string }
   | { type: 'brief'; levelIndex: number; returnTo: 'map' | 'none' }
   | { type: 'win' }
   | { type: 'lost' }
@@ -137,7 +191,23 @@ export default function App() {
 
   const endlessBoardDef = useMemo(() => createEndlessBoardDef(), []);
   const currentLevel = getLevelByIndex(activeLevelIdx);
-  const activeBoardDef = gameMode === 'endless' ? endlessBoardDef : currentLevel;
+  const [sessionMode, setSessionMode] = useState<ActiveSessionMode>(initialProgress.preferredMode);
+  const [activeChallengeSpec, setActiveChallengeSpec] = useState<ChallengeSpec | null>(null);
+  const [challengeTokensEarned, setChallengeTokensEarned] = useState<number>(0);
+
+  const isChallengeSession =
+    sessionMode === 'daily' || sessionMode === 'weekly' || sessionMode === 'bonus';
+
+  const activeBoardDef = useMemo(() => {
+    if (sessionMode === 'endless') return endlessBoardDef;
+    if (activeChallengeSpec && isChallengeSession) {
+      if (activeChallengeSpec.kind === 'daily') return activeChallengeSpec.daily.level;
+      if (activeChallengeSpec.kind === 'weekly') return activeChallengeSpec.stage.level;
+      return activeChallengeSpec.bonus.level;
+    }
+    return currentLevel;
+  }, [activeChallengeSpec, currentLevel, endlessBoardDef, isChallengeSession, sessionMode]);
+
   const currentHouse = HOUSES[Math.max(0, Math.min(activeHouseIdx, HOUSES.length - 1))];
   const currentRoom = currentHouse.roomIds.includes(activeRoomId)
     ? getRoomById(activeRoomId)
@@ -158,6 +228,19 @@ export default function App() {
   const [stones, setStones] = useState<StoneState[]>(() =>
     initialProgress.preferredMode === 'endless' ? [] : createInitialStones(currentLevel)
   );
+  const [frostGrid, setFrostGrid] = useState<number[][]>(() =>
+    initialProgress.preferredMode === 'endless'
+      ? createInitialFrost(endlessBoardDef)
+      : createInitialFrost(currentLevel)
+  );
+  const [ivyGrid, setIvyGrid] = useState<number[][]>(() =>
+    initialProgress.preferredMode === 'endless'
+      ? createInitialIvy(endlessBoardDef)
+      : createInitialIvy(currentLevel)
+  );
+  const [objectiveProgress, setObjectiveProgress] = useState<LevelObjectiveProgress>(() =>
+    createEmptyObjectiveProgress()
+  );
   const [movesLeft, setMovesLeft] = useState<number>(currentLevel.moves);
   const [secondsLeft, setSecondsLeft] = useState<number>(() => getTimeAttackDuration(currentLevel));
   const [levelScore, setLevelScore] = useState<number>(0);
@@ -174,6 +257,10 @@ export default function App() {
   const secondsLeftRef = useRef(secondsLeft);
   const progressRef = useRef<PersistedProgress>(progress);
   const gameModeRef = useRef<GameMode>(gameMode);
+  const sessionModeRef = useRef<ActiveSessionMode>(sessionMode);
+  const frostGridRef = useRef<number[][]>(frostGrid);
+  const ivyGridRef = useRef<number[][]>(ivyGrid);
+  const objectiveProgressRef = useRef<LevelObjectiveProgress>(objectiveProgress);
   const endlessRunStartBestRef = useRef<number>(initialProgress.endlessBestScore);
   const endlessRecordCueShownRef = useRef<boolean>(false);
   const endlessRunBestComboRef = useRef<number>(0);
@@ -187,6 +274,15 @@ export default function App() {
   useEffect(() => {
     gameModeRef.current = gameMode;
   }, [gameMode]);
+  useEffect(() => {
+    sessionModeRef.current = sessionMode;
+  }, [sessionMode]);
+  useEffect(() => {
+    frostGridRef.current = frostGrid;
+  }, [frostGrid]);
+  useEffect(() => {
+    ivyGridRef.current = ivyGrid;
+  }, [ivyGrid]);
 
   const scheduleAppTimeout = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -204,8 +300,10 @@ export default function App() {
   const [bonusFlash, setBonusFlash] = useState(false);
   const [timeBonusBanner, setTimeBonusBanner] = useState<number | null>(null);
 
-  // Strict single-active modal state machine
+  // Strict single-active modal state machine + My Home presentation controls
   const [selectedSlot, setSelectedSlot] = useState<FurnitureSlotDef | null>(null);
+  const [surfaceDrawerOpen, setSurfaceDrawerOpen] = useState(false);
+  const [photoMode, setPhotoMode] = useState(false);
   const [recentlyPlacedId, setRecentlyPlacedId] = useState<string | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>({ type: 'none' });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -262,6 +360,7 @@ export default function App() {
     } else if (
       activeModal.type === 'settings' ||
       activeModal.type === 'map' ||
+      activeModal.type === 'challenges' ||
       activeModal.type === 'brief' ||
       activeModal.type === 'shop'
     ) {
@@ -285,6 +384,26 @@ export default function App() {
       setToastMessage(null);
     }, MOTION_DURATIONS.toastMs);
   }, []);
+
+  // Auto-evaluate craftsmanship achievements across all modes & actions
+  useEffect(() => {
+    const { newlyUnlocked, totalTokens } = evaluateNewlyUnlockedAchievements(progress);
+    if (newlyUnlocked.length === 0) return;
+    const ids = newlyUnlocked.map((a) => a.id);
+    const firstTitle = newlyUnlocked[0].title[lang];
+    const timers = pendingTimersRef.current;
+    const timerId = window.setTimeout(() => {
+      timers.delete(timerId);
+      setProgress((prev) => unlockAchievements(prev, ids, totalTokens));
+      gameAudio.playMilestoneClaim();
+      showToast(`★ ${firstTitle} (+${totalTokens} ${t.tokens})`);
+    }, 80);
+    timers.add(timerId);
+    return () => {
+      window.clearTimeout(timerId);
+      timers.delete(timerId);
+    };
+  }, [progress, lang, showToast, t.tokens]);
 
   const toggleLanguage = useCallback(() => {
     gameAudio.playUiToggle();
@@ -319,16 +438,27 @@ export default function App() {
 
   const launchEndlessRun = useCallback(() => {
     const startBest = progressRef.current.endlessBestScore;
+    const emptyObj = createEmptyObjectiveProgress();
+    const emptyFrost = createInitialFrost(endlessBoardDef);
+    const emptyIvy = createInitialIvy(endlessBoardDef);
     endlessRunStartBestRef.current = startBest;
     endlessRecordCueShownRef.current = false;
     endlessRunBestComboRef.current = 0;
+    objectiveProgressRef.current = emptyObj;
+    frostGridRef.current = emptyFrost;
+    ivyGridRef.current = emptyIvy;
     setEndlessRunBestCombo(0);
     setEndlessIsNewRecord(false);
+    setActiveChallengeSpec(null);
+    setChallengeTokensEarned(0);
     setLevelSessionId((s) => s + 1);
     setBoardBusy(false);
     setGrid(createInitialGrid(endlessBoardDef));
     setCrates([]);
     setStones([]);
+    setFrostGrid(emptyFrost);
+    setIvyGrid(emptyIvy);
+    setObjectiveProgress(emptyObj);
     setMovesLeft(0);
     setSecondsLeft(0);
     secondsLeftRef.current = 0;
@@ -346,6 +476,8 @@ export default function App() {
     setScreen('playing');
     setViewMode('puzzle');
     gameModeRef.current = 'endless';
+    sessionModeRef.current = 'endless';
+    setSessionMode('endless');
     setProgress((prev) => recordEndlessRunStart({ ...prev, preferredMode: 'endless' }));
   }, [endlessBoardDef]);
 
@@ -359,6 +491,14 @@ export default function App() {
       const safeIdx = Math.max(0, Math.min(idx, LEVELS.length - 1));
       const lvl = getLevelByIndex(safeIdx);
       const timeDur = getTimeAttackDuration(lvl);
+      const initFrost = createInitialFrost(lvl);
+      const initIvy = createInitialIvy(lvl);
+      const emptyObj = createEmptyObjectiveProgress();
+      objectiveProgressRef.current = emptyObj;
+      frostGridRef.current = initFrost;
+      ivyGridRef.current = initIvy;
+      setActiveChallengeSpec(null);
+      setChallengeTokensEarned(0);
       setLevelSessionId((s) => s + 1);
       setBoardBusy(false);
       setActiveLevelIdx(safeIdx);
@@ -371,6 +511,9 @@ export default function App() {
         )
       );
       setStones(createInitialStones(lvl));
+      setFrostGrid(initFrost);
+      setIvyGrid(initIvy);
+      setObjectiveProgress(emptyObj);
       setMovesLeft(lvl.moves);
       setSecondsLeft(timeDur);
       secondsLeftRef.current = timeDur;
@@ -387,9 +530,114 @@ export default function App() {
       setActiveModal({ type: 'none' });
       setScreen('playing');
       setViewMode('puzzle');
+      sessionModeRef.current = mode;
+      setSessionMode(mode);
       setProgress((prev) => recordModeLevelLaunch(prev, mode, safeIdx + 1));
+      if (lvl.isBoss) {
+        gameAudio.playBossFanfare();
+      }
     },
     [launchEndlessRun]
+  );
+
+  const launchChallengeLevel = useCallback((spec: ChallengeSpec) => {
+    const lvl =
+      spec.kind === 'daily'
+        ? spec.daily.level
+        : spec.kind === 'weekly'
+          ? spec.stage.level
+          : spec.bonus.level;
+    const initFrost = createInitialFrost(lvl);
+    const initIvy = createInitialIvy(lvl);
+    const emptyObj = createEmptyObjectiveProgress();
+    objectiveProgressRef.current = emptyObj;
+    frostGridRef.current = initFrost;
+    ivyGridRef.current = initIvy;
+    sessionModeRef.current = spec.kind;
+    setSessionMode(spec.kind);
+    setActiveChallengeSpec(spec);
+    setChallengeTokensEarned(0);
+    setLevelSessionId((s) => s + 1);
+    setBoardBusy(false);
+    setGrid(createInitialGrid(lvl));
+    setCrates([]);
+    setStones(createInitialStones(lvl));
+    setFrostGrid(initFrost);
+    setIvyGrid(initIvy);
+    setObjectiveProgress(emptyObj);
+    setMovesLeft(lvl.moves);
+    setSecondsLeft(0);
+    secondsLeftRef.current = 0;
+    levelScoreRef.current = 0;
+    setLevelScore(0);
+    setStreak(0);
+    setChargedElements([]);
+    setTokensThisLevel(0);
+    setDiscoveredThisLevel([]);
+    outcomeRef.current = 'playing';
+    setOutcome('playing');
+    setHammerActive(false);
+    setPaintbrushActive(false);
+    setActiveModal({ type: 'none' });
+    setScreen('playing');
+    setViewMode('puzzle');
+    if (lvl.isBoss) {
+      gameAudio.playBossFanfare();
+    } else {
+      gameAudio.playUiToggle();
+    }
+  }, []);
+
+  const handleClaimMilestone = useCallback(
+    (milestone: StarMilestoneDef) => {
+      gameAudio.playMilestoneClaim();
+      setProgress((prev) =>
+        claimMilestoneReward(
+          prev,
+          milestone.id,
+          milestone.rewardTokens,
+          milestone.rewardBooster
+        )
+      );
+      showToast(`★ ${milestone.title[lang]} (+${milestone.rewardTokens} ${t.tokens})`);
+    },
+    [lang, showToast, t.tokens]
+  );
+
+  const todayDateKey = useMemo(() => getUtcDateKey(), []);
+  const yesterdayDateKey = useMemo(() => {
+    const d = new Date(`${todayDateKey}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }, [todayDateKey]);
+
+  const handleClaimLoginReward = useCallback(() => {
+    const res = claimDailyLoginReward(progressRef.current, todayDateKey, yesterdayDateKey);
+    if (!res.claimed) return;
+    gameAudio.playMilestoneClaim();
+    setProgress(res.progress);
+    const boosterPart = res.reward.booster
+      ? res.reward.booster === 'extraMoves'
+        ? ` · ${t.extraMoves}`
+        : ` · +1 ${
+            res.reward.booster === 'hammer'
+              ? t.hammer
+              : res.reward.booster === 'paintbrush'
+                ? t.paintbrush
+                : t.shuffle
+          }`
+      : '';
+    showToast(
+      `${formatStr(t.loginClaimedToast, { n: res.dayNumber })} (+${res.reward.tokens} ${t.tokens}${boosterPart})`
+    );
+  }, [showToast, t.extraMoves, t.hammer, t.loginClaimedToast, t.paintbrush, t.shuffle, t.tokens, todayDateKey, yesterdayDateKey]);
+
+  const handleSurfaceChange = useCallback(
+    (patch: Partial<RoomSurfacePref>) => {
+      gameAudio.playUiToggle();
+      setProgress((prev) => updateRoomSurface(prev, currentRoom.id, patch));
+    },
+    [currentRoom.id]
   );
 
   const openLevelBrief = useCallback((idx: number, returnTo: 'map' | 'none' = 'none') => {
@@ -421,31 +669,84 @@ export default function App() {
       finalTimeLeft = secondsLeftRef.current
     ) => {
       if (outcomeRef.current !== 'playing') return;
-      const activeMode = gameModeRef.current;
-      if (activeMode === 'endless') return;
+      const activeSession = sessionModeRef.current;
+      if (activeSession === 'endless') return;
       outcomeRef.current = 'won';
       const bonusPoints =
-        activeMode === 'time_attack'
+        activeSession === 'time_attack'
           ? Math.max(0, finalTimeLeft) * 60
           : Math.max(0, finalMoves) * 120;
       const finalLevelScore = scoreAtFinish + bonusPoints;
-      const earnedStars = Math.max(1, calculateStars(finalLevelScore, currentLevel.starThresholds));
+      const earnedStars = Math.max(1, calculateStars(finalLevelScore, activeBoardDef.starThresholds));
       levelScoreRef.current = finalLevelScore;
       setLevelScore(finalLevelScore);
       setOutcome('won');
       setActiveModal({ type: 'win' });
+      gameAudio.playLevelWin();
+
+      // Strictly isolate challenge modes (Daily/Weekly/Bonus) from campaign progress & furniture
+      if (activeSession === 'daily' && activeChallengeSpec?.kind === 'daily') {
+        const d = activeChallengeSpec.daily;
+        const { progress: nextP, isFirstClearToday } = recordDailyChallengeWin(progressRef.current, {
+          dateKey: d.dateKey,
+          yesterdayKey: d.yesterdayKey,
+          score: finalLevelScore,
+          rewardTokens: d.rewardTokens,
+          rewardBooster: d.rewardBooster,
+        });
+        setChallengeTokensEarned(isFirstClearToday ? d.rewardTokens : 1);
+        setProgress(nextP);
+        return;
+      }
+
+      if (activeSession === 'weekly' && activeChallengeSpec?.kind === 'weekly') {
+        const st = activeChallengeSpec.stage;
+        const weekKey = getIsoWeekKey();
+        const prevCompleted =
+          progressRef.current.weeklyChallenge.weekKey === weekKey
+            ? progressRef.current.weeklyChallenge.completedStages.includes(st.stageIndex)
+            : false;
+        const { progress: nextP, completedAllFiveNow } = recordWeeklyStageWin(progressRef.current, {
+          weekKey,
+          stageIndex: st.stageIndex,
+          score: finalLevelScore,
+          stageRewardTokens: st.rewardTokens,
+          grandRewardTokens: WEEKLY_GRAND_REWARD_TOKENS,
+        });
+        const gained =
+          (prevCompleted ? 0 : st.rewardTokens) +
+          (completedAllFiveNow ? WEEKLY_GRAND_REWARD_TOKENS : 0);
+        setChallengeTokensEarned(gained);
+        setProgress(nextP);
+        return;
+      }
+
+      if (activeSession === 'bonus' && activeChallengeSpec?.kind === 'bonus') {
+        const b = activeChallengeSpec.bonus;
+        const { progress: nextP, isFirstClear } = recordBonusLevelWin(progressRef.current, {
+          bonusId: b.bonusId,
+          score: finalLevelScore,
+          rewardTokens: b.rewardTokens,
+          rewardBooster: b.rewardBooster,
+        });
+        setChallengeTokensEarned(isFirstClear ? b.rewardTokens : 1);
+        setProgress(nextP);
+        return;
+      }
+
       // Strictly isolate furniture unlocking to Normal mode only
+      const campaignMode: GameMode = activeSession === 'time_attack' ? 'time_attack' : 'normal';
       const newIds =
-        activeMode === 'normal'
+        campaignMode === 'normal'
           ? finalCrates.filter((c) => !c.isReplayToken).map((c) => c.furnitureId)
           : [];
       if (newIds.length > 0) {
         setDiscoveredThisLevel((prev) => Array.from(new Set([...prev, ...newIds])));
       }
-      gameAudio.playLevelWin();
+      setChallengeTokensEarned(0);
 
       setProgress((prev) =>
-        recordModeLevelWin(prev, activeMode, {
+        recordModeLevelWin(prev, campaignMode, {
           levelId: currentLevel.id,
           finalLevelScore,
           bonusPoints,
@@ -454,7 +755,7 @@ export default function App() {
         })
       );
     },
-    [currentLevel]
+    [activeBoardDef.starThresholds, activeChallengeSpec, currentLevel]
   );
 
   // Zamana Karşı (Time Attack) 1s countdown loop
@@ -462,7 +763,7 @@ export default function App() {
     if (
       screen !== 'playing' ||
       viewMode !== 'puzzle' ||
-      gameMode !== 'time_attack' ||
+      sessionMode !== 'time_attack' ||
       activeModal.type !== 'none' ||
       outcome !== 'playing'
     ) {
@@ -476,14 +777,14 @@ export default function App() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [screen, viewMode, gameMode, activeModal.type, outcome]);
+  }, [screen, viewMode, sessionMode, activeModal.type, outcome]);
 
   // Evaluate Time Attack when clock reaches 0
   useEffect(() => {
     if (
       screen !== 'playing' ||
       viewMode !== 'puzzle' ||
-      gameMode !== 'time_attack' ||
+      sessionMode !== 'time_attack' ||
       activeModal.type !== 'none' ||
       outcome !== 'playing'
     ) {
@@ -493,8 +794,13 @@ export default function App() {
       const nextOutcome = checkTimeAttackOutcome(
         0,
         crates,
-        currentLevel.starThresholds,
-        levelScoreRef.current
+        activeBoardDef.starThresholds,
+        levelScoreRef.current,
+        {
+          objectives: activeBoardDef.objectives,
+          progress: objectiveProgressRef.current,
+          ivyRemaining: countIvyCells(ivyGridRef.current),
+        }
       );
       if (nextOutcome === 'won') {
         finalizeWin(crates, movesLeft, levelScoreRef.current, 0);
@@ -509,21 +815,23 @@ export default function App() {
     secondsLeft,
     screen,
     viewMode,
-    gameMode,
+    sessionMode,
     activeModal.type,
     outcome,
     crates,
-    currentLevel.starThresholds,
+    activeBoardDef.starThresholds,
+    activeBoardDef.objectives,
     movesLeft,
     finalizeWin,
   ]);
 
-  // Safety net: in Normal mode, resolve win/loss if moves hit 0 while the board is idle
+  // Safety net: in move-limited modes, resolve win/loss if moves hit 0 while the board is idle
   useEffect(() => {
     if (
       screen !== 'playing' ||
       viewMode !== 'puzzle' ||
-      gameMode !== 'normal' ||
+      sessionMode === 'time_attack' ||
+      sessionMode === 'endless' ||
       activeModal.type !== 'none' ||
       outcome !== 'playing' ||
       boardBusy ||
@@ -534,8 +842,13 @@ export default function App() {
     const nextOutcome = checkLevelOutcome(
       0,
       crates,
-      currentLevel.starThresholds,
-      levelScoreRef.current
+      activeBoardDef.starThresholds,
+      levelScoreRef.current,
+      {
+        objectives: activeBoardDef.objectives,
+        progress: objectiveProgressRef.current,
+        ivyRemaining: countIvyCells(ivyGridRef.current),
+      }
     );
     if (nextOutcome === 'won') {
       finalizeWin(crates, 0, levelScoreRef.current, 0);
@@ -550,11 +863,12 @@ export default function App() {
     boardBusy,
     screen,
     viewMode,
-    gameMode,
+    sessionMode,
     activeModal.type,
     outcome,
     crates,
-    currentLevel.starThresholds,
+    activeBoardDef.starThresholds,
+    activeBoardDef.objectives,
     finalizeWin,
   ]);
 
@@ -574,7 +888,11 @@ export default function App() {
         return;
       }
       if (e.key === 'Escape') {
-        if (hammerActive) {
+        if (photoMode) {
+          setPhotoMode(false);
+        } else if (surfaceDrawerOpen) {
+          setSurfaceDrawerOpen(false);
+        } else if (hammerActive) {
           setHammerActive(false);
         } else if (paintbrushActive) {
           setPaintbrushActive(false);
@@ -584,7 +902,12 @@ export default function App() {
           setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' });
         } else if (activeModal.type === 'shop' || activeModal.type === 'settings') {
           setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' });
-        } else if (activeModal.type === 'map') {
+        } else if (
+          activeModal.type === 'map' ||
+          activeModal.type === 'challenges' ||
+          activeModal.type === 'loginCalendar' ||
+          activeModal.type === 'beforeAfter'
+        ) {
           setActiveModal({ type: 'none' });
         } else if (screen === 'playing' && activeModal.type === 'none' && outcome === 'playing') {
           setActiveModal({ type: 'settings' });
@@ -596,6 +919,8 @@ export default function App() {
   }, [
     screen,
     handleStartFromMenu,
+    photoMode,
+    surfaceDrawerOpen,
     hammerActive,
     paintbrushActive,
     selectedSlot,
@@ -636,20 +961,71 @@ export default function App() {
 
   const foundInLevelCount = crates.filter((c) => c.opened).length;
   const totalInLevelCount = crates.length;
-  const currentStars = calculateStars(levelScore, currentLevel.starThresholds);
+  const currentStars = calculateStars(levelScore, activeBoardDef.starThresholds);
   const streakMultiplier = calculateStreakMultiplier(streak);
+  const currentIvyRemaining = useMemo(() => countIvyCells(ivyGrid), [ivyGrid]);
   const canClaimWin =
-    gameMode !== 'endless' &&
+    sessionMode !== 'endless' &&
     outcome === 'playing' &&
-    canClaimEarlyWin(levelScore, currentLevel.starThresholds) &&
-    (gameMode === 'time_attack' ? secondsLeft > 0 : movesLeft > 0);
+    canClaimEarlyWin(levelScore, activeBoardDef.starThresholds, {
+      objectives: activeBoardDef.objectives,
+      progress: objectiveProgress,
+      ivyRemaining: currentIvyRemaining,
+    }) &&
+    (sessionMode === 'time_attack' ? secondsLeft > 0 : movesLeft > 0);
+
+  const handleWaveStats = useCallback((delta: WaveStatsDelta) => {
+    const prevObj = objectiveProgressRef.current;
+    const nextColorCounts = { ...prevObj.colorCounts };
+    if (delta.colorCounts) {
+      for (const [k, v] of Object.entries(delta.colorCounts)) {
+        const ck = k as keyof typeof nextColorCounts;
+        nextColorCounts[ck] = (nextColorCounts[ck] ?? 0) + (v ?? 0);
+      }
+    }
+    const nextObj: LevelObjectiveProgress = {
+      score: levelScoreRef.current,
+      cratesOpened: prevObj.cratesOpened + (delta.cratesOpened ?? 0),
+      frostCleared: prevObj.frostCleared + (delta.frostCleared ?? 0),
+      ivyCleared: prevObj.ivyCleared + (delta.ivyCleared ?? 0),
+      stonesCleared: prevObj.stonesCleared + (delta.stonesCleared ?? 0),
+      chainsBroken: prevObj.chainsBroken + (delta.chainsBroken ?? 0),
+      delivered: prevObj.delivered + (delta.deliveriesCompleted ?? 0),
+      specialsCreated: prevObj.specialsCreated + (delta.specialsCreated ?? 0),
+      colorCounts: nextColorCounts,
+    };
+    objectiveProgressRef.current = nextObj;
+    setObjectiveProgress(nextObj);
+
+    setProgress((prev) =>
+      recordLifetimeDelta(prev, {
+        matchesMade: delta.matchesMade,
+        bombsTriggered: delta.bombsTriggered,
+        rainbowsTriggered: delta.rainbowsTriggered,
+        frostCleared: delta.frostCleared,
+        ivyCleared: delta.ivyCleared,
+        deliveriesCompleted: delta.deliveriesCompleted,
+        stonesCleared: delta.stonesCleared,
+        chainsBroken: delta.chainsBroken,
+        cratesOpened: delta.cratesOpened,
+      })
+    );
+  }, []);
 
   const handleFurnitureDiscovered = useCallback(
     (furnitureId: string, isReplayToken: boolean, originRect: DOMRect) => {
-      // Strictly ignore furniture unlocking during Endless Mode
-      if (gameModeRef.current === 'endless') return;
+      // Strictly ignore furniture unlocking during Endless or Challenge modes
+      const activeSession = sessionModeRef.current;
+      if (
+        activeSession === 'endless' ||
+        activeSession === 'daily' ||
+        activeSession === 'weekly' ||
+        activeSession === 'bonus'
+      ) {
+        return;
+      }
       // Never unlock or mutate Normal-mode furniture during Time Attack
-      const effectiveReplayToken = isReplayToken || gameModeRef.current === 'time_attack';
+      const effectiveReplayToken = isReplayToken || activeSession === 'time_attack';
       if (effectiveReplayToken) {
         setTokensThisLevel((n) => n + 1);
         setProgress((prev) => ({
@@ -700,7 +1076,7 @@ export default function App() {
       levelScoreRef.current = nextRunScore;
       setLevelScore(nextRunScore);
 
-      if (gameModeRef.current === 'endless') {
+      if (sessionModeRef.current === 'endless') {
         const beatPrior =
           nextRunScore > 0 && nextRunScore > progressRef.current.endlessBestScore;
         if (beatPrior) {
@@ -729,7 +1105,7 @@ export default function App() {
   const handleStreakChange = useCallback((hadMatch: boolean) => {
     setStreak((prev) => {
       const next = hadMatch ? prev + 1 : 0;
-      if (gameModeRef.current === 'endless' && next > endlessRunBestComboRef.current) {
+      if (sessionModeRef.current === 'endless' && next > endlessRunBestComboRef.current) {
         endlessRunBestComboRef.current = next;
         setEndlessRunBestCombo(next);
         setProgress((p) => updateEndlessRecord(p, levelScoreRef.current, next));
@@ -739,7 +1115,7 @@ export default function App() {
   }, []);
 
   const handleFusionChestBurst = useCallback(() => {
-    if (gameModeRef.current === 'endless') {
+    if (sessionModeRef.current === 'endless') {
       showToast(t.elementalFusionBanner);
       return;
     }
@@ -768,20 +1144,27 @@ export default function App() {
   const handleTurnSettled = useCallback(
     (finalCrates: CrateState[], finalMoves: number) => {
       if (outcomeRef.current !== 'playing') return;
-      if (gameMode === 'endless') {
+      const activeSession = sessionModeRef.current;
+      if (activeSession === 'endless') {
         checkEndlessOutcome();
         return;
       }
       const liveScore = levelScoreRef.current;
+      const objCtx = {
+        objectives: activeBoardDef.objectives,
+        progress: objectiveProgressRef.current,
+        ivyRemaining: countIvyCells(ivyGridRef.current),
+      };
       const nextOutcome =
-        gameMode === 'time_attack'
+        activeSession === 'time_attack'
           ? checkTimeAttackOutcome(
               secondsLeftRef.current,
               finalCrates,
-              currentLevel.starThresholds,
-              liveScore
+              activeBoardDef.starThresholds,
+              liveScore,
+              objCtx
             )
-          : checkLevelOutcome(finalMoves, finalCrates, currentLevel.starThresholds, liveScore);
+          : checkLevelOutcome(finalMoves, finalCrates, activeBoardDef.starThresholds, liveScore, objCtx);
 
       if (nextOutcome === 'won') {
         finalizeWin(finalCrates, finalMoves, liveScore, secondsLeftRef.current);
@@ -792,7 +1175,7 @@ export default function App() {
         gameAudio.playOutOfMoves();
       }
     },
-    [currentLevel.starThresholds, finalizeWin, gameMode]
+    [activeBoardDef.objectives, activeBoardDef.starThresholds, finalizeWin]
   );
 
   // Boosters
@@ -821,7 +1204,7 @@ export default function App() {
   }, [outcome, progress.boosters.paintbrush, showToast, t.noPaintbrush]);
 
   const handleUseExtraMovesOrTime = useCallback(() => {
-    if (gameMode === 'endless') {
+    if (sessionModeRef.current === 'endless') {
       showToast(t.endlessBoosterUnused);
       return;
     }
@@ -835,7 +1218,7 @@ export default function App() {
       ...prev,
       boosters: { ...prev.boosters, extraMoves: Math.max(0, prev.boosters.extraMoves - 1) },
     }));
-    if (gameMode === 'time_attack') {
+    if (sessionModeRef.current === 'time_attack') {
       setSecondsLeft((s) => {
         const next = s + 10;
         secondsLeftRef.current = next;
@@ -855,7 +1238,6 @@ export default function App() {
     scheduleAppTimeout(() => setBonusFlash(false), MOTION_DURATIONS.bonusFlashMs);
   }, [
     progress.boosters.extraMoves,
-    gameMode,
     outcome,
     scheduleAppTimeout,
     showToast,
@@ -933,6 +1315,12 @@ export default function App() {
       const snapshot = progressRef.current;
       const nextPlaced = { ...snapshot.placedStyles, [slotId]: styleIndex };
       const furn = getFurnitureById(slotId);
+      const justCompletedRoomId =
+        furn &&
+        !isRoomComplete(furn.roomId, snapshot.placedStyles) &&
+        isRoomComplete(furn.roomId, nextPlaced)
+          ? furn.roomId
+          : null;
       const justCompletedHouseId =
         furn &&
         isHouseComplete(furn.houseId, nextPlaced) &&
@@ -963,15 +1351,24 @@ export default function App() {
         };
       });
 
-      // Trigger completion fanfare & modal cleanly outside state updater (StrictMode-safe)
+      // Trigger completion fanfare & reveal modal cleanly outside state updater (StrictMode-safe)
       if (justCompletedHouseId) {
         scheduleAppTimeout(() => {
           gameAudio.playRoomComplete();
           setActiveModal({ type: 'houseComplete', houseId: justCompletedHouseId });
         }, MOTION_DURATIONS.houseCompleteDelayMs);
+      } else if (justCompletedRoomId) {
+        scheduleAppTimeout(() => {
+          gameAudio.playRoomComplete();
+          setActiveModal({
+            type: 'beforeAfter',
+            roomId: justCompletedRoomId,
+            titleOverride: t.roomTransformedTitle,
+          });
+        }, MOTION_DURATIONS.houseCompleteDelayMs);
       }
     },
-    [scheduleAppTimeout]
+    [scheduleAppTimeout, t.roomTransformedTitle]
   );
 
   const handleLockedSlotClick = useCallback(
@@ -1015,6 +1412,10 @@ export default function App() {
   const handleResetProgress = useCallback(() => {
     const fresh = clearProgress(lang);
     gameModeRef.current = fresh.preferredMode;
+    sessionModeRef.current = fresh.preferredMode;
+    setSessionMode(fresh.preferredMode);
+    setActiveChallengeSpec(null);
+    setChallengeTokensEarned(0);
     endlessRunStartBestRef.current = 0;
     endlessRecordCueShownRef.current = false;
     endlessRunBestComboRef.current = 0;
@@ -1026,11 +1427,20 @@ export default function App() {
     setActiveLevelIdx(0);
     const lvl0 = getLevelByIndex(0);
     const dur0 = getTimeAttackDuration(lvl0);
+    const initFrost0 = createInitialFrost(lvl0);
+    const initIvy0 = createInitialIvy(lvl0);
+    const emptyObj0 = createEmptyObjectiveProgress();
+    objectiveProgressRef.current = emptyObj0;
+    frostGridRef.current = initFrost0;
+    ivyGridRef.current = initIvy0;
     setLevelSessionId((s) => s + 1);
     setBoardBusy(false);
     setGrid(createInitialGrid(lvl0));
     setCrates(createInitialCrates(lvl0, new Set(), fresh.preferredMode === 'time_attack'));
     setStones(createInitialStones(lvl0));
+    setFrostGrid(initFrost0);
+    setIvyGrid(initIvy0);
+    setObjectiveProgress(emptyObj0);
     setMovesLeft(lvl0.moves);
     setSecondsLeft(dur0);
     secondsLeftRef.current = dur0;
@@ -1045,6 +1455,8 @@ export default function App() {
     setHammerActive(false);
     setPaintbrushActive(false);
     setSelectedSlot(null);
+    setSurfaceDrawerOpen(false);
+    setPhotoMode(false);
     setActiveModal({ type: 'none' });
     setViewMode('puzzle');
     showToast(t.progressReset);
@@ -1059,10 +1471,21 @@ export default function App() {
   const briefLevelDef =
     activeModal.type === 'brief' ? getLevelByIndex(activeModal.levelIndex) : null;
 
-  const isTimeMode = gameMode === 'time_attack';
-  const isEndlessMode = gameMode === 'endless';
+  const isTimeMode = sessionMode === 'time_attack';
+  const isEndlessMode = sessionMode === 'endless';
   const counterUrgent = !isEndlessMode && (isTimeMode ? secondsLeft <= 15 : movesLeft <= 4);
   const endlessTier = useMemo(() => getEndlessTier(levelScore), [levelScore]);
+
+  const unclaimedChallengesCount = useMemo(() => {
+    const claimableMilestones = getClaimableMilestones(progress).length;
+    const dailyTodo = progress.dailyChallenge.completedDates.includes(getUtcDateKey()) ? 0 : 1;
+    return claimableMilestones + dailyTodo;
+  }, [progress]);
+
+  const extraObjectives = useMemo(
+    () => (activeBoardDef.objectives ?? []).filter((o) => o.kind !== 'score' && o.kind !== 'crates'),
+    [activeBoardDef.objectives]
+  );
 
   // Primary goal furniture icon for center HUD card
   const primaryGoalCrate = crates.find((c) => !c.opened) ?? crates[0];
@@ -1087,9 +1510,19 @@ export default function App() {
             currentLevelNumber={activeModeProgress.currentLevel}
             endlessBestScore={progress.endlessBestScore}
             endlessRunCount={progress.endlessRunCount}
+            challengeNotificationCount={unclaimedChallengesCount}
+            loginUnclaimed={canClaimLoginToday(progress.loginCalendar, todayDateKey)}
             onToggleLanguage={toggleLanguage}
             onChangeGameMode={handleChangeGameMode}
             onPlay={handleStartFromMenu}
+            onOpenChallenges={() => {
+              gameAudio.playUiToggle();
+              setActiveModal({ type: 'challenges', initialTab: 'daily' });
+            }}
+            onOpenLoginCalendar={() => {
+              gameAudio.playUiToggle();
+              setActiveModal({ type: 'loginCalendar' });
+            }}
             onOpenMap={() => {
               gameAudio.playUiToggle();
               setActiveModal({ type: 'map' });
@@ -1144,8 +1577,28 @@ export default function App() {
                       ) : (
                         <>
                           <span className="font-display text-[15px] font-black text-[#472913] tracking-tight leading-none">
-                            {formatStr(t.levelLabel, { lvl: currentLevel.id })}
+                            {sessionMode === 'daily'
+                              ? t.tabDaily
+                              : sessionMode === 'weekly' && activeChallengeSpec?.kind === 'weekly'
+                                ? formatStr(t.weeklyStageLabel, {
+                                    n: activeChallengeSpec.stage.stageIndex + 1,
+                                  })
+                                : sessionMode === 'bonus' && activeChallengeSpec?.kind === 'bonus'
+                                  ? activeChallengeSpec.bonus.title[lang].split(':')[0]
+                                  : formatStr(t.levelLabel, { lvl: activeBoardDef.id })}
                           </span>
+                          {activeBoardDef.isBoss && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE69D] to-[#E5A732] border border-[#8F5A12] text-[9px] font-black text-[#4E2C04] inline-flex items-center gap-0.5 shadow-xs">
+                              <Crown className="w-2.5 h-2.5" />
+                              {t.bossStageBadge}
+                            </span>
+                          )}
+                          {!activeBoardDef.isBoss && activeBoardDef.isMiniBoss && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#E8DDF5] border border-[#8A63B0] text-[9px] font-black text-[#4A2F66] inline-flex items-center gap-0.5 shadow-xs">
+                              <Sparkles className="w-2.5 h-2.5" />
+                              {t.miniBossBadge}
+                            </span>
+                          )}
                           {isTimeMode && (
                             <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#69A4D2] to-[#4178A4] border border-[#295070] text-[9px] font-extrabold text-white inline-flex items-center gap-0.5 shadow-xs">
                               <Clock className="w-2.5 h-2.5" />
@@ -1236,7 +1689,7 @@ export default function App() {
                       <div className="w-[clamp(96px,28vw,120px)] shrink-0 flex flex-col items-center">
                         <VerticalStarMeter
                           score={levelScore}
-                          thresholds={currentLevel.starThresholds}
+                          thresholds={activeBoardDef.starThresholds}
                           onStarEarned={(idx) => gameAudio.playStarEarned(idx)}
                         />
                         <div className="flex items-center justify-center gap-1 mt-1.5 leading-none text-[11.5px] tabular-nums whitespace-nowrap">
@@ -1253,7 +1706,7 @@ export default function App() {
                             data-testid="target-score-label"
                             className="font-bold text-[#614228]"
                           >
-                            {currentLevel.starThresholds[0].toLocaleString(
+                            {activeBoardDef.starThresholds[0].toLocaleString(
                               lang === 'tr' ? 'tr-TR' : 'en-US'
                             )}{' '}
                             {t.scoreUnit}
@@ -1267,86 +1720,147 @@ export default function App() {
                         className="w-[1.5px] self-stretch my-1 bg-[#D2B796] shrink-0 rounded-full"
                       />
 
-                      {/* Center: Dynamic Goal (Furniture in Classic, Bonus Chest in Time Attack) */}
+                      {/* Center: Dynamic Goal (Furniture in Classic, Bonus Chest in Time Attack, Objectives for new mechanics) */}
                       <div className="flex-1 min-w-0 flex flex-col justify-center">
                         <div className="text-[12px] font-display font-black text-[#472913] leading-tight truncate">
-                          {t.target}:{' '}
-                          {isTimeMode
-                            ? t.timeAttackChestLabel
-                            : primaryGoalFurn
-                              ? primaryGoalFurn.name[lang]
-                              : t.crates}
+                          {isChallengeSession
+                            ? activeBoardDef.archetype
+                              ? t.archetypes[activeBoardDef.archetype]
+                              : t.targets
+                            : `${t.target}: ${
+                                isTimeMode
+                                  ? t.timeAttackChestLabel
+                                  : primaryGoalFurn
+                                    ? primaryGoalFurn.name[lang]
+                                    : activeBoardDef.archetype
+                                      ? t.archetypes[activeBoardDef.archetype]
+                                      : t.crates
+                              }`}
                         </div>
 
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <div className="w-6 h-6 shrink-0 flex items-center justify-center">
-                            {!isTimeMode && primaryGoalFurn ? (
-                              <FurnitureArt
-                                kind={primaryGoalFurn.kind}
-                                style={primaryGoalFurn.styles[0]}
+                        {totalInLevelCount > 0 && (
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+                              {!isTimeMode && primaryGoalFurn ? (
+                                <FurnitureArt
+                                  kind={primaryGoalFurn.kind}
+                                  style={primaryGoalFurn.styles[0]}
+                                />
+                              ) : (
+                                <Star className="w-5 h-5 fill-[#FFC940] text-[#7A480B]" />
+                              )}
+                            </div>
+
+                            {/* Mini Oak Crate Glyph */}
+                            <svg viewBox="0 0 28 28" className="w-6 h-6 shrink-0" aria-hidden="true">
+                              <rect
+                                x="2"
+                                y="2"
+                                width="24"
+                                height="24"
+                                rx="3"
+                                fill="#E5C294"
+                                stroke="#7D532F"
+                                strokeWidth="1.7"
                               />
-                            ) : (
-                              <Star className="w-5 h-5 fill-[#FFC940] text-[#7A480B]" />
-                            )}
+                              <rect
+                                x="5.5"
+                                y="5.5"
+                                width="17"
+                                height="17"
+                                rx="2"
+                                fill="#F6E5CC"
+                                stroke="#9E7144"
+                                strokeWidth="1.1"
+                              />
+                              <path
+                                d="M9.5 13 C9.5 10.5 11 9.5 14 9.5 C17 9.5 18.5 10.5 18.5 13 L18.5 17 L9.5 17 Z"
+                                fill="#C79663"
+                                stroke="#6B4423"
+                                strokeWidth="1.1"
+                              />
+                              <rect
+                                x="8.2"
+                                y="13"
+                                width="2.4"
+                                height="4.6"
+                                rx="1"
+                                fill="#B8834E"
+                                stroke="#6B4423"
+                                strokeWidth="1"
+                              />
+                              <rect
+                                x="17.4"
+                                y="13"
+                                width="2.4"
+                                height="4.6"
+                                rx="1"
+                                fill="#B8834E"
+                                stroke="#6B4423"
+                                strokeWidth="1"
+                              />
+                            </svg>
+
+                            <span
+                              data-testid="crates-progress"
+                              className="text-[11.5px] font-extrabold text-[#573B23] tabular-nums whitespace-nowrap"
+                            >
+                              {t.crates}: {foundInLevelCount}/{totalInLevelCount}
+                            </span>
                           </div>
+                        )}
 
-                          {/* Mini Oak Crate Glyph */}
-                          <svg viewBox="0 0 28 28" className="w-6 h-6 shrink-0" aria-hidden="true">
-                            <rect
-                              x="2"
-                              y="2"
-                              width="24"
-                              height="24"
-                              rx="3"
-                              fill="#E5C294"
-                              stroke="#7D532F"
-                              strokeWidth="1.7"
-                            />
-                            <rect
-                              x="5.5"
-                              y="5.5"
-                              width="17"
-                              height="17"
-                              rx="2"
-                              fill="#F6E5CC"
-                              stroke="#9E7144"
-                              strokeWidth="1.1"
-                            />
-                            <path
-                              d="M9.5 13 C9.5 10.5 11 9.5 14 9.5 C17 9.5 18.5 10.5 18.5 13 L18.5 17 L9.5 17 Z"
-                              fill="#C79663"
-                              stroke="#6B4423"
-                              strokeWidth="1.1"
-                            />
-                            <rect
-                              x="8.2"
-                              y="13"
-                              width="2.4"
-                              height="4.6"
-                              rx="1"
-                              fill="#B8834E"
-                              stroke="#6B4423"
-                              strokeWidth="1"
-                            />
-                            <rect
-                              x="17.4"
-                              y="13"
-                              width="2.4"
-                              height="4.6"
-                              rx="1"
-                              fill="#B8834E"
-                              stroke="#6B4423"
-                              strokeWidth="1"
-                            />
-                          </svg>
-
-                          <span
-                            data-testid="crates-progress"
-                            className="text-[11.5px] font-extrabold text-[#573B23] tabular-nums whitespace-nowrap"
-                          >
-                            {t.crates}: {foundInLevelCount}/{totalInLevelCount}
-                          </span>
-                        </div>
+                        {extraObjectives.length > 0 && (
+                          <div className="flex items-center flex-wrap gap-1 mt-1">
+                            {extraObjectives.slice(0, 3).map((obj, idx) => {
+                              const cur = Math.min(
+                                obj.target,
+                                getObjectiveCurrentValue(
+                                  obj,
+                                  objectiveProgress,
+                                  levelScore,
+                                  currentIvyRemaining
+                                )
+                              );
+                              const done =
+                                obj.kind === 'ivy'
+                                  ? currentIvyRemaining === 0
+                                  : cur >= obj.target;
+                              return (
+                                <span
+                                  key={`${obj.kind}-${idx}`}
+                                  data-testid={`hud-obj-${obj.kind}`}
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-[9.5px] font-display font-black tabular-nums ${
+                                    done
+                                      ? 'bg-[#EAF5EC] border-[#4A9460] text-[#225C36]'
+                                      : obj.kind === 'frost'
+                                        ? 'bg-[#E4F0F8] border-[#78A9CA] text-[#1D4E70]'
+                                        : obj.kind === 'ivy'
+                                          ? 'bg-[#E5F2E0] border-[#78A866] text-[#2F5E24]'
+                                          : obj.kind === 'deliver'
+                                            ? 'bg-[#FCF2DC] border-[#D49F4F] text-[#7D4F12]'
+                                            : 'bg-[#F5EFE4] border-[#C9B7A0] text-[#4B3A2C]'
+                                  }`}
+                                >
+                                  {obj.kind === 'frost' && <Snowflake className="w-2.5 h-2.5" />}
+                                  {obj.kind === 'ivy' && <Leaf className="w-2.5 h-2.5" />}
+                                  {obj.kind === 'deliver' && <ScrollText className="w-2.5 h-2.5" />}
+                                  {obj.kind === 'stones' && <Shield className="w-2.5 h-2.5" />}
+                                  {obj.kind === 'chains' && <Link2 className="w-2.5 h-2.5" />}
+                                  {obj.kind === 'special' && <Sparkles className="w-2.5 h-2.5" />}
+                                  {obj.kind === 'color' && obj.color && (
+                                    <span
+                                      className="w-2 h-2 rounded-full shrink-0"
+                                      style={{ backgroundColor: GEM_META[obj.color].color }}
+                                    />
+                                  )}
+                                  {obj.kind === 'ivy' ? currentIvyRemaining : `${cur}/${obj.target}`}
+                                  {done && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
 
                         {(streak >= 2 || canClaimWin) && (
                           <div className="flex items-center gap-1 mt-1 flex-wrap">
@@ -1518,13 +2032,15 @@ export default function App() {
                   {/* Natural Oak Wood Match-3 Board */}
                   <div className="relative z-10 w-full max-w-[404px] shrink-0 flex flex-col items-center justify-center">
                     <PuzzleBoard
-                      key={`${levelSessionId}-${activeBoardDef.id}-${gameMode}`}
+                      key={`${levelSessionId}-${activeBoardDef.id}-${sessionMode}`}
                       lang={lang}
                       level={activeBoardDef}
-                      gameMode={gameMode}
+                      gameMode={sessionMode}
                       grid={grid}
                       crates={crates}
                       stones={stones}
+                      frostGrid={frostGrid}
+                      ivyGrid={ivyGrid}
                       disabled={outcome !== 'playing' || activeModal.type !== 'none'}
                       onBusyChange={setBoardBusy}
                       hammerActive={hammerActive}
@@ -1538,6 +2054,10 @@ export default function App() {
                       onGridChange={setGrid}
                       onCratesChange={setCrates}
                       onStonesChange={setStones}
+                      onFrostChange={setFrostGrid}
+                      onIvyChange={setIvyGrid}
+                      onIvySpread={() => showToast(t.ivySpreadToast)}
+                      onWaveStats={handleWaveStats}
                       onMoveUsed={() => setMovesLeft((m) => Math.max(0, m - 1))}
                       onHammerUsed={() => {
                         setHammerActive(false);
@@ -1573,7 +2093,11 @@ export default function App() {
                       ? t.boardHintEndless
                       : isTimeMode
                         ? t.boardHintTime
-                        : t.boardHint}
+                        : isChallengeSession
+                          ? (activeBoardDef.tutorialTip?.[lang] ?? t.boardHintChallenge)
+                          : crates.length === 0 && activeBoardDef.tutorialTip?.[lang]
+                            ? activeBoardDef.tutorialTip[lang]
+                            : t.boardHint}
                   </p>
                 </div>
               ) : (
@@ -1581,179 +2105,260 @@ export default function App() {
                   key="view-home"
                   className="w-full h-full flex flex-col justify-between overflow-x-clip anim-view-enter"
                 >
-                  {/* House / Room Header for My Home view */}
-                  <header className="relative z-20 safe-top-pad pb-2 shrink-0 bg-gradient-to-b from-[#FFFDF8] to-[#F7ECDC] border-b-[2px] border-[#7D5230]/55 shadow-[0_3px_10px_rgba(67,39,18,0.08)]">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <h1 className="font-display text-sm font-extrabold text-[#3A2F26] truncate leading-tight">
-                            {currentHouse.name[lang]} · {currentRoom.name[lang]}
-                          </h1>
-                          <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums mt-0.5">
-                            <span data-testid="room-progress-label" className="text-[#3D7A55]">
-                              {t.roomProgress}: {currentRoomFurnishedCount}/{currentRoomTotal}
-                            </span>
-                            <span className="text-[#C7B6A0]">·</span>
-                            <span data-testid="house-progress-label" className="text-[#A46E1B]">
-                              {t.houseProgress}: {currentHouseFurnishedCount}/{currentHouseTotal}
-                            </span>
+                  {!photoMode ? (
+                    <>
+                      {/* House / Room Header for My Home view */}
+                      <header className="relative z-20 safe-top-pad pb-2 shrink-0 bg-gradient-to-b from-[#FFFDF8] to-[#F7ECDC] border-b-[2px] border-[#7D5230]/55 shadow-[0_3px_10px_rgba(67,39,18,0.08)]">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <h1 className="font-display text-sm font-extrabold text-[#3A2F26] truncate leading-tight">
+                                {currentHouse.name[lang]} · {currentRoom.name[lang]}
+                              </h1>
+                              <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums mt-0.5">
+                                <span data-testid="room-progress-label" className="text-[#3D7A55]">
+                                  {t.roomProgress}: {currentRoomFurnishedCount}/{currentRoomTotal}
+                                </span>
+                                <span className="text-[#C7B6A0]">·</span>
+                                <span data-testid="house-progress-label" className="text-[#A46E1B]">
+                                  {t.houseProgress}: {currentHouseFurnishedCount}/{currentHouseTotal}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                data-testid="home-surfaces-btn"
+                                aria-label={t.surfacesBtn}
+                                title={t.surfacesBtn}
+                                onClick={() => {
+                                  gameAudio.playUiToggle();
+                                  setSelectedSlot(null);
+                                  setSurfaceDrawerOpen(true);
+                                }}
+                                className="w-8 h-8 rounded-xl bg-[#FFFDF8] hover:bg-[#F3E8D8] border-[1.8px] border-[#9A7A58] text-[#5B3E26] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
+                              >
+                                <PaintRoller className="w-4 h-4" />
+                              </button>
+                              {currentRoomFurnishedCount > 0 && (
+                                <button
+                                  type="button"
+                                  data-testid="home-before-after-btn"
+                                  aria-label={t.beforeAfterBtn}
+                                  title={t.beforeAfterBtn}
+                                  onClick={() => {
+                                    gameAudio.playUiToggle();
+                                    setActiveModal({ type: 'beforeAfter', roomId: currentRoom.id });
+                                  }}
+                                  className="w-8 h-8 rounded-xl bg-[#EAF4ED] hover:bg-[#DCECE1] border-[1.8px] border-[#5D9470] text-[#2B6441] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
+                                >
+                                  <SplitSquareHorizontal className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                data-testid="home-photo-btn"
+                                aria-label={t.photoModeBtn}
+                                title={t.photoModeBtn}
+                                onClick={() => {
+                                  gameAudio.playUiToggle();
+                                  setSelectedSlot(null);
+                                  setSurfaceDrawerOpen(false);
+                                  setPhotoMode(true);
+                                }}
+                                className="w-8 h-8 rounded-xl bg-[#FFFDF8] hover:bg-[#F3E8D8] border-[1.8px] border-[#9A7A58] text-[#5B3E26] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
+                              >
+                                <Camera className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-[#E5D9C7] border-[1.5px] border-[#9C8770] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#6BAE82] to-[#3D7A55] transition-all duration-300"
+                              style={{
+                                width: `${Math.round((currentHouseFurnishedCount / Math.max(1, currentHouseTotal)) * 100)}%`,
+                              }}
+                            />
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {progress.blueprintTokens > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setActiveModal({ type: 'shop', returnTo: 'none' })}
-                              className="px-2.5 py-1 rounded-xl bg-[#FCF2DC] border-[1.8px] border-[#D49F4F] text-[#7A5114] text-[11px] font-display font-extrabold tabular-nums cursor-pointer"
-                            >
-                              {progress.blueprintTokens} {t.tokens}
-                            </button>
-                          )}
+                      </header>
+
+                      <div className="flex-1 min-h-0 flex flex-col justify-between py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
+                        {/* 4-House Switcher with Cutaway Thumbnail Previews */}
+                        <div className="space-y-2 shrink-0 z-10">
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {HOUSES.map((house) => {
+                              const unlocked = isHouseUnlocked(house.index, progress.placedStyles);
+                              const isActive = house.index === activeHouseIdx;
+                              const done = isHouseComplete(house.id, progress.placedStyles);
+                              return (
+                                <button
+                                  key={house.id}
+                                  type="button"
+                                  data-testid={`house-tab-${house.index}`}
+                                  onClick={() => {
+                                    if (!unlocked) {
+                                      gameAudio.playInvalid();
+                                      showToast(t.lockedHouseMsg);
+                                      return;
+                                    }
+                                    gameAudio.playUiToggle();
+                                    setActiveHouseIdx(house.index);
+                                    setActiveRoomId(house.roomIds[0]);
+                                    setSelectedSlot(null);
+                                    setProgress((prev) => ({
+                                      ...prev,
+                                      currentHouseIndex: house.index,
+                                      currentRoomId: house.roomIds[0],
+                                    }));
+                                  }}
+                                  className={`relative overflow-hidden rounded-[13px] border-[2px] h-[48px] flex flex-col items-center justify-end p-1 transition-all cursor-pointer ${
+                                    !unlocked
+                                      ? 'border-[#C2B29C] opacity-72'
+                                      : isActive
+                                        ? 'border-[#3D7A55] ring-2 ring-[#A9CEB3] shadow-sm'
+                                        : 'border-[#BFA98E] hover:border-[#8C735B]'
+                                  }`}
+                                >
+                                  <img
+                                    src={house.thumbnail}
+                                    alt=""
+                                    referrerPolicy="no-referrer"
+                                    className={`absolute inset-0 w-full h-full object-cover ${
+                                      !unlocked ? 'grayscale opacity-65' : ''
+                                    }`}
+                                  />
+                                  <div
+                                    className="absolute inset-0 pointer-events-none"
+                                    style={{
+                                      background:
+                                        'linear-gradient(180deg, rgba(36,26,18,0.12) 0%, rgba(36,26,18,0.78) 100%)',
+                                    }}
+                                  />
+                                  {!unlocked && (
+                                    <Lock className="relative z-10 w-3 h-3 text-[#FFFDF8] mb-0.5" />
+                                  )}
+                                  {done && (
+                                    <span className="absolute top-1 right-1 z-10 w-4 h-4 rounded-full bg-[#2E6F49] border border-[#FFFDF8] flex items-center justify-center shadow-xs">
+                                      <Check className="w-2.5 h-2.5 text-[#FFFDF8] stroke-[3]" />
+                                    </span>
+                                  )}
+                                  <span className="relative z-10 text-[9px] font-display font-extrabold text-[#FFFDF8] truncate w-full text-center leading-none">
+                                    {house.name[lang].split(' ')[0]}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Multi-Room Switcher inside Active House */}
+                          <div className="flex items-center justify-center gap-1.5">
+                            {currentHouse.roomIds.map((rid) => {
+                              const rDef = getRoomById(rid);
+                              const active = rDef.id === currentRoom.id;
+                              const rDone = isRoomComplete(rDef.id, progress.placedStyles);
+                              const rCount = rDef.slotIds.filter(
+                                (id) => progress.placedStyles[id] !== undefined
+                              ).length;
+                              return (
+                                <button
+                                  key={rid}
+                                  type="button"
+                                  data-testid={`room-tab-${rid}`}
+                                  onClick={() => {
+                                    gameAudio.playUiToggle();
+                                    setActiveRoomId(rid);
+                                    setSelectedSlot(null);
+                                    setProgress((prev) => ({ ...prev, currentRoomId: rid }));
+                                  }}
+                                  className={`px-3 h-8 rounded-full border-[1.8px] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer transition-all tabular-nums whitespace-nowrap ${
+                                    active
+                                      ? 'bg-[#3D7A55] border-[#244D34] text-[#FFFDF8] shadow-xs'
+                                      : 'bg-[#FFFDF8]/92 border-[#CBBBA5] text-[#594638] hover:bg-[#FFFDF8]'
+                                  }`}
+                                >
+                                  {rDone && <Check className="w-3 h-3" />}
+                                  <span>{rDef.shortName[lang]}</span>
+                                  <span className="opacity-80">
+                                    {rCount}/{rDef.slotIds.length}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
+
+                        <div className="flex-1 min-h-0 flex items-center justify-center">
+                          <RoomScene
+                            lang={lang}
+                            room={currentRoom}
+                            discoveredIds={discoveredSet}
+                            placedStyles={progress.placedStyles}
+                            selectedSlotId={selectedSlot?.id ?? null}
+                            recentlyPlacedId={recentlyPlacedId}
+                            surfacePref={progress.roomSurfaces[currentRoom.id]}
+                            onSelectSlot={(slot) => {
+                              gameAudio.playSelect();
+                              setSelectedSlot(slot);
+                            }}
+                            onLockedSlotClick={handleLockedSlotClick}
+                          />
+                        </div>
+
+                        <p className="text-center text-xs font-semibold text-[#75614F] shrink-0 pb-1">
+                          {currentRoomFurnishedCount === currentRoomTotal
+                            ? t.allStyledHint
+                            : t.tapHotspots}
+                        </p>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-[#E5D9C7] border-[1.5px] border-[#9C8770] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#6BAE82] to-[#3D7A55] transition-all duration-300"
-                          style={{
-                            width: `${Math.round((currentHouseFurnishedCount / Math.max(1, currentHouseTotal)) * 100)}%`,
-                          }}
+                    </>
+                  ) : (
+                    /* Clean Gallery Photo Mode: UI hidden, sunlit room + caption + exit pill */
+                    <div
+                      data-testid="photo-mode-stage"
+                      className="relative w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-b from-[#FAF3E8] via-[#F2E7D6] to-[#E5D4BC]"
+                    >
+                      <button
+                        type="button"
+                        data-testid="photo-mode-exit"
+                        onClick={() => {
+                          gameAudio.playUiToggle();
+                          setPhotoMode(false);
+                        }}
+                        className="absolute top-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] right-[max(1rem,env(safe-area-inset-right))] z-30 h-10 px-3.5 rounded-full bg-[#3A2F26]/90 hover:bg-[#2B221B] text-[#FFFDF8] border border-[#FFFDF8]/30 font-display text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                        {t.photoModeExit}
+                      </button>
+
+                      <div className="w-full flex-1 min-h-0 flex items-center justify-center">
+                        <RoomScene
+                          lang={lang}
+                          room={currentRoom}
+                          discoveredIds={discoveredSet}
+                          placedStyles={progress.placedStyles}
+                          selectedSlotId={null}
+                          recentlyPlacedId={null}
+                          surfacePref={progress.roomSurfaces[currentRoom.id]}
+                          photoMode
+                          idSuffix="photo"
+                          onSelectSlot={() => {}}
+                          onLockedSlotClick={() => {}}
                         />
                       </div>
-                    </div>
-                  </header>
 
-                  <div className="flex-1 min-h-0 flex flex-col justify-between py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
-                    {/* 4-House Switcher with Cutaway Thumbnail Previews */}
-                    <div className="space-y-2 shrink-0 z-10">
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {HOUSES.map((house) => {
-                          const unlocked = isHouseUnlocked(house.index, progress.placedStyles);
-                          const isActive = house.index === activeHouseIdx;
-                          const done = isHouseComplete(house.id, progress.placedStyles);
-                          return (
-                            <button
-                              key={house.id}
-                              type="button"
-                              data-testid={`house-tab-${house.index}`}
-                              onClick={() => {
-                                if (!unlocked) {
-                                  gameAudio.playInvalid();
-                                  showToast(t.lockedHouseMsg);
-                                  return;
-                                }
-                                gameAudio.playUiToggle();
-                                setActiveHouseIdx(house.index);
-                                setActiveRoomId(house.roomIds[0]);
-                                setSelectedSlot(null);
-                                setProgress((prev) => ({
-                                  ...prev,
-                                  currentHouseIndex: house.index,
-                                  currentRoomId: house.roomIds[0],
-                                }));
-                              }}
-                              className={`relative overflow-hidden rounded-[13px] border-[2px] h-[48px] flex flex-col items-center justify-end p-1 transition-all cursor-pointer ${
-                                !unlocked
-                                  ? 'border-[#C2B29C] opacity-72'
-                                  : isActive
-                                    ? 'border-[#3D7A55] ring-2 ring-[#A9CEB3] shadow-sm'
-                                    : 'border-[#BFA98E] hover:border-[#8C735B]'
-                              }`}
-                            >
-                              <img
-                                src={house.thumbnail}
-                                alt=""
-                                referrerPolicy="no-referrer"
-                                className={`absolute inset-0 w-full h-full object-cover ${
-                                  !unlocked ? 'grayscale opacity-65' : ''
-                                }`}
-                              />
-                              <div
-                                className="absolute inset-0 pointer-events-none"
-                                style={{
-                                  background:
-                                    'linear-gradient(180deg, rgba(36,26,18,0.12) 0%, rgba(36,26,18,0.78) 100%)',
-                                }}
-                              />
-                              {!unlocked && (
-                                <Lock className="relative z-10 w-3 h-3 text-[#FFFDF8] mb-0.5" />
-                              )}
-                              {done && (
-                                <span className="absolute top-1 right-1 z-10 w-4 h-4 rounded-full bg-[#2E6F49] border border-[#FFFDF8] flex items-center justify-center shadow-xs">
-                                  <Check className="w-2.5 h-2.5 text-[#FFFDF8] stroke-[3]" />
-                                </span>
-                              )}
-                              <span className="relative z-10 text-[9px] font-display font-extrabold text-[#FFFDF8] truncate w-full text-center leading-none">
-                                {house.name[lang].split(' ')[0]}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Multi-Room Switcher inside Active House */}
-                      <div className="flex items-center justify-center gap-1.5">
-                        {currentHouse.roomIds.map((rid) => {
-                          const rDef = getRoomById(rid);
-                          const active = rDef.id === currentRoom.id;
-                          const rDone = isRoomComplete(rDef.id, progress.placedStyles);
-                          const rCount = rDef.slotIds.filter(
-                            (id) => progress.placedStyles[id] !== undefined
-                          ).length;
-                          return (
-                            <button
-                              key={rid}
-                              type="button"
-                              data-testid={`room-tab-${rid}`}
-                              onClick={() => {
-                                gameAudio.playUiToggle();
-                                setActiveRoomId(rid);
-                                setSelectedSlot(null);
-                                setProgress((prev) => ({ ...prev, currentRoomId: rid }));
-                              }}
-                              className={`px-3 h-8 rounded-full border-[1.8px] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer transition-all tabular-nums whitespace-nowrap ${
-                                active
-                                  ? 'bg-[#3D7A55] border-[#244D34] text-[#FFFDF8] shadow-xs'
-                                  : 'bg-[#FFFDF8]/92 border-[#CBBBA5] text-[#594638] hover:bg-[#FFFDF8]'
-                              }`}
-                            >
-                              {rDone && <Check className="w-3 h-3" />}
-                              <span>{rDef.shortName[lang]}</span>
-                              <span className="opacity-80">
-                                {rCount}/{rDef.slotIds.length}
-                              </span>
-                            </button>
-                          );
-                        })}
+                      <div className="mt-2 px-4 py-1.5 rounded-full bg-[#FFFDF8]/88 border border-[#C9B396] shadow-xs text-center">
+                        <span className="font-display text-xs font-black text-[#4B2D16]">
+                          {currentHouse.name[lang]} · {currentRoom.name[lang]}
+                        </span>
                       </div>
                     </div>
-
-                    <div className="flex-1 min-h-0 flex items-center justify-center">
-                      <RoomScene
-                        lang={lang}
-                        room={currentRoom}
-                        discoveredIds={discoveredSet}
-                        placedStyles={progress.placedStyles}
-                        selectedSlotId={selectedSlot?.id ?? null}
-                        recentlyPlacedId={recentlyPlacedId}
-                        onSelectSlot={(slot) => {
-                          gameAudio.playSelect();
-                          setSelectedSlot(slot);
-                        }}
-                        onLockedSlotClick={handleLockedSlotClick}
-                      />
-                    </div>
-
-                    <p className="text-center text-xs font-semibold text-[#75614F] shrink-0 pb-1">
-                      {currentRoomFurnishedCount === currentRoomTotal
-                        ? t.allStyledHint
-                        : t.tapHotspots}
-                    </p>
-                  </div>
+                  )}
                 </div>
               )}
 
               {toastMessage && (
-                <div className="pointer-events-none absolute top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] left-1/2 -translate-x-1/2 z-40 max-w-[calc(100%-2rem)] px-4 py-2 rounded-2xl bg-[#3A2E25] border border-[#FFFDF8]/20 text-[#FFFDF8] text-xs font-extrabold shadow-xl text-center leading-snug anim-modal-pop">
+                <div className="pointer-events-none absolute top-[max(3.75rem,calc(env(safe-area-inset-top)+3.25rem))] left-1/2 -translate-x-1/2 z-40 max-w-[calc(100%-2rem)] px-4 py-2 rounded-2xl bg-[#3A2E25] border border-[#FFFDF8]/20 text-[#FFFDF8] text-xs font-extrabold shadow-xl text-center leading-snug anim-modal-pop">
                   {toastMessage}
                 </div>
               )}
@@ -1767,9 +2372,11 @@ export default function App() {
                 onChooseStyle={handleChooseStyle}
                 onClose={() => setSelectedSlot(null)}
               />
+
             </section>
 
-            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock */}
+            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock (hidden in Photo Mode) */}
+            {!(viewMode === 'home' && photoMode) && (
             <BottomNavBar
               ariaLabel={t.puzzle}
               items={[
@@ -1816,6 +2423,8 @@ export default function App() {
                   onClick: () => {
                     gameAudio.playUiToggle();
                     setSelectedSlot(null);
+                    setSurfaceDrawerOpen(false);
+                    setPhotoMode(false);
                     setViewMode('puzzle');
                   },
                 },
@@ -1847,6 +2456,17 @@ export default function App() {
                 },
               ]}
             />
+            )}
+
+            {surfaceDrawerOpen && viewMode === 'home' && !photoMode && (
+              <SurfaceDrawer
+                lang={lang}
+                room={currentRoom}
+                pref={progress.roomSurfaces[currentRoom.id] ?? { wallStyle: 0, floorStyle: 0 }}
+                onChangeSurface={handleSurfaceChange}
+                onClose={() => setSurfaceDrawerOpen(false)}
+              />
+            )}
 
             {/* Flying Blueprint Discovery Overlay */}
             <div className="pointer-events-none fixed inset-0 z-[70] overflow-hidden">
@@ -1888,6 +2508,8 @@ export default function App() {
             levelBestScores={activeModeProgress.bestScores}
             placedStyles={progress.placedStyles}
             blueprintTokens={progress.blueprintTokens}
+            unclaimedChallengesCount={unclaimedChallengesCount}
+            onOpenChallenges={() => setActiveModal({ type: 'challenges', initialTab: 'daily' })}
             onChangeGameMode={handleChangeGameMode}
             onSelectLevel={(idx) => openLevelBrief(idx, 'map')}
             onGoMenu={() => {
@@ -1901,6 +2523,19 @@ export default function App() {
             }}
             onOpenShop={() => setActiveModal({ type: 'shop', returnTo: 'map' })}
             onOpenSettings={() => setActiveModal({ type: 'settings', returnTo: 'map' })}
+            onClose={() => setActiveModal({ type: 'none' })}
+          />
+        )}
+
+        {activeModal.type === 'challenges' && (
+          <ChallengeHubModal
+            lang={lang}
+            progress={progress}
+            initialTab={activeModal.initialTab}
+            onStartDaily={(daily) => launchChallengeLevel({ kind: 'daily', daily })}
+            onStartWeeklyStage={(stage) => launchChallengeLevel({ kind: 'weekly', stage })}
+            onStartBonusLevel={(bonus) => launchChallengeLevel({ kind: 'bonus', bonus })}
+            onClaimMilestone={handleClaimMilestone}
             onClose={() => setActiveModal({ type: 'none' })}
           />
         )}
@@ -1937,18 +2572,69 @@ export default function App() {
 
         {activeModal.type === 'win' && (
           <LevelWinModal
-            key={`win-${currentLevel.id}`}
+            key={`win-${activeBoardDef.id}-${sessionMode}`}
             lang={lang}
             gameMode={gameMode}
-            level={currentLevel}
+            sessionMode={sessionMode}
+            customTitle={
+              sessionMode === 'daily'
+                ? t.dailyCompletedToday
+                : sessionMode === 'weekly' && activeChallengeSpec?.kind === 'weekly'
+                  ? activeChallengeSpec.stage.title[lang]
+                  : sessionMode === 'bonus' && activeChallengeSpec?.kind === 'bonus'
+                    ? activeChallengeSpec.bonus.title[lang]
+                    : undefined
+            }
+            bonusTokensGranted={challengeTokensEarned}
+            hasNextWeeklyStage={
+              sessionMode === 'weekly' &&
+              activeChallengeSpec?.kind === 'weekly' &&
+              activeChallengeSpec.stage.stageIndex < 4
+            }
+            onNextWeeklyStage={
+              sessionMode === 'weekly' && activeChallengeSpec?.kind === 'weekly'
+                ? () => {
+                    const nextIdx = activeChallengeSpec.stage.stageIndex + 1;
+                    const nextStage = getWeeklyChallengeStages(getIsoWeekKey())[nextIdx];
+                    if (nextStage) {
+                      launchChallengeLevel({ kind: 'weekly', stage: nextStage });
+                    }
+                  }
+                : undefined
+            }
+            onBackToHub={() => {
+              const tab: ChallengeHubTab =
+                sessionMode === 'weekly'
+                  ? 'weekly'
+                  : sessionMode === 'bonus'
+                    ? 'bonus'
+                    : 'daily';
+              setOutcome('playing');
+              setActiveModal({ type: 'challenges', initialTab: tab });
+            }}
+            level={activeBoardDef}
             score={levelScore}
-            starsEarned={Math.max(1, calculateStars(levelScore, currentLevel.starThresholds))}
-            bestScore={activeModeProgress.bestScores[currentLevel.id] ?? levelScore}
+            starsEarned={Math.max(1, calculateStars(levelScore, activeBoardDef.starThresholds))}
+            bestScore={
+              sessionMode === 'daily'
+                ? Math.max(progress.dailyChallenge.bestScore, levelScore)
+                : sessionMode === 'weekly' && activeChallengeSpec?.kind === 'weekly'
+                  ? Math.max(
+                      progress.weeklyChallenge.bestScores[activeChallengeSpec.stage.stageIndex] ?? 0,
+                      levelScore
+                    )
+                  : sessionMode === 'bonus' && activeChallengeSpec?.kind === 'bonus'
+                    ? Math.max(
+                        progress.bonusBestScores[activeChallengeSpec.bonus.bonusId] ?? 0,
+                        levelScore
+                      )
+                    : activeModeProgress.bestScores[currentLevel.id] ?? levelScore
+            }
             movesLeft={movesLeft}
             timeLeft={secondsLeft}
             tokensGained={tokensThisLevel}
             discoveredFurnitureIds={discoveredThisLevel}
-            hasMoreLevels={activeLevelIdx < LEVELS.length - 1}
+            hasMoreLevels={!isChallengeSession && activeLevelIdx < LEVELS.length - 1}
             onDecorate={() => {
               const targetHouse = getHouseById(currentLevel.houseId);
               if (isHouseUnlocked(targetHouse.index, progress.placedStyles)) {
@@ -1964,7 +2650,11 @@ export default function App() {
               setActiveModal({ type: 'none' });
               setViewMode('home');
             }}
-            onReplay={() => launchLevel(activeLevelIdx)}
+            onReplay={() =>
+              isChallengeSession && activeChallengeSpec
+                ? launchChallengeLevel(activeChallengeSpec)
+                : launchLevel(activeLevelIdx)
+            }
             onOpenMap={() => {
               setOutcome('playing');
               setActiveModal({ type: 'map' });
@@ -1979,13 +2669,28 @@ export default function App() {
           <OutOfMovesModal
             lang={lang}
             gameMode={gameMode}
-            level={currentLevel}
+            sessionMode={sessionMode}
+            onOpenChallenges={() => {
+              const tab: ChallengeHubTab =
+                sessionMode === 'weekly'
+                  ? 'weekly'
+                  : sessionMode === 'bonus'
+                    ? 'bonus'
+                    : 'daily';
+              setOutcome('playing');
+              setActiveModal({ type: 'challenges', initialTab: tab });
+            }}
+            level={activeBoardDef}
             foundCount={foundInLevelCount}
             totalCount={totalInLevelCount}
             score={levelScore}
             extraMovesCount={progress.boosters.extraMoves}
             onUseExtraMoves={handleUseExtraMovesOrTime}
-            onRetry={() => launchLevel(activeLevelIdx)}
+            onRetry={() =>
+              isChallengeSession && activeChallengeSpec
+                ? launchChallengeLevel(activeChallengeSpec)
+                : launchLevel(activeLevelIdx)
+            }
             onOpenMap={() => {
               setOutcome('playing');
               setActiveModal({ type: 'map' });
@@ -1993,11 +2698,52 @@ export default function App() {
           />
         )}
 
+        {activeModal.type === 'loginCalendar' && (
+          <LoginCalendarModal
+            lang={lang}
+            calendar={progress.loginCalendar}
+            todayKey={todayDateKey}
+            yesterdayKey={yesterdayDateKey}
+            onClaim={handleClaimLoginReward}
+            onClose={() => setActiveModal({ type: 'none' })}
+          />
+        )}
+
+        {activeModal.type === 'beforeAfter' && (() => {
+          const modalRoom = getRoomById(activeModal.roomId);
+          return (
+            <BeforeAfterModal
+              lang={lang}
+              room={modalRoom}
+              discoveredIds={discoveredSet}
+              placedStyles={progress.placedStyles}
+              surfacePref={progress.roomSurfaces[modalRoom.id]}
+              titleOverride={activeModal.titleOverride}
+              onOpenPhotoMode={() => {
+                setActiveModal({ type: 'none' });
+                setActiveRoomId(modalRoom.id);
+                setViewMode('home');
+                setScreen('playing');
+                setPhotoMode(true);
+              }}
+              onClose={() => setActiveModal({ type: 'none' })}
+            />
+          );
+        })()}
+
         {activeModal.type === 'houseComplete' && (
           <HouseCompleteModal
             lang={lang}
             house={getHouseById(activeModal.houseId)}
             isFinalHouse={activeModal.houseId === HOUSES[HOUSES.length - 1].id}
+            onOpenBeforeAfter={() => {
+              const targetHouse = getHouseById(activeModal.houseId);
+              setActiveModal({
+                type: 'beforeAfter',
+                roomId: currentRoom.houseId === targetHouse.id ? currentRoom.id : targetHouse.roomIds[0],
+                titleOverride: t.roomTransformedTitle,
+              });
+            }}
             onNextHouse={() => {
               if (activeModal.houseId === HOUSES[HOUSES.length - 1].id) {
                 setActiveModal({ type: 'none' });

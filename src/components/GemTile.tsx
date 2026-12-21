@@ -6,16 +6,19 @@ interface GemTileProps {
   selected?: boolean;
   hinted?: boolean;
   chained?: boolean;
+  chainHp?: number;
+  isCollectible?: boolean;
 }
 
 /**
- * 3D-lite cozy Scandinavian interior-design Match-3 pieces inspired by image_4644a3.jpg:
+ * 3D-lite cozy Scandinavian interior-design Match-3 pieces:
  * - ruby: Coral-terracotta cozy armchair
  * - sapphire: Pastel sky-blue tufted throw cushion
  * - emerald: Potted sage leafy plant
  * - amber: Warm butter-gold table lamp
  * - teal: Steaming pastel lavender coffee cup & saucer
  * - amethyst: Frosted plum-gold scented candle jar (for 6-color boards)
+ * - isCollectible: Golden Blueprint Scroll delivery token
  */
 export function GemTile({
   color,
@@ -23,7 +26,103 @@ export function GemTile({
   selected = false,
   hinted = false,
   chained = false,
+  chainHp,
+  isCollectible = false,
 }: GemTileProps) {
+  const effectiveChainHp = chainHp ?? (chained ? 1 : 0);
+
+  if (isCollectible) {
+    return (
+      <div
+        data-collectible="true"
+        className={`relative w-full h-full flex items-center justify-center rounded-[10px] transition-transform duration-150 ${
+          selected ? 'scale-110 -translate-y-0.5' : ''
+        } ${hinted ? 'anim-hint-glow' : ''}`}
+        style={{
+          background: 'linear-gradient(155deg, #FFF5D4 0%, #F3D17A 58%, #DCAC44 100%)',
+          boxShadow: selected
+            ? '0 0 0 2px #8F5A12, 0 0 12px rgba(235,172,54,0.75), inset 0 1.5px 0 rgba(255,255,255,0.95)'
+            : 'inset 0 1.5px 0 rgba(255,255,255,0.95), inset 0 -2px 0 rgba(133,84,18,0.28), 0 2px 3px rgba(78,52,26,0.24)',
+        }}
+      >
+        <svg viewBox="0 0 48 48" className="w-[90%] h-[90%] relative z-10" aria-hidden="true">
+          <ellipse cx="24" cy="40.5" rx="13" ry="2.4" fill="rgba(104,68,18,0.22)" />
+          {/* Rolled Blueprint Parchment */}
+          <rect
+            x="10"
+            y="12"
+            width="28"
+            height="24"
+            rx="4"
+            fill="#FFFDF5"
+            stroke="#85561B"
+            strokeWidth="1.9"
+          />
+          {/* Top & Bottom Scroll Cylinders */}
+          <rect
+            x="8"
+            y="9"
+            width="32"
+            height="6.5"
+            rx="3.2"
+            fill="#F4D37C"
+            stroke="#85561B"
+            strokeWidth="1.7"
+          />
+          <rect
+            x="8"
+            y="32.5"
+            width="32"
+            height="6.5"
+            rx="3.2"
+            fill="#E7BE58"
+            stroke="#85561B"
+            strokeWidth="1.7"
+          />
+          {/* Blueprint Interior Grid & Mini Home Silhouette */}
+          <rect
+            x="14"
+            y="17.5"
+            width="20"
+            height="13"
+            rx="2"
+            fill="#E7F2FA"
+            stroke="#598BB4"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M24 19.5 L30.5 24 H28.5 V28.8 H19.5 V24 H17.5 Z"
+            fill="#7AAAD0"
+            stroke="#2D5A80"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          {/* Golden Ribbon Tie */}
+          <rect
+            x="21.5"
+            y="8.5"
+            width="5"
+            height="31"
+            rx="1.5"
+            fill="#D4664E"
+            stroke="#7A2D1D"
+            strokeWidth="1.2"
+            opacity="0.88"
+          />
+          {/* Subtle Downward Drop Chevron */}
+          <path
+            d="M20.5 39.2 L24 43 L27.5 39.2"
+            fill="none"
+            stroke="#8F5512"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+
   if (special === 'rainbow') {
     return (
       <div
@@ -89,6 +188,13 @@ export function GemTile({
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-[2%] rounded-[9px] border-[2px] border-[#D99B34] bg-[#FFF4C8]/35 shadow-[0_0_6px_rgba(217,155,52,0.42)] anim-special-telegraph"
+        />
+      )}
+
+      {special === 'bomb' && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[1%] rounded-[9px] border-[2.2px] border-[#B9522B] bg-[radial-gradient(circle_at_center,rgba(255,226,142,0.42)_0%,rgba(224,104,58,0.22)_72%,transparent_100%)] shadow-[0_0_8px_rgba(208,90,46,0.5)] anim-special-telegraph"
         />
       )}
 
@@ -625,8 +731,25 @@ export function GemTile({
         </div>
       )}
 
-      {/* Woven Brass Lock Chain Overlay */}
-      {chained && (
+      {/* 3x3 Decor Bomb Corner Spark & Burst Emblem */}
+      {special === 'bomb' && (
+        <div className="absolute inset-0 z-20 pointer-events-none flex items-end justify-end p-[2px]">
+          <svg viewBox="0 0 24 24" className="w-[46%] h-[46%] drop-shadow-[0_1px_2px_rgba(88,28,12,0.65)]">
+            <circle cx="12" cy="13.5" r="7.5" fill="#4E2B19" stroke="#FFD678" strokeWidth="1.6" />
+            <path d="M12 6 L14 3.5 M14 3.5 L16.5 2.5" stroke="#8C4F28" strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="17.2" cy="2.6" r="2.2" fill="#FFD147" stroke="#D1512A" strokeWidth="0.9" />
+            <path
+              d="M9 13.5 H15 M12 10.5 V16.5"
+              stroke="#FFE89E"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      )}
+
+      {/* Woven Brass Lock Chain Overlay (1 or 2 HP) */}
+      {effectiveChainHp > 0 && (
         <div className="absolute inset-0 z-30 rounded-[10px] pointer-events-none overflow-hidden">
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <line
@@ -634,8 +757,8 @@ export function GemTile({
               y1="3"
               x2="45"
               y2="45"
-              stroke="#EFE5D5"
-              strokeWidth="5"
+              stroke={effectiveChainHp >= 2 ? '#D9C7B0' : '#EFE5D5'}
+              strokeWidth={effectiveChainHp >= 2 ? '6' : '5'}
               strokeLinecap="round"
             />
             <line
@@ -643,8 +766,8 @@ export function GemTile({
               y1="3"
               x2="45"
               y2="45"
-              stroke="#7A5F46"
-              strokeWidth="2.2"
+              stroke={effectiveChainHp >= 2 ? '#4D3827' : '#7A5F46'}
+              strokeWidth="2.4"
               strokeDasharray="5 4"
             />
             <line
@@ -652,8 +775,8 @@ export function GemTile({
               y1="3"
               x2="3"
               y2="45"
-              stroke="#EFE5D5"
-              strokeWidth="5"
+              stroke={effectiveChainHp >= 2 ? '#D9C7B0' : '#EFE5D5'}
+              strokeWidth={effectiveChainHp >= 2 ? '6' : '5'}
               strokeLinecap="round"
             />
             <line
@@ -661,12 +784,32 @@ export function GemTile({
               y1="3"
               x2="3"
               y2="45"
-              stroke="#7A5F46"
-              strokeWidth="2.2"
+              stroke={effectiveChainHp >= 2 ? '#4D3827' : '#7A5F46'}
+              strokeWidth="2.4"
               strokeDasharray="5 4"
             />
-            <circle cx="24" cy="24" r="7.5" fill="#F2CF80" stroke="#6B4A1E" strokeWidth="2" />
-            <rect x="21.6" y="22.3" width="4.8" height="4.4" rx="1" fill="#6B4A1E" />
+            <circle
+              cx="24"
+              cy="24"
+              r={effectiveChainHp >= 2 ? '8.8' : '7.5'}
+              fill={effectiveChainHp >= 2 ? '#E5A83C' : '#F2CF80'}
+              stroke="#5A3B16"
+              strokeWidth="2"
+            />
+            {effectiveChainHp >= 2 ? (
+              <text
+                x="24"
+                y="27.5"
+                textAnchor="middle"
+                fill="#4A2906"
+                fontSize="11"
+                fontWeight="900"
+              >
+                2
+              </text>
+            ) : (
+              <rect x="21.6" y="22.3" width="4.8" height="4.4" rx="1" fill="#6B4A1E" />
+            )}
           </svg>
         </div>
       )}

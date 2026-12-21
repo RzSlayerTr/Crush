@@ -1,9 +1,19 @@
-import { INITIAL_BOOSTERS } from './economy';
-import { GameMode, ModeProgressState, PersistedProgress } from './types';
+import { BoosterKey, INITIAL_BOOSTERS } from './economy';
+import { createDefaultLoginCalendar } from './loginCalendar';
+import { FLOOR_FINISHES, WALL_FINISHES } from './surfaces';
+import {
+  DailyChallengeState,
+  GameMode,
+  LifetimeStats,
+  ModeProgressState,
+  PersistedProgress,
+  RoomSurfacePref,
+  WeeklyChallengeState,
+} from './types';
 
 const STORAGE_KEY = 'tile_and_style_progress_v1';
 const LEGACY_STORAGE_KEYS = ['casamatch_progress_v1'];
-const CURRENT_SCHEMA_VERSION = 5;
+const CURRENT_SCHEMA_VERSION = 6;
 const TOTAL_LEVELS = 100;
 const TOTAL_HOUSES = 4;
 
@@ -48,6 +58,39 @@ export function createDefaultModeProgress(): ModeProgressState {
   };
 }
 
+export function createDefaultDailyChallenge(): DailyChallengeState {
+  return {
+    lastCompletedDate: null,
+    completedDates: [],
+    streak: 0,
+    bestStreak: 0,
+    bestScore: 0,
+  };
+}
+
+export function createDefaultWeeklyChallenge(weekKey = ''): WeeklyChallengeState {
+  return {
+    weekKey,
+    completedStages: [],
+    bestScores: {},
+    grandRewardClaimed: false,
+  };
+}
+
+export function createDefaultLifetimeStats(): LifetimeStats {
+  return {
+    matchesMade: 0,
+    bombsTriggered: 0,
+    rainbowsTriggered: 0,
+    frostCleared: 0,
+    ivyCleared: 0,
+    deliveriesCompleted: 0,
+    stonesCleared: 0,
+    chainsBroken: 0,
+    cratesOpened: 0,
+  };
+}
+
 export function createDefaultProgress(): PersistedProgress {
   return {
     version: CURRENT_SCHEMA_VERSION,
@@ -61,6 +104,7 @@ export function createDefaultProgress(): PersistedProgress {
     highScore: 0,
     discoveredFurnitureIds: [],
     placedStyles: {},
+    roomSurfaces: {},
     completedHouseIds: [],
     blueprintTokens: 0,
     boosters: { ...INITIAL_BOOSTERS },
@@ -69,6 +113,37 @@ export function createDefaultProgress(): PersistedProgress {
     endlessBestScore: 0,
     endlessRunCount: 0,
     endlessBestCombo: 0,
+    dailyChallenge: createDefaultDailyChallenge(),
+    weeklyChallenge: createDefaultWeeklyChallenge(),
+    loginCalendar: createDefaultLoginCalendar(),
+    bonusLevelsCompleted: [],
+    bonusBestScores: {},
+    claimedMilestoneIds: [],
+    unlockedAchievementIds: [],
+    lifetimeStats: createDefaultLifetimeStats(),
+  };
+}
+
+export function updateRoomSurface(
+  progress: PersistedProgress,
+  roomId: string,
+  patch: Partial<RoomSurfacePref>
+): PersistedProgress {
+  const prev = progress.roomSurfaces[roomId] ?? { wallStyle: 0, floorStyle: 0 };
+  const wallStyle =
+    patch.wallStyle !== undefined
+      ? Math.max(0, Math.min(WALL_FINISHES.length - 1, Math.round(patch.wallStyle)))
+      : prev.wallStyle;
+  const floorStyle =
+    patch.floorStyle !== undefined
+      ? Math.max(0, Math.min(FLOOR_FINISHES.length - 1, Math.round(patch.floorStyle)))
+      : prev.floorStyle;
+  return {
+    ...progress,
+    roomSurfaces: {
+      ...progress.roomSurfaces,
+      [roomId]: { wallStyle, floorStyle },
+    },
   };
 }
 
@@ -185,6 +260,199 @@ export function recordModeLevelWin(
   };
 }
 
+export function recordLifetimeDelta(
+  progress: PersistedProgress,
+  delta: Partial<LifetimeStats>
+): PersistedProgress {
+  const prev = progress.lifetimeStats;
+  return {
+    ...progress,
+    lifetimeStats: {
+      matchesMade: prev.matchesMade + Math.max(0, Math.round(delta.matchesMade ?? 0)),
+      bombsTriggered: prev.bombsTriggered + Math.max(0, Math.round(delta.bombsTriggered ?? 0)),
+      rainbowsTriggered:
+        prev.rainbowsTriggered + Math.max(0, Math.round(delta.rainbowsTriggered ?? 0)),
+      frostCleared: prev.frostCleared + Math.max(0, Math.round(delta.frostCleared ?? 0)),
+      ivyCleared: prev.ivyCleared + Math.max(0, Math.round(delta.ivyCleared ?? 0)),
+      deliveriesCompleted:
+        prev.deliveriesCompleted + Math.max(0, Math.round(delta.deliveriesCompleted ?? 0)),
+      stonesCleared: prev.stonesCleared + Math.max(0, Math.round(delta.stonesCleared ?? 0)),
+      chainsBroken: prev.chainsBroken + Math.max(0, Math.round(delta.chainsBroken ?? 0)),
+      cratesOpened: prev.cratesOpened + Math.max(0, Math.round(delta.cratesOpened ?? 0)),
+    },
+  };
+}
+
+export function recordDailyChallengeWin(
+  progress: PersistedProgress,
+  params: {
+    dateKey: string;
+    yesterdayKey: string;
+    score: number;
+    rewardTokens: number;
+    rewardBooster?: BoosterKey;
+  }
+): { progress: PersistedProgress; isFirstClearToday: boolean } {
+  const prev = progress.dailyChallenge;
+  const alreadyCompletedToday = prev.completedDates.includes(params.dateKey);
+  const completedDates = alreadyCompletedToday
+    ? prev.completedDates
+    : [...prev.completedDates.slice(-29), params.dateKey];
+
+  let nextStreak = prev.streak;
+  if (!alreadyCompletedToday) {
+    nextStreak = prev.lastCompletedDate === params.yesterdayKey ? prev.streak + 1 : 1;
+  }
+  const bestStreak = Math.max(prev.bestStreak, nextStreak);
+  const bestScore = Math.max(prev.bestScore, Math.round(params.score));
+  const tokensEarned = alreadyCompletedToday ? 1 : params.rewardTokens;
+
+  const nextBoosters = { ...progress.boosters };
+  if (!alreadyCompletedToday && params.rewardBooster) {
+    nextBoosters[params.rewardBooster] = (nextBoosters[params.rewardBooster] ?? 0) + 1;
+  }
+
+  return {
+    isFirstClearToday: !alreadyCompletedToday,
+    progress: {
+      ...progress,
+      blueprintTokens: progress.blueprintTokens + tokensEarned,
+      boosters: nextBoosters,
+      dailyChallenge: {
+        lastCompletedDate: params.dateKey,
+        completedDates,
+        streak: nextStreak,
+        bestStreak,
+        bestScore,
+      },
+    },
+  };
+}
+
+export function recordWeeklyStageWin(
+  progress: PersistedProgress,
+  params: {
+    weekKey: string;
+    stageIndex: number;
+    score: number;
+    stageRewardTokens: number;
+    grandRewardTokens: number;
+  }
+): { progress: PersistedProgress; completedAllFiveNow: boolean } {
+  const prev =
+    progress.weeklyChallenge.weekKey === params.weekKey
+      ? progress.weeklyChallenge
+      : createDefaultWeeklyChallenge(params.weekKey);
+
+  const stage = Math.max(0, Math.min(4, Math.round(params.stageIndex)));
+  const isNewStage = !prev.completedStages.includes(stage);
+  const completedStages = isNewStage
+    ? [...prev.completedStages, stage].sort((a, b) => a - b)
+    : prev.completedStages;
+
+  const bestScores = {
+    ...prev.bestScores,
+    [stage]: Math.max(prev.bestScores[stage] ?? 0, Math.round(params.score)),
+  };
+
+  const allDone = completedStages.length >= 5;
+  const completedAllFiveNow = allDone && !prev.grandRewardClaimed;
+  const tokensToAdd =
+    (isNewStage ? params.stageRewardTokens : 0) +
+    (completedAllFiveNow ? params.grandRewardTokens : 0);
+
+  const nextBoosters = completedAllFiveNow
+    ? {
+        ...progress.boosters,
+        hammer: progress.boosters.hammer + 1,
+        paintbrush: progress.boosters.paintbrush + 1,
+      }
+    : progress.boosters;
+
+  return {
+    completedAllFiveNow,
+    progress: {
+      ...progress,
+      blueprintTokens: progress.blueprintTokens + tokensToAdd,
+      boosters: nextBoosters,
+      weeklyChallenge: {
+        weekKey: params.weekKey,
+        completedStages,
+        bestScores,
+        grandRewardClaimed: prev.grandRewardClaimed || completedAllFiveNow,
+      },
+    },
+  };
+}
+
+export function recordBonusLevelWin(
+  progress: PersistedProgress,
+  params: {
+    bonusId: number;
+    score: number;
+    rewardTokens: number;
+    rewardBooster?: BoosterKey;
+  }
+): { progress: PersistedProgress; isFirstClear: boolean } {
+  const isFirstClear = !progress.bonusLevelsCompleted.includes(params.bonusId);
+  const bonusLevelsCompleted = isFirstClear
+    ? [...progress.bonusLevelsCompleted, params.bonusId]
+    : progress.bonusLevelsCompleted;
+  const bonusBestScores = {
+    ...progress.bonusBestScores,
+    [params.bonusId]: Math.max(progress.bonusBestScores[params.bonusId] ?? 0, Math.round(params.score)),
+  };
+
+  const nextBoosters = { ...progress.boosters };
+  if (isFirstClear && params.rewardBooster) {
+    nextBoosters[params.rewardBooster] = (nextBoosters[params.rewardBooster] ?? 0) + 1;
+  }
+
+  return {
+    isFirstClear,
+    progress: {
+      ...progress,
+      blueprintTokens: progress.blueprintTokens + (isFirstClear ? params.rewardTokens : 1),
+      boosters: nextBoosters,
+      bonusLevelsCompleted,
+      bonusBestScores,
+    },
+  };
+}
+
+export function claimMilestoneReward(
+  progress: PersistedProgress,
+  milestoneId: string,
+  rewardTokens: number,
+  rewardBooster?: BoosterKey
+): PersistedProgress {
+  if (progress.claimedMilestoneIds.includes(milestoneId)) return progress;
+  const nextBoosters = { ...progress.boosters };
+  if (rewardBooster) {
+    nextBoosters[rewardBooster] = (nextBoosters[rewardBooster] ?? 0) + 1;
+  }
+  return {
+    ...progress,
+    blueprintTokens: progress.blueprintTokens + Math.max(0, rewardTokens),
+    boosters: nextBoosters,
+    claimedMilestoneIds: [...progress.claimedMilestoneIds, milestoneId],
+  };
+}
+
+export function unlockAchievements(
+  progress: PersistedProgress,
+  newlyUnlockedIds: string[],
+  tokensEarned: number
+): PersistedProgress {
+  const fresh = newlyUnlockedIds.filter((id) => !progress.unlockedAchievementIds.includes(id));
+  if (fresh.length === 0) return progress;
+  return {
+    ...progress,
+    blueprintTokens: progress.blueprintTokens + Math.max(0, tokensEarned),
+    unlockedAchievementIds: [...progress.unlockedAchievementIds, ...fresh],
+  };
+}
+
 function clampLevelNumber(n: unknown, fallback = 1): number {
   if (typeof n !== 'number' || Number.isNaN(n)) return fallback;
   return Math.max(1, Math.min(TOTAL_LEVELS, Math.round(n)));
@@ -258,7 +526,8 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     parsed.version !== 2 &&
     parsed.version !== 3 &&
     parsed.version !== 4 &&
-    parsed.version !== 5
+    parsed.version !== 5 &&
+    parsed.version !== 6
   ) {
     return defaults;
   }
@@ -377,6 +646,27 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     highScore: typeof parsed.highScore === 'number' ? Math.max(0, Math.round(parsed.highScore)) : 0,
     discoveredFurnitureIds: Array.from(discoveredSet),
     placedStyles,
+    roomSurfaces: (() => {
+      const out: Record<string, RoomSurfacePref> = {};
+      if (parsed.roomSurfaces && typeof parsed.roomSurfaces === 'object') {
+        for (const [roomId, pref] of Object.entries(parsed.roomSurfaces)) {
+          if (pref && typeof pref === 'object') {
+            const p = pref as Partial<RoomSurfacePref>;
+            out[roomId] = {
+              wallStyle:
+                typeof p.wallStyle === 'number' && Number.isFinite(p.wallStyle)
+                  ? Math.max(0, Math.min(WALL_FINISHES.length - 1, Math.round(p.wallStyle)))
+                  : 0,
+              floorStyle:
+                typeof p.floorStyle === 'number' && Number.isFinite(p.floorStyle)
+                  ? Math.max(0, Math.min(FLOOR_FINISHES.length - 1, Math.round(p.floorStyle)))
+                  : 0,
+            };
+          }
+        }
+      }
+      return out;
+    })(),
     completedHouseIds: Array.isArray(parsed.completedHouseIds)
       ? parsed.completedHouseIds.filter((x): x is string => typeof x === 'string')
       : [],
@@ -399,6 +689,89 @@ export function migrateProgress(raw: unknown): PersistedProgress {
       typeof parsed.endlessBestCombo === 'number' && Number.isFinite(parsed.endlessBestCombo)
         ? Math.max(0, Math.round(parsed.endlessBestCombo))
         : 0,
+    dailyChallenge: (() => {
+      const rawDaily = parsed.dailyChallenge;
+      if (!rawDaily || typeof rawDaily !== 'object') return createDefaultDailyChallenge();
+      return {
+        lastCompletedDate:
+          typeof rawDaily.lastCompletedDate === 'string' ? rawDaily.lastCompletedDate : null,
+        completedDates: Array.isArray(rawDaily.completedDates)
+          ? rawDaily.completedDates.filter((d): d is string => typeof d === 'string').slice(-30)
+          : [],
+        streak:
+          typeof rawDaily.streak === 'number' && Number.isFinite(rawDaily.streak)
+            ? Math.max(0, Math.round(rawDaily.streak))
+            : 0,
+        bestStreak:
+          typeof rawDaily.bestStreak === 'number' && Number.isFinite(rawDaily.bestStreak)
+            ? Math.max(0, Math.round(rawDaily.bestStreak))
+            : 0,
+        bestScore:
+          typeof rawDaily.bestScore === 'number' && Number.isFinite(rawDaily.bestScore)
+            ? Math.max(0, Math.round(rawDaily.bestScore))
+            : 0,
+      };
+    })(),
+    weeklyChallenge: (() => {
+      const rawWeekly = parsed.weeklyChallenge;
+      if (!rawWeekly || typeof rawWeekly !== 'object') return createDefaultWeeklyChallenge();
+      const stages = Array.isArray(rawWeekly.completedStages)
+        ? Array.from(
+            new Set(
+              rawWeekly.completedStages
+                .filter((s): s is number => typeof s === 'number' && Number.isFinite(s))
+                .map((s) => Math.max(0, Math.min(4, Math.round(s))))
+            )
+          )
+        : [];
+      return {
+        weekKey: typeof rawWeekly.weekKey === 'string' ? rawWeekly.weekKey : '',
+        completedStages: stages,
+        bestScores: sanitizeNumericMap(rawWeekly.bestScores),
+        grandRewardClaimed: Boolean(rawWeekly.grandRewardClaimed),
+      };
+    })(),
+    loginCalendar: (() => {
+      const rawCal = parsed.loginCalendar;
+      if (!rawCal || typeof rawCal !== 'object') return createDefaultLoginCalendar();
+      return {
+        lastClaimDate:
+          typeof rawCal.lastClaimDate === 'string' ? rawCal.lastClaimDate : null,
+        streakDay:
+          typeof rawCal.streakDay === 'number' && Number.isFinite(rawCal.streakDay)
+            ? Math.max(0, Math.min(7, Math.round(rawCal.streakDay)))
+            : 0,
+        totalDaysClaimed:
+          typeof rawCal.totalDaysClaimed === 'number' && Number.isFinite(rawCal.totalDaysClaimed)
+            ? Math.max(0, Math.round(rawCal.totalDaysClaimed))
+            : 0,
+      };
+    })(),
+    bonusLevelsCompleted: sanitizeLevelIds(parsed.bonusLevelsCompleted),
+    bonusBestScores: sanitizeNumericMap(parsed.bonusBestScores),
+    claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
+      ? parsed.claimedMilestoneIds.filter((s): s is string => typeof s === 'string')
+      : [],
+    unlockedAchievementIds: Array.isArray(parsed.unlockedAchievementIds)
+      ? parsed.unlockedAchievementIds.filter((s): s is string => typeof s === 'string')
+      : [],
+    lifetimeStats: (() => {
+      const rawStats = parsed.lifetimeStats;
+      if (!rawStats || typeof rawStats !== 'object') return createDefaultLifetimeStats();
+      const num = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+      return {
+        matchesMade: num(rawStats.matchesMade),
+        bombsTriggered: num(rawStats.bombsTriggered),
+        rainbowsTriggered: num(rawStats.rainbowsTriggered),
+        frostCleared: num(rawStats.frostCleared),
+        ivyCleared: num(rawStats.ivyCleared),
+        deliveriesCompleted: num(rawStats.deliveriesCompleted),
+        stonesCleared: num(rawStats.stonesCleared),
+        chainsBroken: num(rawStats.chainsBroken),
+        cratesOpened: num(rawStats.cratesOpened),
+      };
+    })(),
   };
 }
 

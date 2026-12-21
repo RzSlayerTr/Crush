@@ -29,6 +29,7 @@ export interface Translations {
   shuffling: string;
   boardHint: string;
   boardHintTime: string;
+  boardHintChallenge: string;
   claimWinBtn: string;
   roomProgress: string;
   houseProgress: string;
@@ -124,6 +125,9 @@ export interface Translations {
   specialStyleSweep: string;
   specialDecorBurst: string;
   specialRoomSweep: string;
+  specialMegaBomb: string;
+  specialGiantCross: string;
+  specialBombStorm: string;
   inboxTitle: string;
   inboxUnplaced: string;
   inboxTokens: string;
@@ -146,6 +150,94 @@ export interface Translations {
   endlessTier3: string;
   endlessTier4: string;
   endlessTier5: string;
+  frostLabel: string;
+  deliveryLabel: string;
+  bombLabel: string;
+  bossStageBadge: string;
+  miniBossBadge: string;
+  objScore: string;
+  objCrates: string;
+  objFrost: string;
+  objStones: string;
+  objChains: string;
+  objDeliver: string;
+  objSpecial: string;
+  objColor: string;
+  challengesBtn: string;
+  challengeHubTitle: string;
+  challengeHubSubtitle: string;
+  tabDaily: string;
+  tabWeekly: string;
+  tabBonus: string;
+  tabMilestones: string;
+  dailyTitle: string;
+  dailyDesc: string;
+  dailyStreakLabel: string;
+  dailyBestStreakLabel: string;
+  dailyCompletedToday: string;
+  dailyPlayBtn: string;
+  dailyReplayBtn: string;
+  dailyDateLabel: string;
+  weeklyTitle: string;
+  weeklyDesc: string;
+  weeklyGrandReward: string;
+  weeklyGrandClaimed: string;
+  weeklyStageLabel: string;
+  bonusTitle: string;
+  bonusDesc: string;
+  bonusUnlockHint: string;
+  bonusClearedBadge: string;
+  milestonesTitle: string;
+  milestonesStarTrack: string;
+  milestonesAchievements: string;
+  claimRewardBtn: string;
+  claimedBadge: string;
+  lockedBadge: string;
+  threeStarBonusHint: string;
+  objectivesIncompleteHint: string;
+  // New decoration satisfaction & engagement keys
+  surfacesBtn: string;
+  surfacesTitle: string;
+  surfacesSubtitle: string;
+  wallPaintLabel: string;
+  floorFinishLabel: string;
+  photoModeBtn: string;
+  photoModeExit: string;
+  beforeAfterBtn: string;
+  beforeAfterTitle: string;
+  beforeAfterSubtitle: string;
+  beforeLabel: string;
+  afterLabel: string;
+  beforeAfterSliderLabel: string;
+  roomTransformedTitle: string;
+  ivyLabel: string;
+  objIvy: string;
+  ivySpreadToast: string;
+  loginCalendarBtn: string;
+  loginCalendarTitle: string;
+  loginCalendarSubtitle: string;
+  loginDayLabel: string;
+  loginGrandLabel: string;
+  loginClaimBtn: string;
+  loginClaimedToday: string;
+  loginTomorrowHint: string;
+  loginStreakSummary: string;
+  loginClaimedToast: string;
+  archetypes: Record<
+    | 'tutorial'
+    | 'score_rush'
+    | 'crate_hunt'
+    | 'stone_breaker'
+    | 'frost_clear'
+    | 'color_harvest'
+    | 'delivery'
+    | 'conveyor_flow'
+    | 'bomb_craft'
+    | 'milestone_boss'
+    | 'bonus_puzzle'
+    | 'ivy_control',
+    string
+  >;
   shapes: Record<BoardShapeName, string>;
 }
 
@@ -178,6 +270,7 @@ const EN: Translations = {
   shuffling: 'Rearranging Board…',
   boardHint: 'Match decor pieces · 4+ triggers Style Burst!',
   boardHintTime: 'Fast swaps · Style bursts add +2s/+3s!',
+  boardHintChallenge: 'Complete all board goals · Chain specials for big combos!',
   claimWinBtn: 'Finish',
   roomProgress: 'Room',
   houseProgress: 'House',
@@ -273,6 +366,9 @@ const EN: Translations = {
   specialStyleSweep: 'STYLE SWEEP!',
   specialDecorBurst: 'DECOR BURST!',
   specialRoomSweep: 'ROOM SWEEP!',
+  specialMegaBomb: 'MEGA BLAST!',
+  specialGiantCross: 'GIANT CROSS!',
+  specialBombStorm: 'BOMB STORM!',
   inboxTitle: 'Studio Inbox',
   inboxUnplaced: 'Ready to place in Home: {n}',
   inboxTokens: 'Design Tokens: {n}',
@@ -295,6 +391,92 @@ const EN: Translations = {
   endlessTier3: 'Golden Rhythm',
   endlessTier4: 'Master Calm',
   endlessTier5: 'Studio Legend',
+  frostLabel: 'Glaze Ice',
+  deliveryLabel: 'Blueprints',
+  bombLabel: '3×3 Bomb',
+  bossStageBadge: 'HOUSE BOSS',
+  miniBossBadge: 'MILESTONE',
+  objScore: 'Score',
+  objCrates: 'Crates',
+  objFrost: 'Glaze',
+  objStones: 'Stones',
+  objChains: 'Straps',
+  objDeliver: 'Scrolls',
+  objSpecial: 'Specials',
+  objColor: 'Collect',
+  challengesBtn: 'Challenges',
+  challengeHubTitle: 'Events & Mastery',
+  challengeHubSubtitle: 'Daily puzzles, weekly tours, bonus vaults & star rewards',
+  tabDaily: 'Daily',
+  tabWeekly: 'Weekly',
+  tabBonus: 'Bonus',
+  tabMilestones: 'Mastery',
+  dailyTitle: "Today's Blueprint Puzzle",
+  dailyDesc: 'Fresh daily layout with bonus tokens & booster reward.',
+  dailyStreakLabel: 'Daily Streak',
+  dailyBestStreakLabel: 'Best Streak',
+  dailyCompletedToday: 'Cleared Today!',
+  dailyPlayBtn: 'Play Daily',
+  dailyReplayBtn: 'Replay Today',
+  dailyDateLabel: 'Puzzle #{date}',
+  weeklyTitle: 'Weekly 5-Stage Design Tour',
+  weeklyDesc: 'Clear all 5 escalating stages this week to unlock the Grand Studio Chest!',
+  weeklyGrandReward: 'Grand Chest: +6 Tokens · +1 Hammer · +1 Brush',
+  weeklyGrandClaimed: 'Weekly Grand Chest Claimed!',
+  weeklyStageLabel: 'Stage {n}/5',
+  bonusTitle: 'Master Vault Levels',
+  bonusDesc: 'Handcrafted puzzle variants unlocked as you progress through the estate.',
+  bonusUnlockHint: 'Reach Level {lvl} in Classic',
+  bonusClearedBadge: 'Cleared',
+  milestonesTitle: 'Stars & Studio Mastery',
+  milestonesStarTrack: 'Star Milestone Chests',
+  milestonesAchievements: 'Craftsmanship Badges',
+  claimRewardBtn: 'Claim',
+  claimedBadge: 'Claimed',
+  lockedBadge: 'Locked',
+  threeStarBonusHint: '3★ Bonus: +1 Hammer + 1 Token',
+  objectivesIncompleteHint: 'Complete all board goals & reach {score} pts',
+  surfacesBtn: 'Surfaces',
+  surfacesTitle: 'Walls & Floors',
+  surfacesSubtitle: 'Customize paint tone and floor finish for this room',
+  wallPaintLabel: 'Wall Paint',
+  floorFinishLabel: 'Floor Finish',
+  photoModeBtn: 'Photo Mode',
+  photoModeExit: 'Exit Photo Mode',
+  beforeAfterBtn: 'Before / After',
+  beforeAfterTitle: 'Transformation View',
+  beforeAfterSubtitle: 'Drag the divider to compare before and after styling',
+  beforeLabel: 'Before',
+  afterLabel: 'After',
+  beforeAfterSliderLabel: 'Before and after comparison slider',
+  roomTransformedTitle: 'Room Complete!',
+  ivyLabel: 'Spreading Ivy',
+  objIvy: 'Ivy',
+  ivySpreadToast: 'Ivy spread! Match on vines to clear them.',
+  loginCalendarBtn: 'Daily Gifts',
+  loginCalendarTitle: '7-Day Login Rewards',
+  loginCalendarSubtitle: 'Visit daily for escalating tokens and studio boosters',
+  loginDayLabel: 'Day {n}',
+  loginGrandLabel: 'Grand Day 7 Gift',
+  loginClaimBtn: 'Claim Today’s Gift',
+  loginClaimedToday: 'Claimed Today!',
+  loginTomorrowHint: 'Come back tomorrow to unlock the next reward',
+  loginStreakSummary: 'Current Streak: {n}/7 days',
+  loginClaimedToast: 'Day {n} gift claimed!',
+  archetypes: {
+    tutorial: 'Guide',
+    score_rush: 'Score Rush',
+    crate_hunt: 'Crate Hunt',
+    stone_breaker: 'Stone Craft',
+    frost_clear: 'Glaze Melt',
+    color_harvest: 'Style Harvest',
+    delivery: 'Blueprint Drop',
+    conveyor_flow: 'Belt Flow',
+    bomb_craft: 'Bomb Studio',
+    milestone_boss: 'House Boss',
+    bonus_puzzle: 'Vault Puzzle',
+    ivy_control: 'Ivy Trim',
+  },
   shapes: {
     square: 'Classic',
     octagon: 'Octagon',
@@ -344,6 +526,7 @@ const TR: Translations = {
   shuffling: 'Tahta Düzenleniyor…',
   boardHint: 'Eşyaları eşleştir · Mobilya sandıklarını topla!',
   boardHintTime: 'Hızlı eşleştir · Büyük kombolar +2sn/+3sn ekler!',
+  boardHintChallenge: 'Tahtadaki hedefleri tamamla · Özel taşlarla kombo yap!',
   claimWinBtn: 'Bitir',
   roomProgress: 'Oda',
   houseProgress: 'Ev',
@@ -439,6 +622,9 @@ const TR: Translations = {
   specialStyleSweep: 'STİL ŞERİDİ!',
   specialDecorBurst: 'DEKOR PATLAMASI!',
   specialRoomSweep: 'ODA SÜPÜRME!',
+  specialMegaBomb: 'DEV PATLAMA!',
+  specialGiantCross: 'ÜÇLÜ SÜPÜRME!',
+  specialBombStorm: 'BOMBA FIRTINASI!',
   inboxTitle: 'Tasarım Posta Kutusu',
   inboxUnplaced: 'Yerleştirilmemiş mobilya: {n}',
   inboxTokens: 'Tasarım Jetonu: {n}',
@@ -461,6 +647,92 @@ const TR: Translations = {
   endlessTier3: 'Altın Ritim',
   endlessTier4: 'Usta Denge',
   endlessTier5: 'Stüdyo Efsanesi',
+  frostLabel: 'Seramik Buz',
+  deliveryLabel: 'Plan Rulosu',
+  bombLabel: '3×3 Bomba',
+  bossStageBadge: 'EV FİNALİ',
+  miniBossBadge: 'ARA FİNAL',
+  objScore: 'Puan',
+  objCrates: 'Sandık',
+  objFrost: 'Buz',
+  objStones: 'Kaya',
+  objChains: 'Zincir',
+  objDeliver: 'Rulo',
+  objSpecial: 'Özel',
+  objColor: 'Topla',
+  challengesBtn: 'Görevler',
+  challengeHubTitle: 'Etkinlik & Ustalık',
+  challengeHubSubtitle: 'Günlük bulmaca, haftalık tur, bonus kasa ve yıldız ödülleri',
+  tabDaily: 'Günlük',
+  tabWeekly: 'Haftalık',
+  tabBonus: 'Bonus',
+  tabMilestones: 'Ustalık',
+  dailyTitle: 'Günün Tasarım Bulmacası',
+  dailyDesc: 'Her gün yenilenen özel tahta — jeton ve güçlendirici ödüllü.',
+  dailyStreakLabel: 'Günlük Seri',
+  dailyBestStreakLabel: 'En Uzun Seri',
+  dailyCompletedToday: 'Bugün Tamamlandı!',
+  dailyPlayBtn: 'Günlüğü Oyna',
+  dailyReplayBtn: 'Tekrar Oyna',
+  dailyDateLabel: 'Bulmaca #{date}',
+  weeklyTitle: 'Haftalık 5 Aşamalı Tasarım Turu',
+  weeklyDesc: 'Bu haftaki 5 aşamayı tamamla ve Büyük Stüdyo Sandığını kazan!',
+  weeklyGrandReward: 'Büyük Ödül: +6 Jeton · +1 Çekiç · +1 Fırça',
+  weeklyGrandClaimed: 'Haftalık Büyük Ödül Alındı!',
+  weeklyStageLabel: 'Aşama {n}/5',
+  bonusTitle: 'Ustalık Kasa Bölümleri',
+  bonusDesc: 'Evlerde ilerledikçe açılan özel bulmaca sahneleri.',
+  bonusUnlockHint: 'Normal modda {lvl}. bölüme ulaş',
+  bonusClearedBadge: 'Tamamlandı',
+  milestonesTitle: 'Yıldızlar & Stüdyo Ustalığı',
+  milestonesStarTrack: 'Yıldız Sandıkları',
+  milestonesAchievements: 'Ustalık Rozetleri',
+  claimRewardBtn: 'Ödülü Al',
+  claimedBadge: 'Alındı',
+  lockedBadge: 'Kilitli',
+  threeStarBonusHint: '3★ Bonusu: +1 Çekiç + 1 Jeton',
+  objectivesIncompleteHint: 'Tüm hedefleri tamamla ve {score} puana ulaş',
+  surfacesBtn: 'Yüzeyler',
+  surfacesTitle: 'Duvar & Zemin',
+  surfacesSubtitle: 'Bu odanın duvar boyasını ve zemin kaplamasını seç',
+  wallPaintLabel: 'Duvar Rengi',
+  floorFinishLabel: 'Zemin Kaplaması',
+  photoModeBtn: 'Fotoğraf Modu',
+  photoModeExit: 'Fotoğraf Modundan Çık',
+  beforeAfterBtn: 'Önce / Sonra',
+  beforeAfterTitle: 'Dönüşüm Görünümü',
+  beforeAfterSubtitle: 'Sürgüyü kaydırarak odanın eski ve yeni halini karşılaştır',
+  beforeLabel: 'Önce',
+  afterLabel: 'Sonra',
+  beforeAfterSliderLabel: 'Önce ve sonra karşılaştırma sürgüsü',
+  roomTransformedTitle: 'Oda Tamamlandı!',
+  ivyLabel: 'Yayılan Sarmaşık',
+  objIvy: 'Sarmaşık',
+  ivySpreadToast: 'Sarmaşık yayıldı! Temizlemek için üzerinde eşleştir.',
+  loginCalendarBtn: 'Günlük Ödül',
+  loginCalendarTitle: '7 Günlük Giriş Takvimi',
+  loginCalendarSubtitle: 'Her gün gel, artan jeton ve güçlendirici ödüllerini topla',
+  loginDayLabel: '{n}. Gün',
+  loginGrandLabel: '7. Gün Büyük Ödül',
+  loginClaimBtn: 'Bugünkü Ödülü Al',
+  loginClaimedToday: 'Bugün Alındı!',
+  loginTomorrowHint: 'Sıradaki ödül için yarın tekrar gel',
+  loginStreakSummary: 'Güncel Seri: {n}/7 gün',
+  loginClaimedToast: '{n}. gün ödülü alındı!',
+  archetypes: {
+    tutorial: 'Öğretici',
+    score_rush: 'Puan Yarışı',
+    crate_hunt: 'Sandık Avı',
+    stone_breaker: 'Taş Kırma',
+    frost_clear: 'Buz Çözme',
+    color_harvest: 'Renk Hasadı',
+    delivery: 'Plan Teslimi',
+    conveyor_flow: 'Bant Akışı',
+    bomb_craft: 'Bomba Ustası',
+    milestone_boss: 'Ev Finali',
+    bonus_puzzle: 'Kasa Bulmacası',
+    ivy_control: 'Sarmaşık Temizliği',
+  },
   shapes: {
     square: 'Klasik',
     octagon: 'Sekizgen',

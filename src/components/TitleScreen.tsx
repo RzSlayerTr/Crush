@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Clock,
+  Gift,
   Globe,
   Home,
   Infinity as InfinityIcon,
@@ -33,9 +34,13 @@ interface TitleScreenProps {
   currentLevelNumber: number;
   endlessBestScore: number;
   endlessRunCount: number;
+  challengeNotificationCount?: number;
+  loginUnclaimed?: boolean;
   onToggleLanguage: () => void;
   onChangeGameMode: (mode: GameMode) => void;
   onPlay: () => void;
+  onOpenChallenges?: () => void;
+  onOpenLoginCalendar?: () => void;
   onOpenMap: () => void;
   onOpenHome: () => void;
   onOpenShop: () => void;
@@ -72,9 +77,13 @@ export function TitleScreen({
   currentLevelNumber,
   endlessBestScore,
   endlessRunCount,
+  challengeNotificationCount = 0,
+  loginUnclaimed = false,
   onToggleLanguage,
   onChangeGameMode,
   onPlay,
+  onOpenChallenges,
+  onOpenLoginCalendar,
   onOpenMap,
   onOpenHome,
   onOpenShop,
@@ -140,16 +149,16 @@ export function TitleScreen({
         }}
       />
 
-      {/* Top Bar: Star Pill · Mail Badge · TR/EN Toggle · Settings */}
-      <div className="relative z-20 w-full flex items-center justify-between gap-1.5 safe-top-pad pb-1">
-        <div className="flex items-center gap-2">
+      {/* Top Bar: Star Pill · Mail · Challenges · Login Calendar · TR/EN · Settings */}
+      <div className="relative z-20 w-full flex items-center justify-between gap-1 safe-top-pad pb-1">
+        <div className="flex items-center gap-1 min-w-0">
           {/* Star Counter Pill with overlapping 3D gold star */}
-          <div className="relative flex items-center h-[34px] pl-8 pr-3 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)]">
+          <div className="relative flex items-center h-[32px] pl-6 pr-2 sm:h-[34px] sm:pl-8 sm:pr-3 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] shrink-0">
             <Star
-              className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-[30px] h-[30px] fill-[#FFD147] text-[#9A5D12] stroke-[2]"
+              className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-[26px] h-[26px] sm:w-[30px] sm:h-[30px] fill-[#FFD147] text-[#9A5D12] stroke-[2]"
               style={{ filter: 'drop-shadow(0 2px 2px rgba(96,54,10,0.4))' }}
             />
-            <span className="font-display text-[13px] font-black text-[#4B2B14] tabular-nums whitespace-nowrap">
+            <span className="font-display text-[11.5px] sm:text-[13px] font-black text-[#4B2B14] tabular-nums whitespace-nowrap">
               {totalStars}/{maxStars}
             </span>
           </div>
@@ -161,16 +170,53 @@ export function TitleScreen({
             aria-label={`${t.myHome} (${inboxCount})`}
             aria-expanded={inboxOpen}
             onClick={() => setInboxOpen((prev) => !prev)}
-            className="h-[34px] px-2.5 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center gap-1.5 cursor-pointer active:translate-y-[1px]"
+            className="h-[32px] px-2 sm:h-[34px] sm:px-2.5 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center gap-1 cursor-pointer active:translate-y-[1px] shrink-0"
           >
-            <Mail className="w-4 h-4 text-[#8B572E] stroke-[2.2]" />
-            <span className="font-display text-[13px] font-black text-[#4B2B14] tabular-nums">
+            <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#8B572E] stroke-[2.2]" />
+            <span className="font-display text-[11.5px] sm:text-[13px] font-black text-[#4B2B14] tabular-nums">
               {inboxCount}
             </span>
           </button>
+
+          {/* Challenges & Events Trophy Pill */}
+          {onOpenChallenges && (
+            <button
+              type="button"
+              data-testid="hero-challenges-btn"
+              aria-label={t.challengesBtn}
+              onClick={onOpenChallenges}
+              className="relative h-[32px] px-1.5 sm:h-[34px] sm:px-2.5 rounded-full bg-gradient-to-b from-[#FFEAA6] to-[#E9B546] hover:brightness-103 border-[2px] border-[#8A5612] shadow-[0_3px_0_#68400C,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.85)] flex items-center gap-1 cursor-pointer active:translate-y-[1px] shrink-0"
+            >
+              <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#784308] stroke-[2.2]" />
+              {challengeNotificationCount > 0 && (
+                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#CC5E4B] border-[1.5px] border-[#FFFDF8] text-[#FFFDF8] font-display text-[9.5px] font-black flex items-center justify-center tabular-nums">
+                  {challengeNotificationCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* 7-Day Login Reward Calendar Button */}
+          {onOpenLoginCalendar && (
+            <button
+              type="button"
+              data-testid="hero-calendar-btn"
+              aria-label={t.loginCalendarBtn}
+              onClick={onOpenLoginCalendar}
+              className="relative h-[32px] w-[32px] sm:h-[34px] sm:w-[34px] rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center justify-center cursor-pointer active:translate-y-[1px] shrink-0"
+            >
+              <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C25C43] stroke-[2.3]" />
+              {loginUnclaimed && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#CC5E4B] border-[1.5px] border-[#FFFDF8]"
+                />
+              )}
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 shrink-0">
           {/* TR/EN Toggle Pill */}
           <button
             type="button"
@@ -178,9 +224,9 @@ export function TitleScreen({
             data-lang={lang}
             aria-label={t.language}
             onClick={onToggleLanguage}
-            className="h-[34px] px-3 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center gap-1.5 cursor-pointer active:translate-y-[1px] font-display text-xs whitespace-nowrap"
+            className="h-[32px] px-2 sm:h-[34px] sm:px-3 rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center gap-1 cursor-pointer active:translate-y-[1px] font-display text-[11px] sm:text-xs whitespace-nowrap"
           >
-            <Globe className="w-4 h-4 text-[#6B4122] stroke-[2.1] shrink-0" />
+            <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#6B4122] stroke-[2.1] shrink-0" />
             <span>
               <span
                 className={lang === 'tr' ? 'font-black text-[#43230E]' : 'font-bold text-[#9A795B]'}
@@ -201,9 +247,9 @@ export function TitleScreen({
             type="button"
             aria-label={t.settings}
             onClick={onOpenSettings}
-            className="w-[34px] h-[34px] rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center justify-center cursor-pointer active:translate-y-[1px]"
+            className="w-[32px] h-[32px] sm:w-[34px] sm:h-[34px] rounded-full bg-gradient-to-b from-[#FFFDF7] to-[#F3E1C4] hover:brightness-102 border-[2px] border-[#8D5A36] shadow-[0_3px_0_#6B4122,0_5px_12px_rgba(62,38,18,0.22),inset_0_2px_0_rgba(255,255,255,0.88)] flex items-center justify-center cursor-pointer active:translate-y-[1px] shrink-0"
           >
-            <Settings className="w-[18px] h-[18px] text-[#6B4122] stroke-[2.3]" />
+            <Settings className="w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] text-[#6B4122] stroke-[2.3]" />
           </button>
         </div>
 
