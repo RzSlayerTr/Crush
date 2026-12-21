@@ -33,6 +33,7 @@ import {
 import { GEM_META, getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
 import { BOOSTER_CONFIG, BOOSTER_SHOP_ORDER, isBoosterUnlocked } from '../game/economy';
 import { formatStr, getT } from '../game/i18n';
+import { getBossSignature } from '../game/bossMechanics';
 import { getTimeAttackDuration } from '../game/matchEngine';
 import {
   ActiveSessionMode,
@@ -108,6 +109,7 @@ export function PreLevelBriefModal({
   const hasDelivery = (level.collectibles?.length ?? 0) > 0 || (level.deliveryCols?.length ?? 0) > 0;
   const timeAttackSec = getTimeAttackDuration(level);
   const difficulty = level.difficulty ?? 1;
+  const bossSignature = getBossSignature(level);
 
   return (
     <div
@@ -403,6 +405,33 @@ export function PreLevelBriefModal({
             )}
           </div>
         </div>
+
+        {bossSignature && (
+          <div
+            data-testid="brief-boss-signature"
+            className="mb-3 rounded-2xl border-[1.8px] px-3 py-2 text-left flex items-start gap-2"
+            style={{
+              backgroundColor: `${bossSignature.accentColor}16`,
+              borderColor: `${bossSignature.accentColor}88`,
+            }}
+          >
+            <Crown
+              className="w-4 h-4 shrink-0 mt-0.5"
+              style={{ color: bossSignature.accentColor }}
+            />
+            <div className="min-w-0">
+              <div
+                className="font-display text-[11px] font-black leading-tight"
+                style={{ color: bossSignature.accentColor }}
+              >
+                {bossSignature.title[lang]} · {formatStr(t.bossPulseBadge, { n: bossSignature.everyNTurns })}
+              </div>
+              <p className="text-[10.5px] font-semibold text-[#4E3C2C] leading-snug mt-0.5">
+                {bossSignature.description[lang]}
+              </p>
+            </div>
+          </div>
+        )}
 
         {level.tutorialTip && (
           <div className="mb-3 rounded-2xl bg-[#EAF3EC] border-[1.5px] border-[#82AF90] px-3 py-2 text-left flex items-start gap-2">

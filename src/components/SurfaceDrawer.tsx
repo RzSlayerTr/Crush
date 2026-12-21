@@ -1,13 +1,21 @@
-import { Check, PaintRoller, X } from 'lucide-react';
-import { getT } from '../game/i18n';
-import { FLOOR_FINISHES, WALL_FINISHES } from '../game/surfaces';
+import { Check, Lock, PaintRoller, X } from 'lucide-react';
+import { formatStr, getT } from '../game/i18n';
+import {
+  FLOOR_FINISHES,
+  WALL_FINISHES,
+  isFloorFinishUnlocked,
+  isWallFinishUnlocked,
+} from '../game/surfaces';
 import { Language, RoomDef, RoomSurfacePref } from '../game/types';
 
 interface SurfaceDrawerProps {
   lang: Language;
   room: RoomDef;
   pref: RoomSurfacePref;
+  totalStars: number;
+  completedHousesCount: number;
   onChangeSurface: (patch: Partial<RoomSurfacePref>) => void;
+  onLockedSurface?: (label: string) => void;
   onClose: () => void;
 }
 
@@ -15,10 +23,14 @@ export function SurfaceDrawer({
   lang,
   room,
   pref,
+  totalStars,
+  completedHousesCount,
   onChangeSurface,
+  onLockedSurface,
   onClose,
 }: SurfaceDrawerProps) {
   const t = getT(lang);
+  const unlockCtx = { totalStars, completedHousesCount };
 
   return (
     <div
@@ -63,22 +75,37 @@ export function SurfaceDrawer({
           <div className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#6D5A48] mb-2">
             {t.wallPaintLabel}
           </div>
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {WALL_FINISHES.map((finish) => {
-              const isActive = pref.wallStyle === finish.index;
+              const unlocked = isWallFinishUnlocked(finish, unlockCtx);
+              const isActive = unlocked && pref.wallStyle === finish.index;
               const swatchA = finish.wallColorA ?? room.wallColorA;
               const swatchB = finish.wallColorB ?? room.wallColorB;
+              const reqLabel = finish.unlockRequirement?.label[lang] ?? '';
               return (
                 <button
                   key={finish.id}
                   type="button"
                   data-testid={`wall-finish-${finish.index}`}
                   aria-pressed={isActive}
-                  onClick={() => onChangeSurface({ wallStyle: finish.index })}
+                  aria-label={
+                    unlocked
+                      ? finish.name[lang]
+                      : `${finish.name[lang]} — ${formatStr(t.surfaceLockedToast, { req: reqLabel })}`
+                  }
+                  onClick={() => {
+                    if (!unlocked) {
+                      onLockedSurface?.(reqLabel);
+                      return;
+                    }
+                    onChangeSurface({ wallStyle: finish.index });
+                  }}
                   className={`relative flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 border-b-[3px] cursor-pointer transition-all active:translate-y-[1px] ${
-                    isActive
-                      ? 'border-[#3D7A55] bg-[#EAF4ED] shadow-[0_4px_10px_rgba(45,98,66,0.16)]'
-                      : 'border-[#D7C7B2] bg-[#FFFDF9] hover:border-[#B8A083]'
+                    !unlocked
+                      ? 'border-[#D4C6B4] bg-[#F2ECE2] opacity-82'
+                      : isActive
+                        ? 'border-[#3D7A55] bg-[#EAF4ED] shadow-[0_4px_10px_rgba(45,98,66,0.16)]'
+                        : 'border-[#D7C7B2] bg-[#FFFDF9] hover:border-[#B8A083]'
                   }`}
                 >
                   {isActive && (
@@ -86,13 +113,21 @@ export function SurfaceDrawer({
                       <Check className="w-3 h-3 stroke-[3]" />
                     </span>
                   )}
+                  {!unlocked && (
+                    <span className="absolute -top-1.5 -right-1.5 px-1.5 h-5 rounded-full bg-[#5B4837] text-[#FFFDF8] flex items-center justify-center gap-0.5 shadow border border-white text-[9px] font-display font-extrabold tabular-nums">
+                      <Lock className="w-2.5 h-2.5" />
+                      {reqLabel}
+                    </span>
+                  )}
                   <span
-                    className="w-9 h-9 rounded-xl border border-[#5B4938]/28 shadow-inner"
+                    className={`w-10 h-10 rounded-xl border border-[#5B4938]/28 shadow-inner ${
+                      !unlocked ? 'grayscale-[35%]' : ''
+                    }`}
                     style={{
                       background: `linear-gradient(135deg, ${swatchA} 0%, ${swatchB} 100%)`,
                     }}
                   />
-                  <span className="text-[9.5px] font-display font-extrabold text-[#3A2F26] leading-[1.15] text-center min-h-[22px] flex items-center justify-center">
+                  <span className="text-[10.5px] font-display font-extrabold text-[#3A2F26] leading-[1.15] text-center min-h-[22px] flex items-center justify-center">
                     {finish.name[lang]}
                   </span>
                 </button>
@@ -106,22 +141,37 @@ export function SurfaceDrawer({
           <div className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#6D5A48] mb-2">
             {t.floorFinishLabel}
           </div>
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {FLOOR_FINISHES.map((finish) => {
-              const isActive = pref.floorStyle === finish.index;
+              const unlocked = isFloorFinishUnlocked(finish, unlockCtx);
+              const isActive = unlocked && pref.floorStyle === finish.index;
               const swatchA = finish.floorColorA ?? room.floorColorA;
               const swatchB = finish.floorColorB ?? room.floorColorB;
+              const reqLabel = finish.unlockRequirement?.label[lang] ?? '';
               return (
                 <button
                   key={finish.id}
                   type="button"
                   data-testid={`floor-finish-${finish.index}`}
                   aria-pressed={isActive}
-                  onClick={() => onChangeSurface({ floorStyle: finish.index })}
+                  aria-label={
+                    unlocked
+                      ? finish.name[lang]
+                      : `${finish.name[lang]} — ${formatStr(t.surfaceLockedToast, { req: reqLabel })}`
+                  }
+                  onClick={() => {
+                    if (!unlocked) {
+                      onLockedSurface?.(reqLabel);
+                      return;
+                    }
+                    onChangeSurface({ floorStyle: finish.index });
+                  }}
                   className={`relative flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 border-b-[3px] cursor-pointer transition-all active:translate-y-[1px] ${
-                    isActive
-                      ? 'border-[#3D7A55] bg-[#EAF4ED] shadow-[0_4px_10px_rgba(45,98,66,0.16)]'
-                      : 'border-[#D7C7B2] bg-[#FFFDF9] hover:border-[#B8A083]'
+                    !unlocked
+                      ? 'border-[#D4C6B4] bg-[#F2ECE2] opacity-82'
+                      : isActive
+                        ? 'border-[#3D7A55] bg-[#EAF4ED] shadow-[0_4px_10px_rgba(45,98,66,0.16)]'
+                        : 'border-[#D7C7B2] bg-[#FFFDF9] hover:border-[#B8A083]'
                   }`}
                 >
                   {isActive && (
@@ -129,24 +179,39 @@ export function SurfaceDrawer({
                       <Check className="w-3 h-3 stroke-[3]" />
                     </span>
                   )}
+                  {!unlocked && (
+                    <span className="absolute -top-1.5 -right-1.5 px-1.5 h-5 rounded-full bg-[#5B4837] text-[#FFFDF8] flex items-center justify-center gap-0.5 shadow border border-white text-[9px] font-display font-extrabold tabular-nums">
+                      <Lock className="w-2.5 h-2.5" />
+                      {reqLabel}
+                    </span>
+                  )}
                   <span
-                    className="w-9 h-9 rounded-xl border border-[#5B4938]/28 shadow-inner relative overflow-hidden"
+                    className={`w-10 h-10 rounded-xl border border-[#5B4938]/28 shadow-inner relative overflow-hidden ${
+                      !unlocked ? 'grayscale-[35%]' : ''
+                    }`}
                     style={{
-                      background: `linear-gradient(135deg, ${swatchA} 0%, ${swatchB} 100%)`,
+                      background:
+                        finish.id === 'herringbone'
+                          ? `repeating-linear-gradient(45deg, ${swatchA} 0px, ${swatchA} 6px, ${swatchB} 6px, ${swatchB} 12px)`
+                          : `linear-gradient(135deg, ${swatchA} 0%, ${swatchB} 100%)`,
                     }}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 top-1/3 h-px"
-                      style={{ backgroundColor: finish.lineColor ?? 'rgba(72,48,28,0.22)' }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 top-2/3 h-px"
-                      style={{ backgroundColor: finish.lineColor ?? 'rgba(72,48,28,0.22)' }}
-                    />
+                    {finish.id !== 'herringbone' && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 top-1/3 h-px"
+                          style={{ backgroundColor: finish.lineColor ?? 'rgba(72,48,28,0.22)' }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 top-2/3 h-px"
+                          style={{ backgroundColor: finish.lineColor ?? 'rgba(72,48,28,0.22)' }}
+                        />
+                      </>
+                    )}
                   </span>
-                  <span className="text-[9.5px] font-display font-extrabold text-[#3A2F26] leading-[1.15] text-center min-h-[22px] flex items-center justify-center">
+                  <span className="text-[10.5px] font-display font-extrabold text-[#3A2F26] leading-[1.15] text-center min-h-[22px] flex items-center justify-center">
                     {finish.name[lang]}
                   </span>
                 </button>

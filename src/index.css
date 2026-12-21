@@ -882,6 +882,22 @@
   animation: scrollChuteBob 1.35s ease-in-out infinite;
 }
 
+@keyframes objDonePop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.anim-obj-done {
+  animation: objDonePop 340ms cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-hotspot-pulse,
   .anim-urgent,
@@ -919,7 +935,8 @@
   .anim-star-flash,
   .anim-star-pop,
   .anim-fusion-burst,
-  .anim-bomb-blast {
+  .anim-bomb-blast,
+  .anim-obj-done {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
   }

@@ -14,6 +14,7 @@ export interface AchievementDef {
   title: { tr: string; en: string };
   description: { tr: string; en: string };
   rewardTokens: number;
+  rewardBooster?: BoosterKey;
   target: number;
   getCurrent: (p: PersistedProgress) => number;
 }
@@ -147,22 +148,85 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     target: 10000,
     getCurrent: (p) => p.endlessBestScore,
   },
+  // Booster-rewarded mastery achievements (preserve token economy total = 12)
+  {
+    id: 'ach_ivy_keeper',
+    title: { tr: 'Bahçe Budayıcısı', en: 'Ivy Pruner' },
+    description: { tr: '25 sarmaşık karesini temizle', en: 'Clear 25 spreading ivy vines' },
+    rewardTokens: 0,
+    rewardBooster: 'hammer',
+    target: 25,
+    getCurrent: (p) => p.lifetimeStats.ivyCleared,
+  },
+  {
+    id: 'ach_chain_breaker',
+    title: { tr: 'Zincir Ustası', en: 'Strap Breaker' },
+    description: { tr: '20 zincir kilidini çöz', en: 'Break 20 brass strap locks' },
+    rewardTokens: 0,
+    rewardBooster: 'shuffle',
+    target: 20,
+    getCurrent: (p) => p.lifetimeStats.chainsBroken,
+  },
+  {
+    id: 'ach_special_synergy',
+    title: { tr: 'Özel Sinerji', en: 'Special Synergy' },
+    description: { tr: '10 kez iki özel taşı birleştir', en: 'Combine two special tiles 10 times' },
+    rewardTokens: 0,
+    rewardBooster: 'paintbrush',
+    target: 10,
+    getCurrent: (p) => p.lifetimeStats.specialCombos,
+  },
+  {
+    id: 'ach_interior_stylist',
+    title: { tr: 'İç Mekân Stilisti', en: 'Interior Stylist' },
+    description: { tr: '3 odada duvar veya zemin stili değiştir', en: 'Customize surfaces in 3 rooms' },
+    rewardTokens: 0,
+    rewardBooster: 'paintbrush',
+    target: 3,
+    getCurrent: (p) =>
+      Object.values(p.roomSurfaces).filter((s) => s.wallStyle > 0 || s.floorStyle > 0).length,
+  },
+  {
+    id: 'ach_vault_explorer',
+    title: { tr: 'Kasa Kâşifi', en: 'Vault Explorer' },
+    description: { tr: '3 Bonus Kasa bölümü tamamla', en: 'Clear 3 Bonus Vault levels' },
+    rewardTokens: 0,
+    rewardBooster: 'extraMoves',
+    target: 3,
+    getCurrent: (p) => p.bonusLevelsCompleted.length,
+  },
+  {
+    id: 'ach_grand_crown',
+    title: { tr: 'Yüzüncü Bölüm Tacı', en: 'Century Crown' },
+    description: { tr: '75. ve 100. bölüm finallerini tamamla', en: 'Clear Boss Levels 75 & 100' },
+    rewardTokens: 0,
+    rewardBooster: 'paintbrush',
+    target: 2,
+    getCurrent: (p) =>
+      (p.normal.completedLevels.includes(75) ? 1 : 0) +
+      (p.normal.completedLevels.includes(100) ? 1 : 0),
+  },
 ];
 
 export function evaluateNewlyUnlockedAchievements(progress: PersistedProgress): {
   newlyUnlocked: AchievementDef[];
   totalTokens: number;
+  boostersEarned: Partial<Record<BoosterKey, number>>;
 } {
   const newlyUnlocked: AchievementDef[] = [];
   let totalTokens = 0;
+  const boostersEarned: Partial<Record<BoosterKey, number>> = {};
   for (const ach of ACHIEVEMENTS) {
     if (progress.unlockedAchievementIds.includes(ach.id)) continue;
     if (ach.getCurrent(progress) >= ach.target) {
       newlyUnlocked.push(ach);
       totalTokens += ach.rewardTokens;
+      if (ach.rewardBooster) {
+        boostersEarned[ach.rewardBooster] = (boostersEarned[ach.rewardBooster] ?? 0) + 1;
+      }
     }
   }
-  return { newlyUnlocked, totalTokens };
+  return { newlyUnlocked, totalTokens, boostersEarned };
 }
 
 export function getClaimableMilestones(progress: PersistedProgress): StarMilestoneDef[] {

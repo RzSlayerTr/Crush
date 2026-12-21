@@ -118,6 +118,26 @@ export function ChallengeHubModal({
         </span>
       );
     }
+    if (obj.kind === 'ivy') {
+      return (
+        <span
+          key={idx}
+          className="px-2 py-0.5 rounded-lg bg-[#E5F2E0] border border-[#78A866] text-[10px] font-extrabold text-[#2F5E24] tabular-nums"
+        >
+          {t.objIvy}: {obj.target}
+        </span>
+      );
+    }
+    if (obj.kind === 'chains') {
+      return (
+        <span
+          key={idx}
+          className="px-2 py-0.5 rounded-lg bg-[#E8DEC9] border border-[#B8A182] text-[10px] font-extrabold text-[#4C3C2F] tabular-nums"
+        >
+          {t.objChains}: {obj.target}
+        </span>
+      );
+    }
     if (obj.kind === 'stones') {
       return (
         <span
@@ -613,11 +633,20 @@ export function ChallengeHubModal({
                         <div className="shrink-0 text-right">
                           {unlocked ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#369C57] text-white text-[10px] font-display font-extrabold">
-                              <Check className="w-3 h-3 stroke-[3]" />+{ach.rewardTokens}
+                              <Check className="w-3 h-3 stroke-[3]" />
+                              {ach.rewardTokens > 0
+                                ? `+${ach.rewardTokens}`
+                                : ach.rewardBooster
+                                  ? formatBoosterReward(ach.rewardBooster)
+                                  : t.claimedBadge}
                             </span>
                           ) : (
                             <span className="text-[10px] font-extrabold text-[#8A5410] tabular-nums">
-                              +{ach.rewardTokens} {t.tokens}
+                              {ach.rewardTokens > 0
+                                ? `+${ach.rewardTokens} ${t.tokens}`
+                                : ach.rewardBooster
+                                  ? formatBoosterReward(ach.rewardBooster)
+                                  : ''}
                             </span>
                           )}
                         </div>

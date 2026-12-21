@@ -74,8 +74,10 @@ import {
 } from './game/matchEngine';
 import { MOTION_DURATIONS } from './game/motion';
 import { canClaimLoginToday, claimDailyLoginReward } from './game/loginCalendar';
+import { getBossSignature, getMovesUntilNextBossPulse } from './game/bossMechanics';
 import {
   StarMilestoneDef,
+  countTotalCampaignStars,
   evaluateNewlyUnlockedAchievements,
   getClaimableMilestones,
 } from './game/progression';
@@ -242,6 +244,7 @@ export default function App() {
     createEmptyObjectiveProgress()
   );
   const [movesLeft, setMovesLeft] = useState<number>(currentLevel.moves);
+  const [turnsTaken, setTurnsTaken] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(() => getTimeAttackDuration(currentLevel));
   const [levelScore, setLevelScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
@@ -417,23 +420,39 @@ export default function App() {
 
   // Auto-evaluate craftsmanship achievements across all modes & actions
   useEffect(() => {
-    const { newlyUnlocked, totalTokens } = evaluateNewlyUnlockedAchievements(progress);
+    const { newlyUnlocked, totalTokens, boostersEarned } =
+      evaluateNewlyUnlockedAchievements(progress);
     if (newlyUnlocked.length === 0) return;
     const ids = newlyUnlocked.map((a) => a.id);
     const firstTitle = newlyUnlocked[0].title[lang];
+    const boosterKeys = Object.keys(boostersEarned);
+    const rewardLabel =
+      totalTokens > 0
+        ? `+${totalTokens} ${t.tokens}`
+        : boosterKeys.length > 0
+          ? `+${Object.values(boostersEarned).reduce((s, n) => s + (n ?? 0), 0)} ${
+              boosterKeys[0] === 'hammer'
+                ? t.hammer
+                : boosterKeys[0] === 'paintbrush'
+                  ? t.paintbrush
+                  : boosterKeys[0] === 'extraMoves'
+                    ? t.extraMoves
+                    : t.shuffle
+            }`
+          : '';
     const timers = pendingTimersRef.current;
     const timerId = window.setTimeout(() => {
       timers.delete(timerId);
-      setProgress((prev) => unlockAchievements(prev, ids, totalTokens));
+      setProgress((prev) => unlockAchievements(prev, ids, totalTokens, boostersEarned));
       gameAudio.playMilestoneClaim();
-      showToast(`★ ${firstTitle} (+${totalTokens} ${t.tokens})`);
+      showToast(rewardLabel ? `★ ${firstTitle} (${rewardLabel})` : `★ ${firstTitle}`);
     }, 80);
     timers.add(timerId);
     return () => {
       window.clearTimeout(timerId);
       timers.delete(timerId);
     };
-  }, [progress, lang, showToast, t.tokens]);
+  }, [progress, lang, showToast, t.extraMoves, t.hammer, t.paintbrush, t.shuffle, t.tokens]);
 
   const toggleLanguage = useCallback(() => {
     gameAudio.playUiToggle();
@@ -566,6 +585,7 @@ export default function App() {
       setObjectiveProgress(emptyObj);
       movesLeftRef.current = lvl.moves;
       setMovesLeft(lvl.moves);
+      setTurnsTaken(0);
       setSecondsLeft(timeDur);
       secondsLeftRef.current = timeDur;
       levelScoreRef.current = 0;
@@ -628,6 +648,7 @@ export default function App() {
     setObjectiveProgress(emptyObj);
     movesLeftRef.current = lvl.moves;
     setMovesLeft(lvl.moves);
+    setTurnsTaken(0);
     setSecondsLeft(0);
     secondsLeftRef.current = 0;
     levelScoreRef.current = 0;
@@ -1094,6 +1115,7 @@ export default function App() {
         matchesMade: delta.matchesMade,
         bombsTriggered: delta.bombsTriggered,
         rainbowsTriggered: delta.rainbowsTriggered,
+        specialCombos: delta.specialCombos,
         frostCleared: delta.frostCleared,
         ivyCleared: delta.ivyCleared,
         deliveriesCompleted: delta.deliveriesCompleted,
@@ -1587,6 +1609,19 @@ export default function App() {
     () => (activeBoardDef.objectives ?? []).filter((o) => o.kind !== 'score' && o.kind !== 'crates'),
     [activeBoardDef.objectives]
   );
+  const activeBossSignature = useMemo(
+    () => (!isEndlessMode && !isTimeMode ? getBossSignature(activeBoardDef) : null),
+    [activeBoardDef, isEndlessMode, isTimeMode]
+  );
+  const movesUntilBossPulse = useMemo(
+    () => getMovesUntilNextBossPulse(activeBossSignature, turnsTaken),
+    [activeBossSignature, turnsTaken]
+  );
+  const totalCampaignStars = useMemo(() => countTotalCampaignStars(progress), [progress]);
+  const completedHousesCount = useMemo(
+    () => HOUSES.filter((h) => isHouseComplete(h.id, progress.placedStyles)).length,
+    [progress.placedStyles]
+  );
 
   // Primary goal furniture icon for center HUD card
   const primaryGoalCrate = crates.find((c) => !c.opened) ?? crates[0];
@@ -1963,6 +1998,28 @@ export default function App() {
                           </div>
                         )}
 
+                        {activeBossSignature && (
+                          <div className="flex items-center gap-1 mt-1">
+                            <span
+                              data-testid="boss-pulse-badge"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-display font-black tabular-nums"
+                              style={{
+                                backgroundColor:
+                                  movesUntilBossPulse <= 1
+                                    ? `${activeBossSignature.accentColor}28`
+                                    : '#F5EFE4',
+                                borderColor: activeBossSignature.accentColor,
+                                color: activeBossSignature.accentColor,
+                              }}
+                            >
+                              <Crown className="w-2.5 h-2.5" />
+                              {movesUntilBossPulse === 0
+                                ? t.bossPulseNow
+                                : formatStr(t.bossPulseBadge, { n: movesUntilBossPulse })}
+                            </span>
+                          </div>
+                        )}
+
                         {(streak >= 2 || canClaimWin) && (
                           <div className="flex items-center gap-1 mt-1 flex-wrap">
                             {streak >= 2 && (
@@ -2194,6 +2251,8 @@ export default function App() {
                       onStreakChange={handleStreakChange}
                       onFurnitureDiscovered={handleFurnitureDiscovered}
                       onTurnSettled={handleTurnSettled}
+                      bossSignature={activeBossSignature}
+                      onTurnCountChange={setTurnsTaken}
                     />
                   </div>
 
@@ -2367,6 +2426,8 @@ export default function App() {
                               const rDef = getRoomById(rid);
                               const active = rDef.id === currentRoom.id;
                               const rDone = isRoomComplete(rDef.id, progress.placedStyles);
+                              const rSurf = progress.roomSurfaces[rid];
+                              const rStyled = rDone && Boolean(rSurf && (rSurf.wallStyle > 0 || rSurf.floorStyle > 0));
                               const rCount = rDef.slotIds.filter(
                                 (id) => progress.placedStyles[id] !== undefined
                               ).length;
@@ -2375,6 +2436,7 @@ export default function App() {
                                   key={rid}
                                   type="button"
                                   data-testid={`room-tab-${rid}`}
+                                  title={rStyled ? t.styleMasteryBadge : undefined}
                                   onClick={() => {
                                     gameAudio.playUiToggle();
                                     setActiveRoomId(rid);
@@ -2387,7 +2449,11 @@ export default function App() {
                                       : 'bg-[#FFFDF8]/92 border-[#CBBBA5] text-[#594638] hover:bg-[#FFFDF8]'
                                   }`}
                                 >
-                                  {rDone && <Check className="w-3 h-3" />}
+                                  {rStyled ? (
+                                    <Sparkles className="w-3 h-3 text-[#F5C542]" />
+                                  ) : (
+                                    rDone && <Check className="w-3 h-3" />
+                                  )}
                                   <span>{rDef.shortName[lang]}</span>
                                   <span className="opacity-80">
                                     {rCount}/{rDef.slotIds.length}
@@ -2587,7 +2653,13 @@ export default function App() {
                 lang={lang}
                 room={currentRoom}
                 pref={progress.roomSurfaces[currentRoom.id] ?? { wallStyle: 0, floorStyle: 0 }}
+                totalStars={totalCampaignStars}
+                completedHousesCount={completedHousesCount}
                 onChangeSurface={handleSurfaceChange}
+                onLockedSurface={(req) => {
+                  gameAudio.playInvalid();
+                  showToast(formatStr(t.surfaceLockedToast, { req }));
+                }}
                 onClose={() => setSurfaceDrawerOpen(false)}
               />
             )}

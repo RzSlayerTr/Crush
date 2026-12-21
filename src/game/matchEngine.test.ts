@@ -392,7 +392,7 @@ test('migrateProgress safely remaps legacy v1/v2/v3/v4 saves into v5 mode-isolat
     muted: true,
   };
   const v5FromV2 = migrateProgress(v2);
-  assert.equal(v5FromV2.version, 6);
+  assert.equal(v5FromV2.version, 7);
   assert.equal(v5FromV2.language, 'tr');
   assert.deepEqual(v5FromV2.placedStyles, {
     h1_liv_rug: 1,
@@ -430,7 +430,7 @@ test('migrateProgress safely remaps legacy v1/v2/v3/v4 saves into v5 mode-isolat
     muted: false,
   };
   const v5FromV3 = migrateProgress(v3);
-  assert.equal(v5FromV3.version, 6);
+  assert.equal(v5FromV3.version, 7);
   assert.equal(v5FromV3.language, 'en');
   assert.equal(v5FromV3.normal.currentLevel, 100);
   assert.equal(v5FromV3.normal.maxUnlockedLevel, 100);

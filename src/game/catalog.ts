@@ -4097,9 +4097,18 @@ export const LEVELS: LevelDef[] = (() => {
       const isMiniBoss =
         levelNumber === 12 || levelNumber === 37 || levelNumber === 62 || levelNumber === 87;
 
-      // Ensure Level 12 uses courtyard with stones+chains cleanly
-      const effectiveShape: BoardShapeName =
-        levelNumber === 12 ? 'courtyard' : bp.shape;
+      // Distinct board shapes for every Boss & Mini-Boss milestone stage
+      const BOSS_SHAPES: Record<number, BoardShapeName> = {
+        12: 'courtyard',
+        25: 'diamond',
+        37: 'cross',
+        50: 'corridor',
+        62: 'bridge',
+        75: 'terrace',
+        87: 'hourglass',
+        100: 'arena',
+      };
+      const effectiveShape: BoardShapeName = BOSS_SHAPES[levelNumber] ?? bp.shape;
 
       const { rows, cols } = pickBoardDimensions(levelNumber, effectiveShape);
       const holes = shapeHoles(effectiveShape, rows, cols);
@@ -4108,10 +4117,10 @@ export const LEVELS: LevelDef[] = (() => {
       // Sanitize stones onto open cells
       const occupied = new Set<string>(holeKeys);
       const baseStones =
-        levelNumber === 12 && (!bp.stones || bp.stones.length === 0)
+        (levelNumber === 12 || levelNumber === 62) && (!bp.stones || bp.stones.length === 0)
           ? [
-              { row: 2, col: 3, hp: 1 },
-              { row: 4, col: 3, hp: 1 },
+              { row: 2, col: 3, hp: levelNumber === 62 ? 2 : 1 },
+              { row: 4, col: 3, hp: levelNumber === 62 ? 2 : 1 },
             ]
           : bp.stones ?? [];
       const stones: Array<{ row: number; col: number; hp: number }> = [];
@@ -4134,13 +4143,25 @@ export const LEVELS: LevelDef[] = (() => {
       }
 
       // Sanitize chains onto open cells (avoid holes, stones, crates)
-      const baseChains =
-        levelNumber === 12 && (!bp.chains || bp.chains.length === 0)
-          ? [
-              { row: 3, col: 2 },
-              { row: 3, col: 4 },
-            ]
-          : bp.chains ?? [];
+      const baseChains = [...(bp.chains ?? [])];
+      if (
+        (levelNumber === 12 || levelNumber === 37 || levelNumber === 50 || levelNumber === 87) &&
+        baseChains.length < 3
+      ) {
+        const defaultChains: CellCoord[] = [
+          { row: 3, col: 2 },
+          { row: 3, col: 4 },
+          { row: 2, col: 2 },
+          { row: 4, col: 4 },
+          { row: 2, col: 4 },
+        ];
+        for (const d of defaultChains) {
+          if (baseChains.length >= 3) break;
+          if (!baseChains.some((ch) => ch.row === d.row && ch.col === d.col)) {
+            baseChains.push(d);
+          }
+        }
+      }
       const chains: CellCoord[] = [];
       const chainKeySet = new Set<string>();
       for (const ch of baseChains) {
@@ -4156,7 +4177,10 @@ export const LEVELS: LevelDef[] = (() => {
 
       // Multi-HP chains on Chapter 3–4 Bosses / strategic lockups
       const chainSpecs: Array<{ row: number; col: number; hp: 1 | 2 }> | undefined =
-        chapter >= 3 && chains.length > 0 && (isBoss || levelNumber % 7 === 0)
+        chains.length > 0 &&
+        (levelNumber === 87 ||
+          levelNumber === 100 ||
+          (chapter >= 3 && (isBoss || levelNumber % 7 === 0)))
           ? chains.map((ch, idx) => ({
               row: ch.row,
               col: ch.col,
@@ -4164,8 +4188,23 @@ export const LEVELS: LevelDef[] = (() => {
             }))
           : undefined;
 
-      // Sanitize conveyors within row bounds
-      const conveyors = (bp.conveyors ?? []).filter((c) => c.row >= 0 && c.row < rows);
+      // Sanitize conveyors within row bounds & enrich Boss stages
+      let conveyors = (bp.conveyors ?? []).filter((c) => c.row >= 0 && c.row < rows);
+      if (levelNumber === 50 && conveyors.length === 0) {
+        conveyors = [{ row: 3, direction: 'right' }];
+      } else if (levelNumber === 62 && conveyors.length < 2) {
+        conveyors = [
+          { row: 2, direction: 'right' },
+          { row: 4, direction: 'left' },
+        ];
+      } else if (levelNumber === 75 && conveyors.length < 2) {
+        conveyors = [
+          { row: 2, direction: 'left' },
+          { row: 5, direction: 'right' },
+        ];
+      } else if (levelNumber === 87 && conveyors.length === 0) {
+        conveyors = [{ row: 3, direction: 'left' }];
+      }
 
       // Determine mechanic intro, archetype, frost & delivery placements
       let introMechanic: IntroMechanic | undefined;
@@ -4227,6 +4266,8 @@ export const LEVELS: LevelDef[] = (() => {
         archetype = 'bomb_craft';
       } else if (levelNumber >= 7 && levelNumber % 5 === 2) {
         archetype = 'color_harvest';
+      } else if (levelNumber >= 13 && chains.length >= 2 && levelNumber % 4 === 1) {
+        archetype = 'chain_break';
       } else if (conveyors.length > 0 && levelNumber % 2 === 1) {
         archetype = 'conveyor_flow';
       } else if (stones.length >= 2) {
@@ -4235,27 +4276,38 @@ export const LEVELS: LevelDef[] = (() => {
         archetype = 'crate_hunt';
       }
 
-      // Generate Frost Glaze cells for frost_clear & Boss levels
+      // Generate Frost Glaze cells for frost_clear & Frost-focused Boss levels
+      const bossWantsFrost = levelNumber === 25 || levelNumber === 75 || levelNumber === 100;
       let frost: Array<{ row: number; col: number; hp: 1 | 2 }> | undefined;
-      if (archetype === 'frost_clear' || isBoss || isMiniBoss) {
+      const frostKeys = new Set<string>();
+      if (archetype === 'frost_clear' || bossWantsFrost) {
         const candidateCells = findOpenCells(rows, cols, occupied).filter(
           (pt) => pt.row >= 1 && pt.row <= rows - 2 && pt.col >= 1 && pt.col <= cols - 2
         );
-        const countTarget = isBoss ? 10 : isMiniBoss ? 6 : Math.min(12, 6 + Math.floor(chapter * 1.5));
+        const countTarget =
+          levelNumber === 25 || levelNumber === 100
+            ? 10
+            : levelNumber === 75
+              ? 8
+              : Math.min(12, 6 + Math.floor(chapter * 1.5));
         const chosen = candidateCells.slice(0, countTarget);
         if (chosen.length > 0) {
-          frost = chosen.map((pt, idx) => ({
-            row: pt.row,
-            col: pt.col,
-            hp: chapter >= 2 && (isBoss || idx % 3 === 0) ? 2 : 1,
-          }));
+          frost = chosen.map((pt, idx) => {
+            frostKeys.add(`${pt.row},${pt.col}`);
+            return {
+              row: pt.row,
+              col: pt.col,
+              hp: chapter >= 2 && (isBoss || idx % 3 === 0) ? 2 : 1,
+            };
+          });
         }
       }
 
       // Generate Blueprint Scroll delivery items + bottom exit chutes
+      const bossWantsDelivery = levelNumber === 50 || levelNumber === 87 || levelNumber === 100;
       let collectibles: CellCoord[] | undefined;
       let deliveryCols: number[] | undefined;
-      if (archetype === 'delivery' || (isBoss && chapter >= 2)) {
+      if (archetype === 'delivery' || bossWantsDelivery) {
         const validCols: number[] = [];
         for (let c = 1; c < cols - 1; c++) {
           // Ensure bottom cell is playable (not a hole) and top area has an open cell
@@ -4266,14 +4318,14 @@ export const LEVELS: LevelDef[] = (() => {
           }
         }
         if (validCols.length > 0) {
-          const desiredCount = isBoss ? 2 : Math.min(validCols.length, chapter >= 3 ? 3 : 2);
+          const desiredCount = isBoss || isMiniBoss ? 2 : Math.min(validCols.length, chapter >= 3 ? 3 : 2);
           const step = Math.max(1, Math.floor(validCols.length / desiredCount));
           const chosenCols: number[] = [];
           for (let i = 0; i < validCols.length && chosenCols.length < desiredCount; i += step) {
             chosenCols.push(validCols[i]);
           }
           deliveryCols = chosenCols;
-          collectibles = chosenCols.map((c, idx) => {
+          collectibles = chosenCols.map((c) => {
             const r = !occupied.has(`0,${c}`) ? 0 : 1;
             occupied.add(`${r},${c}`);
             return { row: r, col: c };
@@ -4281,19 +4333,33 @@ export const LEVELS: LevelDef[] = (() => {
           // Ensure chains don't sit on collectibles
           for (let i = chains.length - 1; i >= 0; i--) {
             if (collectibles.some((col) => col.row === chains[i].row && col.col === chains[i].col)) {
+              chainKeySet.delete(`${chains[i].row},${chains[i].col}`);
               chains.splice(i, 1);
             }
           }
         }
       }
 
-      // Generate spreading Ivy vine clusters for ivy_control levels
+      // Generate spreading Ivy vine clusters (1-HP & 2-HP rose-briar ivy)
+      const bossWantsIvy = levelNumber === 62 || levelNumber === 75 || levelNumber === 100;
       let ivy: CellCoord[] | undefined;
-      if (archetype === 'ivy_control' && !isBoss && !isMiniBoss && (!collectibles || collectibles.length === 0)) {
-        const openInterior = findOpenCells(rows, cols, occupied).filter(
+      let ivySpecs: Array<{ row: number; col: number; hp: 1 | 2 }> | undefined;
+      if (
+        (archetype === 'ivy_control' || bossWantsIvy) &&
+        (bossWantsIvy || !collectibles || collectibles.length === 0)
+      ) {
+        const forbiddenForIvy = new Set<string>([...occupied, ...frostKeys, ...chainKeySet]);
+        const openInterior = findOpenCells(rows, cols, forbiddenForIvy).filter(
           (pt) => pt.row >= 1 && pt.row <= rows - 2 && pt.col >= 1 && pt.col <= cols - 2
         );
-        const ivyTargetCount = levelNumber === 18 ? 3 : Math.min(5, 3 + (chapter >= 3 ? 1 : 0));
+        const ivyTargetCount =
+          levelNumber === 18
+            ? 3
+            : levelNumber === 62 || levelNumber === 100
+              ? 4
+              : levelNumber === 75
+                ? 3
+                : Math.min(5, 3 + (chapter >= 3 ? 1 : 0));
         // Prefer clustered positions near the board center so vines spread predictably
         const cr = (rows - 1) / 2;
         const cc = (cols - 1) / 2;
@@ -4304,6 +4370,13 @@ export const LEVELS: LevelDef[] = (() => {
         const chosenIvy = openInterior.slice(0, ivyTargetCount);
         if (chosenIvy.length > 0) {
           ivy = chosenIvy;
+          if (chapter >= 3 || bossWantsIvy) {
+            ivySpecs = chosenIvy.map((pt, idx) => ({
+              row: pt.row,
+              col: pt.col,
+              hp: levelNumber === 100 || idx % 2 === 0 ? 2 : 1,
+            }));
+          }
         }
       }
 
@@ -4316,34 +4389,82 @@ export const LEVELS: LevelDef[] = (() => {
 
       // Build explicit gameplay objectives matching the level's identity
       const objectives: LevelObjective[] = [];
-      if (collectibles && collectibles.length > 0) {
-        objectives.push({ kind: 'deliver', target: collectibles.length });
-      }
-      if (frost && frost.length > 0) {
-        objectives.push({ kind: 'frost', target: frost.length });
-      }
-      if (ivy && ivy.length > 0) {
-        objectives.push({ kind: 'ivy', target: ivy.length });
-      }
-      if (archetype === 'color_harvest') {
-        const targetColor = ALL_GEM_COLORS[(levelNumber + houseIdx) % bp.numColors];
-        objectives.push({
-          kind: 'color',
-          color: targetColor,
-          target: Math.min(24, 12 + chapter * 3),
-        });
-      }
-      if (archetype === 'bomb_craft' || levelNumber === 4) {
-        objectives.push({
-          kind: 'special',
-          target: levelNumber === 4 ? 1 : chapter >= 3 ? 3 : 2,
-        });
-      }
-      if (archetype === 'stone_breaker' && stones.length > 0) {
-        objectives.push({ kind: 'stones', target: stones.length });
-      }
-      if ((archetype === 'crate_hunt' || levelNumber <= 2) && crates.length > 0) {
-        objectives.push({ kind: 'crates', target: crates.length });
+      if (isBoss || isMiniBoss) {
+        if (levelNumber === 12) {
+          if (stones.length > 0) objectives.push({ kind: 'stones', target: stones.length });
+          if (chains.length > 0) objectives.push({ kind: 'chains', target: Math.min(3, chains.length) });
+        } else if (levelNumber === 25) {
+          if (frost && frost.length > 0) objectives.push({ kind: 'frost', target: frost.length });
+          if (crates.length > 0) objectives.push({ kind: 'crates', target: crates.length });
+        } else if (levelNumber === 37) {
+          if (chains.length > 0) objectives.push({ kind: 'chains', target: Math.min(3, chains.length) });
+          objectives.push({ kind: 'special', target: 2 });
+        } else if (levelNumber === 50) {
+          if (collectibles && collectibles.length > 0) objectives.push({ kind: 'deliver', target: collectibles.length });
+          if (chains.length > 0) objectives.push({ kind: 'chains', target: Math.min(3, chains.length) });
+        } else if (levelNumber === 62) {
+          if (ivy && ivy.length > 0) objectives.push({ kind: 'ivy', target: ivy.length });
+          if (stones.length > 0) objectives.push({ kind: 'stones', target: stones.length });
+        } else if (levelNumber === 75) {
+          if (frost && frost.length > 0) objectives.push({ kind: 'frost', target: frost.length });
+          if (ivy && ivy.length > 0) objectives.push({ kind: 'ivy', target: ivy.length });
+        } else if (levelNumber === 87) {
+          if (collectibles && collectibles.length > 0) objectives.push({ kind: 'deliver', target: collectibles.length });
+          if (chains.length > 0) objectives.push({ kind: 'chains', target: Math.min(3, chains.length) });
+          objectives.push({ kind: 'special', target: 2 });
+        } else if (levelNumber === 100) {
+          if (collectibles && collectibles.length > 0) objectives.push({ kind: 'deliver', target: collectibles.length });
+          if (frost && frost.length > 0) objectives.push({ kind: 'frost', target: frost.length });
+          if (ivy && ivy.length > 0) objectives.push({ kind: 'ivy', target: ivy.length });
+        }
+      } else {
+        if (collectibles && collectibles.length > 0) {
+          objectives.push({ kind: 'deliver', target: collectibles.length });
+        }
+        if (frost && frost.length > 0) {
+          objectives.push({ kind: 'frost', target: frost.length });
+        }
+        if (ivy && ivy.length > 0) {
+          objectives.push({ kind: 'ivy', target: ivy.length });
+        }
+        if (archetype === 'color_harvest') {
+          const targetColor = ALL_GEM_COLORS[(levelNumber + houseIdx) % bp.numColors];
+          objectives.push({
+            kind: 'color',
+            color: targetColor,
+            target: Math.min(24, 12 + chapter * 3),
+          });
+        }
+        if (archetype === 'bomb_craft' || levelNumber === 4) {
+          objectives.push({
+            kind: 'special',
+            target: levelNumber === 4 ? 1 : chapter >= 3 ? 3 : 2,
+          });
+        }
+        if (archetype === 'chain_break' && chains.length > 0) {
+          objectives.push({ kind: 'chains', target: chains.length });
+        }
+        if (archetype === 'stone_breaker' && stones.length > 0) {
+          objectives.push({ kind: 'stones', target: stones.length });
+        }
+        if ((archetype === 'crate_hunt' || levelNumber <= 2) && crates.length > 0) {
+          objectives.push({ kind: 'crates', target: crates.length });
+        }
+        if (archetype === 'conveyor_flow') {
+          if (chains.length > 0) {
+            objectives.push({ kind: 'chains', target: chains.length });
+          } else {
+            const targetColor = ALL_GEM_COLORS[(levelNumber + houseIdx) % bp.numColors];
+            objectives.push({
+              kind: 'color',
+              color: targetColor,
+              target: Math.min(20, 10 + chapter * 2),
+            });
+          }
+          if (chapter <= 2 && crates.length > 0) {
+            objectives.push({ kind: 'crates', target: crates.length });
+          }
+        }
       }
       // Every level always displays its 1★ score target cleanly
       objectives.push({ kind: 'score', target: paced.starThresholds[0] });
@@ -4381,6 +4502,7 @@ export const LEVELS: LevelDef[] = (() => {
         crates,
         frost,
         ivy,
+        ivySpecs,
         collectibles,
         deliveryCols,
         archetype,

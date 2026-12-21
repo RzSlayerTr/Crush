@@ -223,6 +223,14 @@ export interface Translations {
   loginTomorrowHint: string;
   loginStreakSummary: string;
   loginClaimedToast: string;
+  bossPulseBadge: string;
+  bossPulseNow: string;
+  bossPulseTriggered: string;
+  thickIvyToast: string;
+  surfaceLockedToast: string;
+  surfaceUnlockedToast: string;
+  styleMasteryBadge: string;
+  objectiveDoneToast: string;
   archetypes: Record<
     | 'tutorial'
     | 'score_rush'
@@ -235,7 +243,8 @@ export interface Translations {
     | 'bomb_craft'
     | 'milestone_boss'
     | 'bonus_puzzle'
-    | 'ivy_control',
+    | 'ivy_control'
+    | 'chain_break',
     string
   >;
   shapes: Record<BoardShapeName, string>;
@@ -463,6 +472,14 @@ const EN: Translations = {
   loginTomorrowHint: 'Come back tomorrow to unlock the next reward',
   loginStreakSummary: 'Current Streak: {n}/7 days',
   loginClaimedToast: 'Day {n} gift claimed!',
+  bossPulseBadge: 'Pulse in {n}',
+  bossPulseNow: 'Pulse!',
+  bossPulseTriggered: '{name}!',
+  thickIvyToast: 'THICK VINE TRIMMED!',
+  surfaceLockedToast: 'Unlock with {req}',
+  surfaceUnlockedToast: 'New finish unlocked: {name}',
+  styleMasteryBadge: 'Styled!',
+  objectiveDoneToast: 'Goal Complete!',
   archetypes: {
     tutorial: 'Guide',
     score_rush: 'Score Rush',
@@ -476,6 +493,7 @@ const EN: Translations = {
     milestone_boss: 'House Boss',
     bonus_puzzle: 'Vault Puzzle',
     ivy_control: 'Ivy Trim',
+    chain_break: 'Strap Break',
   },
   shapes: {
     square: 'Classic',
@@ -719,6 +737,14 @@ const TR: Translations = {
   loginTomorrowHint: 'Sıradaki ödül için yarın tekrar gel',
   loginStreakSummary: 'Güncel Seri: {n}/7 gün',
   loginClaimedToast: '{n}. gün ödülü alındı!',
+  bossPulseBadge: 'Dalga: {n}',
+  bossPulseNow: 'Dalga!',
+  bossPulseTriggered: '{name}!',
+  thickIvyToast: 'KALIN SARMAŞIK BUDANDI!',
+  surfaceLockedToast: 'Açmak için: {req}',
+  surfaceUnlockedToast: 'Yeni kaplama açıldı: {name}',
+  styleMasteryBadge: 'Stilli!',
+  objectiveDoneToast: 'Hedef Tamam!',
   archetypes: {
     tutorial: 'Öğretici',
     score_rush: 'Puan Yarışı',
@@ -732,6 +758,7 @@ const TR: Translations = {
     milestone_boss: 'Ev Finali',
     bonus_puzzle: 'Kasa Bulmacası',
     ivy_control: 'Sarmaşık Temizliği',
+    chain_break: 'Zincir Kırma',
   },
   shapes: {
     square: 'Klasik',

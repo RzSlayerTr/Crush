@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Hammer, Package, Paintbrush, Sparkles } from 'lucide-react';
 import { gameAudio } from '../game/audio';
+import { BossSignatureDef, applyBossPulse } from '../game/bossMechanics';
 import { GEM_META, getFurnitureById } from '../game/catalog';
-import { getT } from '../game/i18n';
+import { formatStr, getT } from '../game/i18n';
 import {
   applyFrostDamage,
   applyGravityAndRefill,
@@ -66,6 +67,7 @@ export interface WaveStatsDelta {
   matchesMade?: number;
   bombsTriggered?: number;
   rainbowsTriggered?: number;
+  specialCombos?: number;
   frostCleared?: number;
   ivyCleared?: number;
   deliveriesCompleted?: number;
@@ -144,6 +146,9 @@ interface PuzzleBoardProps {
   onFurnitureDiscovered: (furnitureId: string, isReplayToken: boolean, originRect: DOMRect) => void;
   onTurnSettled: (finalCrates: CrateState[], finalMoves: number, finalScoreDelta: number) => void;
   onBusyChange?: (busy: boolean) => void;
+  bossSignature?: BossSignatureDef | null;
+  onTurnCountChange?: (turnsTaken: number) => void;
+  onBossPulse?: (kind: 'frost' | 'chain' | 'double_chain' | 'ivy', coord: CellCoord) => void;
 }
 
 let fxIdCounter = 1;
@@ -182,6 +187,9 @@ export function PuzzleBoard({
   onFurnitureDiscovered,
   onTurnSettled,
   onBusyChange,
+  bossSignature = null,
+  onTurnCountChange,
+  onBossPulse,
 }: PuzzleBoardProps) {
   const t = getT(lang);
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -210,6 +218,8 @@ export function PuzzleBoard({
   const idleTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const deliveredInBoardRef = useRef(0);
+  const turnsUsedRef = useRef(0);
+  const bossPulseCountRef = useRef(0);
 
   const gridRef = useRef(grid);
   const cratesRef = useRef(crates);
@@ -488,7 +498,8 @@ export function PuzzleBoard({
       workingIvy: number[][],
       workingGrid: (Tile | null)[][],
       clearedKeys: Set<string>,
-      directHammer = false
+      directHammer = false,
+      bonusDamageKeys?: Set<string>
     ): {
       nextCrates: CrateState[];
       nextStones: StoneState[];
@@ -521,7 +532,7 @@ export function PuzzleBoard({
         }
       }
 
-      const frostRes = applyFrostDamage(workingFrost, clearedKeys);
+      const frostRes = applyFrostDamage(workingFrost, clearedKeys, bonusDamageKeys);
       if (frostRes.crackedCoords.length > 0 || frostRes.clearedCoords.length > 0) {
         gameAudio.playFrostCrack();
         const frostKeys = new Set(
@@ -530,11 +541,16 @@ export function PuzzleBoard({
         spawnParticlesForCells(frostKeys, '#8ED3EE');
       }
 
-      const ivyRes = applyIvyDamage(workingIvy, clearedKeys);
-      if (ivyRes.clearedCoords.length > 0) {
+      const ivyRes = applyIvyDamage(workingIvy, clearedKeys, bonusDamageKeys);
+      if (ivyRes.damagedCoords.length > 0 || ivyRes.clearedCoords.length > 0) {
         gameAudio.playIvyClear();
-        const ivyKeys = new Set(ivyRes.clearedCoords.map((c) => cellKey(c.row, c.col)));
-        spawnParticlesForCells(ivyKeys, '#5D9E4B');
+        const ivyKeys = new Set(
+          [...ivyRes.damagedCoords, ...ivyRes.clearedCoords].map((c) => cellKey(c.row, c.col))
+        );
+        spawnParticlesForCells(ivyKeys, ivyRes.damagedCoords.length > 0 ? '#D86B82' : '#5D9E4B');
+        if (ivyRes.damagedCoords.length > 0) {
+          spawnFloatingText(ivyRes.damagedCoords[0], t.thickIvyToast, '#94354B');
+        }
       }
 
       const impactedCrateIds = findImpactedCrateIds(workingCrates, clearedKeys);
@@ -822,13 +838,35 @@ export function PuzzleBoard({
           fusionEval.fusion ? fusionEval.fusion.accentColor : undefined
         );
 
+        const bonusDamageKeys = new Set<string>();
+        for (const beam of expanded.beams) {
+          if (beam.type === 'row') {
+            for (let cc = 0; cc < level.cols; cc++) bonusDamageKeys.add(cellKey(beam.index, cc));
+          } else {
+            for (let rr = 0; rr < level.rows; rr++) bonusDamageKeys.add(cellKey(rr, beam.index));
+          }
+        }
+        for (const bomb of expanded.bombs) {
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = bomb.row + dr;
+              const nc = bomb.col + dc;
+              if (nr >= 0 && nr < level.rows && nc >= 0 && nc < level.cols) {
+                bonusDamageKeys.add(cellKey(nr, nc));
+              }
+            }
+          }
+        }
+
         const haz = applyHazardDamage(
           workingCrates,
           workingStones,
           workingFrost,
           workingIvy,
           workingGrid,
-          clearedKeys
+          clearedKeys,
+          false,
+          bonusDamageKeys.size > 0 ? bonusDamageKeys : undefined
         );
         workingCrates = haz.nextCrates;
         workingStones = haz.nextStones;
@@ -982,6 +1020,55 @@ export function PuzzleBoard({
         }
       }
 
+      // Boss Signature Pulse: fair, capped twist every N moves on Boss & Mini-Boss levels
+      if (
+        usesMoveLimit &&
+        bossSignature &&
+        turnsUsedRef.current > 0 &&
+        turnsUsedRef.current % bossSignature.everyNTurns === 0
+      ) {
+        const pulseRes = applyBossPulse(
+          bossSignature,
+          bossPulseCountRef.current,
+          workingGrid,
+          workingFrost,
+          workingIvy,
+          finalBlocked,
+          workingCrates
+        );
+        bossPulseCountRef.current++;
+        if (pulseRes.appliedKind && pulseRes.coord) {
+          workingGrid = pulseRes.nextGrid;
+          workingFrost = pulseRes.nextFrost;
+          workingIvy = pulseRes.nextIvy;
+          onGridChange(workingGrid);
+          onFrostChange(workingFrost);
+          onIvyChange?.(workingIvy);
+          gridRef.current = workingGrid;
+          frostRef.current = workingFrost;
+          ivyRef.current = workingIvy;
+          triggerShake();
+          if (pulseRes.appliedKind === 'frost') {
+            gameAudio.playFrostCrack();
+          } else if (pulseRes.appliedKind === 'ivy') {
+            gameAudio.playIvySpread();
+          } else {
+            gameAudio.playStoneCrack();
+          }
+          spawnParticlesForCells(
+            new Set([cellKey(pulseRes.coord.row, pulseRes.coord.col)]),
+            bossSignature.accentColor
+          );
+          spawnFloatingText(
+            pulseRes.coord,
+            formatStr(t.bossPulseTriggered, { name: bossSignature.title[lang] }),
+            bossSignature.accentColor,
+            true
+          );
+          onBossPulse?.(pulseRes.appliedKind, pulseRes.coord);
+        }
+      }
+
       if (!findValidMove(workingGrid, finalBlocked)) {
         setShufflingNotice(true);
         await sleep(MOTION_DURATIONS.shuffleMs);
@@ -998,14 +1085,18 @@ export function PuzzleBoard({
     },
     [
       applyHazardDamage,
+      bossSignature,
       collectColorCounts,
       flashBeams,
       flashBombs,
       gameMode,
       holeSet,
       lang,
+      level.cols,
       level.conveyors,
       level.numColors,
+      level.rows,
+      onBossPulse,
       onChargedElementsChange,
       onCratesChange,
       onFrostChange,
@@ -1025,6 +1116,7 @@ export function PuzzleBoard({
       spawnFloatingText,
       spawnParticlesForCells,
       t.bombLabel,
+      t.bossPulseTriggered,
       t.comboWord,
       t.fusionWord,
       t.ivySpreadToast,
@@ -1254,6 +1346,8 @@ export function PuzzleBoard({
         if (usesMoveLimit) {
           remainingMoves = Math.max(0, movesRef.current - 1);
           movesRef.current = remainingMoves;
+          turnsUsedRef.current += 1;
+          onTurnCountChange?.(turnsUsedRef.current);
           onMoveUsed();
         }
 
@@ -1353,7 +1447,9 @@ export function PuzzleBoard({
             workingFrost,
             workingIvy,
             workingGrid,
-            specialBlast.clearedKeys
+            specialBlast.clearedKeys,
+            false,
+            new Set(specialBlast.clearedKeys)
           );
           workingCrates = haz.nextCrates;
           workingStones = haz.nextStones;
@@ -1402,6 +1498,7 @@ export function PuzzleBoard({
               currentGrid[b.row]?.[b.col]?.special === 'rainbow'
                 ? 1
                 : 0,
+            specialCombos: 1,
             frostCleared: haz.frostClearedCount,
             ivyCleared: haz.ivyClearedCount,
             deliveriesCompleted: del.deliveredCount,
@@ -1454,6 +1551,7 @@ export function PuzzleBoard({
       onScoreAdd,
       onStonesChange,
       onStreakChange,
+      onTurnCountChange,
       onTurnSettled,
       onWaveStats,
       processDeliveriesAndSpawn,
@@ -1646,7 +1744,8 @@ export function PuzzleBoard({
               const crate = crateByCell.get(key);
               const conv = conveyorByRow.get(r);
               const frostHp = frostGrid[r]?.[c] ?? 0;
-              const hasIvy = (ivyGrid?.[r]?.[c] ?? 0) > 0;
+              const ivyHp = ivyGrid?.[r]?.[c] ?? 0;
+              const hasIvy = ivyHp > 0;
               const isDeliveryExit = deliveryExitSet.has(key);
               const isSelected = selected?.row === r && selected?.col === c;
               const isPopping = poppingKeys.has(key);
@@ -1660,7 +1759,7 @@ export function PuzzleBoard({
                 <div
                   key={`cell-${r}-${c}`}
                   data-frost={frostHp > 0 ? String(frostHp) : undefined}
-                  data-ivy={hasIvy ? '1' : undefined}
+                  data-ivy={hasIvy ? String(ivyHp) : undefined}
                   className="relative rounded-[9px] overflow-visible flex items-center justify-center z-10"
                   style={{
                     background:
@@ -1682,7 +1781,9 @@ export function PuzzleBoard({
                           ? 'inset 0 0 0 2px #4A92B8, inset 0 2px 4px rgba(255,255,255,0.92)'
                           : 'inset 0 0 0 1.6px #72B2D1, inset 0 1.5px 2px rgba(255,255,255,0.88)'
                         : hasIvy
-                          ? 'inset 0 0 0 2px #4F8A42, inset 0 0 8px rgba(85,146,66,0.28)'
+                          ? ivyHp >= 2
+                            ? 'inset 0 0 0 2.4px #31642B, inset 0 0 10px rgba(176,72,98,0.28)'
+                            : 'inset 0 0 0 2px #4F8A42, inset 0 0 8px rgba(85,146,66,0.28)'
                           : conv && !crate
                             ? 'inset 0 0 0 1.4px rgba(84,136,182,0.55)'
                             : 'inset 0 1px 0 rgba(255,255,255,0.92), inset 0 -1.5px 3px rgba(108,76,44,0.14)',
@@ -1707,39 +1808,57 @@ export function PuzzleBoard({
                     </>
                   )}
 
-                  {/* Botanical Spreading Ivy Vine Frame & Corner Leaves */}
+                  {/* Botanical Spreading Ivy Vine Frame & Corner Leaves (2-HP shows Rose-Briar Buds) */}
                   {hasIvy && (
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 40 40"
-                      className="pointer-events-none absolute inset-0 w-full h-full z-25 overflow-visible"
-                    >
-                      <rect
-                        x="1.5"
-                        y="1.5"
-                        width="37"
-                        height="37"
-                        rx="7.5"
-                        fill="rgba(79, 138, 66, 0.14)"
-                        stroke="#497F3C"
-                        strokeWidth="2.2"
-                        strokeDasharray="6 3"
-                      />
-                      <path
-                        d="M1 8 Q5 2 11 4 Q6 9 1 8 Z"
-                        fill="#5FA04B"
-                        stroke="#2E5B24"
-                        strokeWidth="0.9"
-                      />
-                      <path
-                        d="M39 32 Q35 38 29 36 Q34 31 39 32 Z"
-                        fill="#5FA04B"
-                        stroke="#2E5B24"
-                        strokeWidth="0.9"
-                      />
-                      <circle cx="34" cy="6" r="2.3" fill="#7AC062" stroke="#2E5B24" strokeWidth="0.8" />
-                      <circle cx="6" cy="34" r="2.1" fill="#7AC062" stroke="#2E5B24" strokeWidth="0.8" />
-                    </svg>
+                    <>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 40 40"
+                        className="pointer-events-none absolute inset-0 w-full h-full z-25 overflow-visible"
+                      >
+                        <rect
+                          x="1.5"
+                          y="1.5"
+                          width="37"
+                          height="37"
+                          rx="7.5"
+                          fill={ivyHp >= 2 ? 'rgba(54, 108, 46, 0.22)' : 'rgba(79, 138, 66, 0.14)'}
+                          stroke={ivyHp >= 2 ? '#2F6227' : '#497F3C'}
+                          strokeWidth={ivyHp >= 2 ? '2.8' : '2.2'}
+                          strokeDasharray={ivyHp >= 2 ? undefined : '6 3'}
+                        />
+                        <path
+                          d="M1 8 Q5 2 11 4 Q6 9 1 8 Z"
+                          fill={ivyHp >= 2 ? '#4D8E3B' : '#5FA04B'}
+                          stroke="#2E5B24"
+                          strokeWidth="0.9"
+                        />
+                        <path
+                          d="M39 32 Q35 38 29 36 Q34 31 39 32 Z"
+                          fill={ivyHp >= 2 ? '#4D8E3B' : '#5FA04B'}
+                          stroke="#2E5B24"
+                          strokeWidth="0.9"
+                        />
+                        {ivyHp >= 2 ? (
+                          <>
+                            <circle cx="34" cy="6" r="3.1" fill="#D96B84" stroke="#7A2B3D" strokeWidth="0.9" />
+                            <circle cx="34" cy="6" r="1.1" fill="#FFE6B5" />
+                            <circle cx="6" cy="34" r="2.9" fill="#D96B84" stroke="#7A2B3D" strokeWidth="0.9" />
+                            <circle cx="6" cy="34" r="1.0" fill="#FFE6B5" />
+                          </>
+                        ) : (
+                          <>
+                            <circle cx="34" cy="6" r="2.3" fill="#7AC062" stroke="#2E5B24" strokeWidth="0.8" />
+                            <circle cx="6" cy="34" r="2.1" fill="#7AC062" stroke="#2E5B24" strokeWidth="0.8" />
+                          </>
+                        )}
+                      </svg>
+                      {ivyHp >= 2 && (
+                        <span className="pointer-events-none absolute -top-1 -left-1 z-30 w-4 h-4 rounded-full bg-[#A83E58] border-[1.4px] border-white text-white font-display text-[9px] font-black flex items-center justify-center shadow-xs tabular-nums">
+                          2
+                        </span>
+                      )}
+                    </>
                   )}
 
                   {/* Blueprint Scroll Bottom Exit Chute Marker */}

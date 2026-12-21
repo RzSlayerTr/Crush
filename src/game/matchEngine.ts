@@ -701,7 +701,8 @@ export function createInitialFrost(
 
 export function applyFrostDamage(
   frostGrid: number[][],
-  damagedKeys: Set<string>
+  damagedKeys: Set<string>,
+  bonusDamageKeys?: Set<string>
 ): {
   nextFrost: number[][];
   crackedCoords: CellCoord[];
@@ -720,8 +721,10 @@ export function applyFrostDamage(
     const hp = nextFrost[row]?.[col] ?? 0;
     if (hp > 0) {
       changed = true;
-      nextFrost[row][col] = hp - 1;
-      if (hp - 1 <= 0) {
+      const dmg = bonusDamageKeys?.has(key) ? 2 : 1;
+      const nextHp = Math.max(0, hp - dmg);
+      nextFrost[row][col] = nextHp;
+      if (nextHp <= 0) {
         clearedCoords.push({ row, col });
       } else {
         crackedCoords.push({ row, col });
@@ -737,7 +740,7 @@ export function applyFrostDamage(
 }
 
 export function createInitialIvy(
-  level: Pick<LevelDef, 'rows' | 'cols' | 'ivy' | 'holes'>
+  level: Pick<LevelDef, 'rows' | 'cols' | 'ivy' | 'ivySpecs' | 'holes'>
 ): number[][] {
   const ivyGrid: number[][] = Array.from({ length: level.rows }, () =>
     Array.from({ length: level.cols }, () => 0)
@@ -752,6 +755,17 @@ export function createInitialIvy(
       !holeSet.has(cellKey(cell.row, cell.col))
     ) {
       ivyGrid[cell.row][cell.col] = 1;
+    }
+  }
+  for (const spec of level.ivySpecs ?? []) {
+    if (
+      spec.row >= 0 &&
+      spec.row < level.rows &&
+      spec.col >= 0 &&
+      spec.col < level.cols &&
+      !holeSet.has(cellKey(spec.row, spec.col))
+    ) {
+      ivyGrid[spec.row][spec.col] = Math.max(1, Math.min(2, spec.hp));
     }
   }
   return ivyGrid;
@@ -770,29 +784,40 @@ export function countIvyCells(ivyGrid: number[][] | undefined): number {
 
 export function applyIvyDamage(
   ivyGrid: number[][],
-  clearedKeys: Set<string>
+  clearedKeys: Set<string>,
+  bonusDamageKeys?: Set<string>
 ): {
   nextIvy: number[][];
+  damagedCoords: CellCoord[];
   clearedCoords: CellCoord[];
 } {
   if (ivyGrid.length === 0 || clearedKeys.size === 0) {
-    return { nextIvy: ivyGrid, clearedCoords: [] };
+    return { nextIvy: ivyGrid, damagedCoords: [], clearedCoords: [] };
   }
   let changed = false;
+  const damagedCoords: CellCoord[] = [];
   const clearedCoords: CellCoord[] = [];
   const nextIvy = ivyGrid.map((row) => [...row]);
 
   for (const key of clearedKeys) {
     const { row, col } = parseCellKey(key);
-    if ((nextIvy[row]?.[col] ?? 0) > 0) {
-      nextIvy[row][col] = 0;
-      clearedCoords.push({ row, col });
+    const hp = nextIvy[row]?.[col] ?? 0;
+    if (hp > 0) {
+      const dmg = bonusDamageKeys?.has(key) ? 2 : 1;
+      const nextHp = Math.max(0, hp - dmg);
+      nextIvy[row][col] = nextHp;
       changed = true;
+      if (nextHp <= 0) {
+        clearedCoords.push({ row, col });
+      } else {
+        damagedCoords.push({ row, col });
+      }
     }
   }
 
   return {
     nextIvy: changed ? nextIvy : ivyGrid,
+    damagedCoords,
     clearedCoords,
   };
 }

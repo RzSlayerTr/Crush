@@ -93,6 +93,8 @@ export function getDailyChallengeDef(dateKey: string = getUtcDateKey()): DailyCh
     'bomb_craft',
     'color_harvest',
     'stone_breaker',
+    'ivy_control',
+    'chain_break',
   ];
   const archetype = archetypePool[Math.floor(rng() * archetypePool.length)];
 
@@ -146,6 +148,43 @@ export function getDailyChallengeDef(dateKey: string = getUtcDateKey()): DailyCh
     }
   }
 
+  let ivy: CellCoord[] | undefined;
+  if (archetype === 'ivy_control') {
+    ivy = [];
+    const midR = Math.floor(rows / 2);
+    const midC = Math.floor(cols / 2);
+    for (let r = midR - 1; r <= midR + 1 && ivy.length < 4; r++) {
+      for (let c = midC - 1; c <= midC + 1 && ivy.length < 4; c++) {
+        if (r >= 1 && r < rows - 1 && c >= 1 && c < cols - 1 && !occupied.has(`${r},${c}`)) {
+          ivy.push({ row: r, col: c });
+        }
+      }
+    }
+  }
+
+  let chains: CellCoord[] | undefined;
+  if (archetype === 'chain_break') {
+    chains = [];
+    for (let r = 1; r < rows - 1 && chains.length < 4; r++) {
+      for (let c = 1; c < cols - 1 && chains.length < 4; c++) {
+        if (!occupied.has(`${r},${c}`) && rng() > 0.55) {
+          chains.push({ row: r, col: c });
+          occupied.add(`${r},${c}`);
+        }
+      }
+    }
+    if (chains.length < 2) {
+      for (let r = 1; r < rows - 1 && chains.length < 3; r++) {
+        for (let c = 1; c < cols - 1 && chains.length < 3; c++) {
+          if (!occupied.has(`${r},${c}`)) {
+            chains.push({ row: r, col: c });
+            occupied.add(`${r},${c}`);
+          }
+        }
+      }
+    }
+  }
+
   const conveyors =
     rng() > 0.45
       ? [{ row: Math.floor(rows / 2), direction: (rng() > 0.5 ? 'right' : 'left') as 'right' | 'left' }]
@@ -158,6 +197,12 @@ export function getDailyChallengeDef(dateKey: string = getUtcDateKey()): DailyCh
   }
   if (frost && frost.length > 0) {
     objectives.push({ kind: 'frost', target: frost.length });
+  }
+  if (ivy && ivy.length > 0) {
+    objectives.push({ kind: 'ivy', target: ivy.length });
+  }
+  if (chains && chains.length > 0) {
+    objectives.push({ kind: 'chains', target: chains.length });
   }
   if (archetype === 'bomb_craft') {
     objectives.push({ kind: 'special', target: 2 });
@@ -192,9 +237,11 @@ export function getDailyChallengeDef(dateKey: string = getUtcDateKey()): DailyCh
       starThresholds: [star1, Math.round(star1 * 1.45), Math.round(star1 * 1.95)],
       holes: holes.length > 0 ? holes : undefined,
       stones,
+      chains,
       conveyors,
       crates: [],
       frost,
+      ivy,
       collectibles,
       deliveryCols,
       archetype,

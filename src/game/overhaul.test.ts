@@ -415,9 +415,9 @@ test('Daily, Weekly 5-Stage, Bonus Vaults & Milestones work deterministically wi
   assert.equal(state.blueprintTokens, tokensBefore + claimable[0].rewardTokens);
   assert.equal(getClaimableMilestones(state).length, 0);
 
-  // Migration upgrades v5 saves cleanly to v6 schema & defaults new fields
+  // Migration upgrades v5 saves cleanly to v7 schema & defaults new fields
   const migrated = migrateProgress({ version: 5, language: 'en', blueprintTokens: 9 });
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.equal(migrated.dailyChallenge.streak, 0);
   assert.equal(migrated.weeklyChallenge.completedStages.length, 0);
   assert.equal(migrated.lifetimeStats.frostCleared, 0);

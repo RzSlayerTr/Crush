@@ -43,7 +43,8 @@ export type LevelArchetype =
   | 'bomb_craft'
   | 'milestone_boss'
   | 'bonus_puzzle'
-  | 'ivy_control';
+  | 'ivy_control'
+  | 'chain_break';
 
 export type LevelObjectiveKind =
   | 'score'
@@ -170,6 +171,8 @@ export interface LevelDef {
   frost?: Array<{ row: number; col: number; hp: 1 | 2 }>;
   /** Initial spreading botanical ivy vine coordinates */
   ivy?: CellCoord[];
+  /** Multi-layer flowering rose-ivy vine specs (HP 1 or 2) for Chapter 3–4 & Bosses */
+  ivySpecs?: Array<{ row: number; col: number; hp: 1 | 2 }>;
   /** Initial delivery blueprint scroll positions */
   collectibles?: CellCoord[];
   /** Columns whose bottommost playable cell collects delivery items */
@@ -337,6 +340,7 @@ export interface LifetimeStats {
   stonesCleared: number;
   chainsBroken: number;
   cratesOpened: number;
+  specialCombos: number;
 }
 
 export interface PersistedProgress {

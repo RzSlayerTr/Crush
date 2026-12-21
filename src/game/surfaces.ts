@@ -1,5 +1,11 @@
 import { RoomDef, RoomSurfacePref } from './types';
 
+export interface SurfaceUnlockRequirement {
+  kind: 'stars' | 'house';
+  target: number;
+  label: { tr: string; en: string };
+}
+
 export interface WallFinishDef {
   id: string;
   index: number;
@@ -7,6 +13,7 @@ export interface WallFinishDef {
   wallColorA?: string;
   wallColorB?: string;
   swatch: string;
+  unlockRequirement?: SurfaceUnlockRequirement;
 }
 
 export interface FloorFinishDef {
@@ -17,6 +24,7 @@ export interface FloorFinishDef {
   floorColorB?: string;
   lineColor?: string;
   swatch: string;
+  unlockRequirement?: SurfaceUnlockRequirement;
 }
 
 export const WALL_FINISHES: WallFinishDef[] = [
@@ -57,6 +65,19 @@ export const WALL_FINISHES: WallFinishDef[] = [
     wallColorA: '#DCEAF1',
     wallColorB: '#BDD2DF',
     swatch: '#BED5E2',
+  },
+  {
+    id: 'atelier_olive',
+    index: 5,
+    name: { tr: 'Zeytin Atölye', en: 'Atelier Olive' },
+    wallColorA: '#E5E7D7',
+    wallColorB: '#C3C9A8',
+    swatch: '#CBD0B3',
+    unlockRequirement: {
+      kind: 'stars',
+      target: 15,
+      label: { tr: '15 ★', en: '15 ★' },
+    },
   },
 ];
 
@@ -103,7 +124,43 @@ export const FLOOR_FINISHES: FloorFinishDef[] = [
     lineColor: 'rgba(116,94,70,0.13)',
     swatch: '#E4D9C9',
   },
+  {
+    id: 'herringbone',
+    index: 5,
+    name: { tr: 'Balıksırtı', en: 'Herringbone' },
+    floorColorA: '#DFBF95',
+    floorColorB: '#B89060',
+    lineColor: 'rgba(66,40,18,0.28)',
+    swatch: '#CA9F6C',
+    unlockRequirement: {
+      kind: 'house',
+      target: 1,
+      label: { tr: '1 Ev', en: '1 House' },
+    },
+  },
 ];
+
+export interface SurfaceUnlockContext {
+  totalStars: number;
+  completedHousesCount: number;
+}
+
+export function isSurfaceRequirementMet(
+  req: SurfaceUnlockRequirement | undefined,
+  ctx: SurfaceUnlockContext
+): boolean {
+  if (!req) return true;
+  if (req.kind === 'stars') return ctx.totalStars >= req.target;
+  return ctx.completedHousesCount >= req.target;
+}
+
+export function isWallFinishUnlocked(finish: WallFinishDef, ctx: SurfaceUnlockContext): boolean {
+  return isSurfaceRequirementMet(finish.unlockRequirement, ctx);
+}
+
+export function isFloorFinishUnlocked(finish: FloorFinishDef, ctx: SurfaceUnlockContext): boolean {
+  return isSurfaceRequirementMet(finish.unlockRequirement, ctx);
+}
 
 export interface ResolvedRoomSurfaces {
   wallColorA: string;

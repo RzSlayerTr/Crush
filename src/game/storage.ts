@@ -13,7 +13,7 @@ import {
 
 const STORAGE_KEY = 'tile_and_style_progress_v1';
 const LEGACY_STORAGE_KEYS = ['casamatch_progress_v1'];
-const CURRENT_SCHEMA_VERSION = 6;
+const CURRENT_SCHEMA_VERSION = 7;
 const TOTAL_LEVELS = 100;
 const TOTAL_HOUSES = 4;
 
@@ -82,6 +82,7 @@ export function createDefaultLifetimeStats(): LifetimeStats {
     matchesMade: 0,
     bombsTriggered: 0,
     rainbowsTriggered: 0,
+    specialCombos: 0,
     frostCleared: 0,
     ivyCleared: 0,
     deliveriesCompleted: 0,
@@ -272,6 +273,7 @@ export function recordLifetimeDelta(
       bombsTriggered: prev.bombsTriggered + Math.max(0, Math.round(delta.bombsTriggered ?? 0)),
       rainbowsTriggered:
         prev.rainbowsTriggered + Math.max(0, Math.round(delta.rainbowsTriggered ?? 0)),
+      specialCombos: prev.specialCombos + Math.max(0, Math.round(delta.specialCombos ?? 0)),
       frostCleared: prev.frostCleared + Math.max(0, Math.round(delta.frostCleared ?? 0)),
       ivyCleared: prev.ivyCleared + Math.max(0, Math.round(delta.ivyCleared ?? 0)),
       deliveriesCompleted:
@@ -442,13 +444,25 @@ export function claimMilestoneReward(
 export function unlockAchievements(
   progress: PersistedProgress,
   newlyUnlockedIds: string[],
-  tokensEarned: number
+  tokensEarned: number,
+  boostersEarned?: Partial<Record<BoosterKey, number>>
 ): PersistedProgress {
   const fresh = newlyUnlockedIds.filter((id) => !progress.unlockedAchievementIds.includes(id));
   if (fresh.length === 0) return progress;
+  const nextBoosters = { ...progress.boosters };
+  if (boostersEarned) {
+    for (const [key, count] of Object.entries(boostersEarned)) {
+      const k = key as BoosterKey;
+      const add = Math.max(0, Math.round(count ?? 0));
+      if (add > 0) {
+        nextBoosters[k] = (nextBoosters[k] ?? 0) + add;
+      }
+    }
+  }
   return {
     ...progress,
     blueprintTokens: progress.blueprintTokens + Math.max(0, tokensEarned),
+    boosters: nextBoosters,
     unlockedAchievementIds: [...progress.unlockedAchievementIds, ...fresh],
   };
 }
@@ -513,7 +527,7 @@ function sanitizeModeProgress(raw: unknown): ModeProgressState {
 }
 
 /**
- * Safely migrates v1/v2/v3/v4 saves (including legacy CasaMatch saves) into v5 schema
+ * Safely migrates v1–v6 saves (including legacy CasaMatch saves) into v7 schema
  * with strictly isolated Normal and Time Attack progression states.
  */
 export function migrateProgress(raw: unknown): PersistedProgress {
@@ -527,7 +541,8 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     parsed.version !== 3 &&
     parsed.version !== 4 &&
     parsed.version !== 5 &&
-    parsed.version !== 6
+    parsed.version !== 6 &&
+    parsed.version !== 7
   ) {
     return defaults;
   }
@@ -764,6 +779,7 @@ export function migrateProgress(raw: unknown): PersistedProgress {
         matchesMade: num(rawStats.matchesMade),
         bombsTriggered: num(rawStats.bombsTriggered),
         rainbowsTriggered: num(rawStats.rainbowsTriggered),
+        specialCombos: num(rawStats.specialCombos),
         frostCleared: num(rawStats.frostCleared),
         ivyCleared: num(rawStats.ivyCleared),
         deliveriesCompleted: num(rawStats.deliveriesCompleted),

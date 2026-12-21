@@ -263,10 +263,11 @@ test('storage migrates v5 save cleanly to v6 with default surfaces, login calend
   };
 
   const migrated = migrateProgress(v5Save);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.deepEqual(migrated.roomSurfaces, {});
   assert.deepEqual(migrated.loginCalendar, createDefaultLoginCalendar());
   assert.equal(migrated.lifetimeStats.ivyCleared, 0);
+  assert.equal(migrated.lifetimeStats.specialCombos, 0);
   assert.equal(migrated.lifetimeStats.matchesMade, 44);
   assert.equal(migrated.blueprintTokens, 7);
   assert.equal(migrated.normal.currentLevel, 12);
