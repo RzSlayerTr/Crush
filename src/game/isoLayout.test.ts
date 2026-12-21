@@ -58,6 +58,15 @@ test('kitchen armchair sorts in front of breakfast table and pendant stays cente
   assert.equal(lp.transformOrigin, '50% 0%', 'Pendant pivot must stay pinned to ceiling canopy');
   assert.equal(cp.transformOrigin, '50% 90%', 'Armchair pivot must stay pinned to floor feet');
 
+  // Chair must face directly toward the breakfast table (-u direction => facing 'back_left')
+  assert.equal(chair.facing, 'back_left', 'Kitchen bistro chair must face back_left toward the table');
+  const du = table.anchorU - chair.anchorU;
+  const dv = table.anchorV - chair.anchorV;
+  const dist = Math.hypot(du, dv);
+  assert.ok(dist >= 0.28 && dist <= 0.34, `Chair-to-table distance ${dist} should sit comfortably paired`);
+  const facingDot = (-du) / dist; // 'back_left' faces pure (-1, 0) in (u, v) plane
+  assert.ok(facingDot > 0.98, `Expected chair facing aligned with table (dot=${facingDot.toFixed(3)})`);
+
   const floorPt = isoFloorPoint(lamp.anchorU, lamp.anchorV);
   assert.ok(Math.abs(floorPt.x - 200) < 12, 'Pendant lamp should remain centered over room axis');
 });

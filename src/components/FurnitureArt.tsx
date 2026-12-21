@@ -1,10 +1,11 @@
 import { useId } from 'react';
 import { FURNITURE_ART_SPECS, ISO_SLOPE } from '../game/isoLayout';
-import { FurnitureKind, FurnitureStyleOption } from '../game/types';
+import { FurnitureFacing, FurnitureKind, FurnitureStyleOption } from '../game/types';
 
 interface FurnitureArtProps {
   kind: FurnitureKind;
   style: FurnitureStyleOption;
+  facing?: FurnitureFacing;
   className?: string;
   preserveAspectRatio?: string;
 }
@@ -119,6 +120,7 @@ const WOOD = {
 export function FurnitureArt({
   kind,
   style,
+  facing = 'front_left',
   className = 'w-full h-full',
   preserveAspectRatio = 'xMidYMid meet',
 }: FurnitureArtProps) {
@@ -1565,18 +1567,164 @@ export function FurnitureArt({
       const pillowLight = mixColor(pillowBase, '#FFFDF9', 0.44);
       const pillowShade = mixColor(pillowBase, '#4A3525', 0.24);
 
-      const plinth = iso.box(0, W, 0, D, LEG_H, PLINTH_H);
-      const back = iso.box(W - BACK_W, W, 0, D, PLINTH_H, BACK_H);
-      const farArm = iso.box(0, W - BACK_W, 0, ARM_D, PLINTH_H, ARM_H);
-      const nearArm = iso.box(0, W - BACK_W, D - ARM_D, D, PLINTH_H, ARM_H);
-      const seat = iso.box(0.4, W - BACK_W, ARM_D, D - ARM_D, PLINTH_H, SEAT_H);
-
       const legs: Array<{ top: [number, number, number]; bot: [number, number, number] }> = [
         { top: [W - 8.5, 8.5, LEG_H + 0.8], bot: [W - 6.8, 6.8, 0] },
         { top: [8.5, 8.5, LEG_H + 0.8], bot: [6.8, 6.8, 0] },
         { top: [W - 8.5, D - 8.5, LEG_H + 0.8], bot: [W - 6.8, D - 6.8, 0] },
         { top: [8.5, D - 8.5, LEG_H + 0.8], bot: [6.8, D - 6.8, 0] },
       ];
+
+      const isBackView = facing === 'back_left' || facing === 'back_right';
+      const mirrorX = facing === 'front_right' || facing === 'back_right';
+      const flipTransform = mirrorX ? `translate(${spec.viewBoxWidth}, 0) scale(-1, 1)` : undefined;
+
+      if (isBackView) {
+        // Parametric 3/4 rear view: backrest sits on the near-right edge (d = D-BACK_D..D)
+        // and the seat/cushion open cleanly toward -d (up-left), facing a table at smaller u.
+        const BACK_D = 12.5;
+        const ARM_W = 10.5;
+        const plinth = iso.box(0, W, 0, D, LEG_H, PLINTH_H);
+        const back = iso.box(0, W, D - BACK_D, D, PLINTH_H, BACK_H);
+        const farArm = iso.box(W - ARM_W, W, 0, D - BACK_D, PLINTH_H, ARM_H);
+        const nearArm = iso.box(0, ARM_W, 0, D - BACK_D, PLINTH_H, ARM_H);
+        const seat = iso.box(ARM_W, W - ARM_W, 0.4, D - BACK_D, PLINTH_H, SEAT_H);
+
+        const pW0 = ARM_W + 5;
+        const pW1 = W - ARM_W - 5;
+        const pWMid = (pW0 + pW1) / 2;
+        const pHBot = SEAT_H + 0.5;
+        const pHTop = SEAT_H + 17.5;
+        const pHMid = (pHBot + pHTop) / 2;
+        const pDBot = D - BACK_D - 8.5;
+        const pDTop = D - BACK_D - 2.2;
+        const pDMid = (pDBot + pDTop) / 2 - 1;
+        const pBackOff = 3.2;
+
+        const backPillowFront = [
+          `M ${iso.xy(pW0 + 2, pDBot, pHBot)}`,
+          `Q ${iso.xy(pWMid, pDBot - 1.2, pHBot - 0.5)} ${iso.xy(pW1 - 2, pDBot, pHBot)}`,
+          `Q ${iso.xy(pW1 + 1, pDMid, pHMid)} ${iso.xy(pW1 - 1.5, pDTop, pHTop)}`,
+          `Q ${iso.xy(pWMid, pDTop - 1, pHTop + 1.4)} ${iso.xy(pW0 + 1.5, pDTop, pHTop)}`,
+          `Q ${iso.xy(pW0 - 1, pDMid, pHMid)} ${iso.xy(pW0 + 2, pDBot, pHBot)} Z`,
+        ].join(' ');
+
+        const backPillowRear = [
+          `M ${iso.xy(pW0 + 1.5, pDBot + pBackOff, pHBot + 0.4)}`,
+          `Q ${iso.xy(pWMid, pDBot + pBackOff - 1, pHBot)} ${iso.xy(pW1 - 1.5, pDBot + pBackOff, pHBot + 0.4)}`,
+          `Q ${iso.xy(pW1 + 0.8, pDMid + pBackOff, pHMid)} ${iso.xy(pW1 - 1.2, pDTop + pBackOff, pHTop + 0.6)}`,
+          `Q ${iso.xy(pWMid, pDTop + pBackOff - 0.8, pHTop + 1.8)} ${iso.xy(pW0 + 1.2, pDTop + pBackOff, pHTop + 0.6)}`,
+          `Q ${iso.xy(pW0 - 0.8, pDMid + pBackOff, pHMid)} ${iso.xy(pW0 + 1.5, pDBot + pBackOff, pHBot + 0.4)} Z`,
+        ].join(' ');
+
+        const nearArmLeftPath = [
+          `M ${iso.xy(0, 0, PLINTH_H)}`,
+          `L ${iso.xy(0, 0, ARM_H - 3.4)}`,
+          `Q ${iso.xy(0, 0, ARM_H)} ${iso.xy(0, 4.5, ARM_H)}`,
+          `L ${iso.xy(0, D - BACK_D, ARM_H)}`,
+          `L ${iso.xy(0, D - BACK_D, PLINTH_H)} Z`,
+        ].join(' ');
+
+        const backOuterTop0 = iso.pt(0, D, BACK_H);
+        const backOuterTop1 = iso.pt(W, D, BACK_H);
+        const backOuterBot0 = iso.pt(0, D, PLINTH_H);
+        const backOuterBot1 = iso.pt(W, D, PLINTH_H);
+        const seam1Top = iso.pt(W * 0.34, D, BACK_H - 1.2);
+        const seam1Bot = iso.pt(W * 0.34, D, PLINTH_H + 1.2);
+        const seam2Top = iso.pt(W * 0.66, D, BACK_H - 1.2);
+        const seam2Bot = iso.pt(W * 0.66, D, PLINTH_H + 1.2);
+
+        return (
+          <svg viewBox={vb} className={className} preserveAspectRatio={preserveAspectRatio} aria-hidden="true">
+            <defs>
+              <linearGradient id={`ac-b-outer-${uid}`} x1="0.85" y1="0" x2="0.15" y2="1">
+                <stop offset="0%" stopColor={midTone} />
+                <stop offset="56%" stopColor={sideShade} />
+                <stop offset="100%" stopColor={mixColor(sideShade, deepShade, 0.42)} />
+              </linearGradient>
+              <linearGradient id={`ac-b-top-${uid}`} x1="0.85" y1="0.15" x2="0.15" y2="0.85">
+                <stop offset="0%" stopColor={highlight} />
+                <stop offset="100%" stopColor={mixColor(midTone, highlight, 0.24)} />
+              </linearGradient>
+              <linearGradient id={`ac-b-seat-${uid}`} x1="0.8" y1="0.1" x2="0.2" y2="0.95">
+                <stop offset="0%" stopColor={highlight} />
+                <stop offset="60%" stopColor={mixColor(midTone, highlight, 0.16)} />
+                <stop offset="100%" stopColor={midTone} />
+              </linearGradient>
+              <linearGradient id={`ac-b-arm-${uid}`} x1="0.15" y1="0" x2="0.85" y2="1">
+                <stop offset="0%" stopColor={sideShade} />
+                <stop offset="100%" stopColor={deepShade} />
+              </linearGradient>
+            </defs>
+
+            <g transform={flipTransform}>
+              <polygon points={iso.pts([[-4, -3, 0], [W + 3, -3, 0], [W + 2, D + 5, 0], [-5, D + 5, 0]])} fill="rgba(42,28,18,0.14)" />
+              <polygon points={iso.pts([[1, 2, 0], [W - 1, 2, 0], [W - 2, D + 1, 0], [0, D + 1, 0]])} fill="rgba(42,28,18,0.12)" />
+              {legs.map((leg, i) => {
+                const [cx, cy] = iso.pt(...leg.bot);
+                return <ellipse key={`acb-leg-ao-${i}`} cx={cx.toFixed(1)} cy={(cy + 0.6).toFixed(1)} rx="6" ry="2.6" fill="rgba(34,22,12,0.34)" />;
+              })}
+
+              {legs.map((leg, i) => {
+                const [tx, ty] = iso.pt(...leg.top);
+                const [bx, by] = iso.pt(...leg.bot);
+                return (
+                  <g key={`acb-leg-${i}`}>
+                    <polygon points={legPolygon(iso, leg.top, leg.bot, 3.3, 2.1)} fill={WOOD.front} />
+                    <line x1={(tx + 1.1).toFixed(1)} y1={ty.toFixed(1)} x2={(bx + 0.7).toFixed(1)} y2={(by - 0.5).toFixed(1)} stroke={WOOD.highlight} strokeWidth="1.3" strokeLinecap="round" opacity="0.72" />
+                    <line x1={(tx - 1.8).toFixed(1)} y1={ty.toFixed(1)} x2={(bx - 1.2).toFixed(1)} y2={(by - 0.4).toFixed(1)} stroke={WOOD.left} strokeWidth="1.1" strokeLinecap="round" opacity="0.68" />
+                  </g>
+                );
+              })}
+
+              <polygon points={plinth.top} fill={WOOD.top} />
+              <polygon points={plinth.left} fill={WOOD.left} />
+              <polygon points={plinth.front} fill={WOOD.front} />
+              <polyline points={`${iso.xy(0, 0, PLINTH_H)} ${iso.xy(0, D, PLINTH_H)} ${iso.xy(W, D, PLINTH_H)}`} fill="none" stroke="rgba(36,22,12,0.44)" strokeWidth="1.4" />
+
+              {/* Far (top-right) arm opening toward the table */}
+              <polygon points={farArm.back} fill={sideShade} />
+              <polygon points={farArm.right} fill={midTone} />
+              <polygon points={farArm.top} fill={`url(#ac-b-top-${uid})`} />
+
+              {/* Seat cushion opening cleanly toward -d (up-left) */}
+              <polygon points={seat.back} fill={sideShade} />
+              <polygon points={seat.top} fill={`url(#ac-b-seat-${uid})`} stroke={sideShade} strokeWidth="0.9" strokeLinejoin="round" />
+              <line x1={iso.pt(ARM_W, 0.4, SEAT_H)[0].toFixed(1)} y1={iso.pt(ARM_W, 0.4, SEAT_H)[1].toFixed(1)} x2={iso.pt(W - ARM_W, 0.4, SEAT_H)[0].toFixed(1)} y2={iso.pt(W - ARM_W, 0.4, SEAT_H)[1].toFixed(1)} stroke="rgba(255,252,245,0.42)" strokeWidth="1.2" />
+
+              {/* Lumbar pillow tucked inside backrest facing toward the table */}
+              <path d={backPillowRear} fill={pillowShade} />
+              <path d={backPillowFront} fill={pillowLight} />
+
+              {/* Near (front-left) sculpted arm profile */}
+              <polygon points={nearArm.back} fill={sideShade} />
+              <path d={nearArmLeftPath} fill={`url(#ac-b-arm-${uid})`} />
+              <polygon points={nearArm.top} fill={`url(#ac-b-top-${uid})`} />
+              <polyline points={`${iso.xy(0, 3, ARM_H)} ${iso.xy(0, D - BACK_D, ARM_H)}`} fill="none" stroke="rgba(255,252,245,0.4)" strokeWidth="1.2" strokeLinecap="round" />
+
+              {/* Backrest on the near-right edge (viewer sees crafted outer back + top crest) */}
+              <polygon points={back.left} fill={deepShade} />
+              <polygon points={back.right} fill={midTone} />
+              <polygon
+                points={`${backOuterTop0[0].toFixed(1)},${backOuterTop0[1].toFixed(1)} ${backOuterTop1[0].toFixed(1)},${backOuterTop1[1].toFixed(1)} ${backOuterBot1[0].toFixed(1)},${backOuterBot1[1].toFixed(1)} ${backOuterBot0[0].toFixed(1)},${backOuterBot0[1].toFixed(1)}`}
+                fill={`url(#ac-b-outer-${uid})`}
+              />
+              <polygon points={back.top} fill={`url(#ac-b-top-${uid})`} />
+              {/* Subtle vertical upholstery piping seams on outer back */}
+              <line x1={seam1Top[0].toFixed(1)} y1={seam1Top[1].toFixed(1)} x2={seam1Bot[0].toFixed(1)} y2={seam1Bot[1].toFixed(1)} stroke={creviceAO} strokeWidth="1" opacity="0.28" />
+              <line x1={seam2Top[0].toFixed(1)} y1={seam2Top[1].toFixed(1)} x2={seam2Bot[0].toFixed(1)} y2={seam2Bot[1].toFixed(1)} stroke={creviceAO} strokeWidth="1" opacity="0.28" />
+              <polyline points={`${iso.xy(0, D, BACK_H)} ${iso.xy(W, D, BACK_H)}`} fill="none" stroke="rgba(255,252,245,0.5)" strokeWidth="1.8" strokeLinecap="round" />
+              <polyline points={`${iso.xy(0, D - BACK_D, BACK_H)} ${iso.xy(W, D - BACK_D, BACK_H)}`} fill="none" stroke="rgba(255,252,245,0.34)" strokeWidth="1.1" strokeLinecap="round" />
+              <polyline points={`${iso.xy(0, D, PLINTH_H)} ${iso.xy(W, D, PLINTH_H)}`} fill="none" stroke="rgba(36,22,12,0.42)" strokeWidth="1.1" />
+            </g>
+          </svg>
+        );
+      }
+
+      const plinth = iso.box(0, W, 0, D, LEG_H, PLINTH_H);
+      const back = iso.box(W - BACK_W, W, 0, D, PLINTH_H, BACK_H);
+      const farArm = iso.box(0, W - BACK_W, 0, ARM_D, PLINTH_H, ARM_H);
+      const nearArm = iso.box(0, W - BACK_W, D - ARM_D, D, PLINTH_H, ARM_H);
+      const seat = iso.box(0.4, W - BACK_W, ARM_D, D - ARM_D, PLINTH_H, SEAT_H);
 
       const pD0 = ARM_D + 5.5;
       const pD1 = D - ARM_D - 5.5;
@@ -1652,57 +1800,59 @@ export function FurnitureArt({
             </linearGradient>
           </defs>
 
-          <polygon points={iso.pts([[-4, -3, 0], [W + 3, -3, 0], [W + 2, D + 5, 0], [-5, D + 5, 0]])} fill="rgba(42,28,18,0.14)" />
-          <polygon points={iso.pts([[1, 2, 0], [W - 1, 2, 0], [W - 2, D + 1, 0], [0, D + 1, 0]])} fill="rgba(42,28,18,0.12)" />
-          {legs.map((leg, i) => {
-            const [cx, cy] = iso.pt(...leg.bot);
-            return <ellipse key={`ac-leg-ao-${i}`} cx={cx.toFixed(1)} cy={(cy + 0.6).toFixed(1)} rx="6" ry="2.6" fill="rgba(34,22,12,0.34)" />;
-          })}
+          <g transform={flipTransform}>
+            <polygon points={iso.pts([[-4, -3, 0], [W + 3, -3, 0], [W + 2, D + 5, 0], [-5, D + 5, 0]])} fill="rgba(42,28,18,0.14)" />
+            <polygon points={iso.pts([[1, 2, 0], [W - 1, 2, 0], [W - 2, D + 1, 0], [0, D + 1, 0]])} fill="rgba(42,28,18,0.12)" />
+            {legs.map((leg, i) => {
+              const [cx, cy] = iso.pt(...leg.bot);
+              return <ellipse key={`ac-leg-ao-${i}`} cx={cx.toFixed(1)} cy={(cy + 0.6).toFixed(1)} rx="6" ry="2.6" fill="rgba(34,22,12,0.34)" />;
+            })}
 
-          {legs.map((leg, i) => {
-            const [tx, ty] = iso.pt(...leg.top);
-            const [bx, by] = iso.pt(...leg.bot);
-            return (
-              <g key={`ac-leg-${i}`}>
-                <polygon points={legPolygon(iso, leg.top, leg.bot, 3.3, 2.1)} fill={WOOD.front} />
-                <line x1={(tx + 1.1).toFixed(1)} y1={ty.toFixed(1)} x2={(bx + 0.7).toFixed(1)} y2={(by - 0.5).toFixed(1)} stroke={WOOD.highlight} strokeWidth="1.3" strokeLinecap="round" opacity="0.72" />
-                <line x1={(tx - 1.8).toFixed(1)} y1={ty.toFixed(1)} x2={(bx - 1.2).toFixed(1)} y2={(by - 0.4).toFixed(1)} stroke={WOOD.left} strokeWidth="1.1" strokeLinecap="round" opacity="0.68" />
-              </g>
-            );
-          })}
+            {legs.map((leg, i) => {
+              const [tx, ty] = iso.pt(...leg.top);
+              const [bx, by] = iso.pt(...leg.bot);
+              return (
+                <g key={`ac-leg-${i}`}>
+                  <polygon points={legPolygon(iso, leg.top, leg.bot, 3.3, 2.1)} fill={WOOD.front} />
+                  <line x1={(tx + 1.1).toFixed(1)} y1={ty.toFixed(1)} x2={(bx + 0.7).toFixed(1)} y2={(by - 0.5).toFixed(1)} stroke={WOOD.highlight} strokeWidth="1.3" strokeLinecap="round" opacity="0.72" />
+                  <line x1={(tx - 1.8).toFixed(1)} y1={ty.toFixed(1)} x2={(bx - 1.2).toFixed(1)} y2={(by - 0.4).toFixed(1)} stroke={WOOD.left} strokeWidth="1.1" strokeLinecap="round" opacity="0.68" />
+                </g>
+              );
+            })}
 
-          <polygon points={plinth.top} fill={WOOD.top} />
-          <polygon points={plinth.left} fill={WOOD.left} />
-          <polygon points={plinth.front} fill={WOOD.front} />
-          <polyline points={`${iso.xy(0, 0, PLINTH_H)} ${iso.xy(0, D, PLINTH_H)} ${iso.xy(W, D, PLINTH_H)}`} fill="none" stroke="rgba(36,22,12,0.44)" strokeWidth="1.4" />
+            <polygon points={plinth.top} fill={WOOD.top} />
+            <polygon points={plinth.left} fill={WOOD.left} />
+            <polygon points={plinth.front} fill={WOOD.front} />
+            <polyline points={`${iso.xy(0, 0, PLINTH_H)} ${iso.xy(0, D, PLINTH_H)} ${iso.xy(W, D, PLINTH_H)}`} fill="none" stroke="rgba(36,22,12,0.44)" strokeWidth="1.4" />
 
-          <polygon points={back.front} fill={sideShade} />
-          <polygon points={back.top} fill={`url(#ac-back-top-${uid})`} />
-          <polygon points={`${backBackTop[0].toFixed(1)},${backBackTop[1].toFixed(1)} ${backFrontTop[0].toFixed(1)},${backFrontTop[1].toFixed(1)} ${backFrontBot[0].toFixed(1)},${backFrontBot[1].toFixed(1)} ${backBackBot[0].toFixed(1)},${backBackBot[1].toFixed(1)}`} fill={`url(#ac-back-in-${uid})`} />
-          <polyline points={`${iso.xy(W, 0, BACK_H)} ${iso.xy(W, D, BACK_H)}`} fill="none" stroke="rgba(255,252,245,0.5)" strokeWidth="1.8" strokeLinecap="round" />
+            <polygon points={back.front} fill={sideShade} />
+            <polygon points={back.top} fill={`url(#ac-back-top-${uid})`} />
+            <polygon points={`${backBackTop[0].toFixed(1)},${backBackTop[1].toFixed(1)} ${backFrontTop[0].toFixed(1)},${backFrontTop[1].toFixed(1)} ${backFrontBot[0].toFixed(1)},${backFrontBot[1].toFixed(1)} ${backBackBot[0].toFixed(1)},${backBackBot[1].toFixed(1)}`} fill={`url(#ac-back-in-${uid})`} />
+            <polyline points={`${iso.xy(W, 0, BACK_H)} ${iso.xy(W, D, BACK_H)}`} fill="none" stroke="rgba(255,252,245,0.5)" strokeWidth="1.8" strokeLinecap="round" />
 
-          <polygon points={farArm.left} fill={deepShade} />
-          <polygon points={farArm.front} fill={sideShade} />
-          <polygon points={farArm.top} fill={`url(#ac-arm-top-${uid})`} />
-          <polyline points={`${iso.xy(2, 0, ARM_H)} ${iso.xy(W - BACK_W, 0, ARM_H)}`} fill="none" stroke="rgba(255,252,245,0.44)" strokeWidth="1.3" strokeLinecap="round" />
+            <polygon points={farArm.left} fill={deepShade} />
+            <polygon points={farArm.front} fill={sideShade} />
+            <polygon points={farArm.top} fill={`url(#ac-arm-top-${uid})`} />
+            <polyline points={`${iso.xy(2, 0, ARM_H)} ${iso.xy(W - BACK_W, 0, ARM_H)}`} fill="none" stroke="rgba(255,252,245,0.44)" strokeWidth="1.3" strokeLinecap="round" />
 
-          <polygon points={seat.left} fill={deepShade} />
-          <polygon points={seat.top} fill={`url(#ac-seat-top-${uid})`} stroke={sideShade} strokeWidth="0.9" strokeLinejoin="round" />
-          <line x1={iso.pt(W - BACK_W, ARM_D, SEAT_H)[0].toFixed(1)} y1={iso.pt(W - BACK_W, ARM_D, SEAT_H)[1].toFixed(1)} x2={iso.pt(W - BACK_W, D - ARM_D, SEAT_H)[0].toFixed(1)} y2={iso.pt(W - BACK_W, D - ARM_D, SEAT_H)[1].toFixed(1)} stroke={creviceAO} strokeWidth="2.2" opacity="0.48" />
-          <line x1={iso.pt(0.4, ARM_D, SEAT_H)[0].toFixed(1)} y1={iso.pt(0.4, ARM_D, SEAT_H)[1].toFixed(1)} x2={iso.pt(W - BACK_W, ARM_D, SEAT_H)[0].toFixed(1)} y2={iso.pt(W - BACK_W, ARM_D, SEAT_H)[1].toFixed(1)} stroke={creviceAO} strokeWidth="1.6" opacity="0.42" />
-          <line x1={iso.pt(0.4, ARM_D, SEAT_H)[0].toFixed(1)} y1={iso.pt(0.4, ARM_D, SEAT_H)[1].toFixed(1)} x2={iso.pt(0.4, D - ARM_D, SEAT_H)[0].toFixed(1)} y2={iso.pt(0.4, D - ARM_D, SEAT_H)[1].toFixed(1)} stroke="rgba(255,252,245,0.36)" strokeWidth="1.2" />
-          <polygon points={pillowShadowPts} fill="rgba(42,28,18,0.22)" />
+            <polygon points={seat.left} fill={deepShade} />
+            <polygon points={seat.top} fill={`url(#ac-seat-top-${uid})`} stroke={sideShade} strokeWidth="0.9" strokeLinejoin="round" />
+            <line x1={iso.pt(W - BACK_W, ARM_D, SEAT_H)[0].toFixed(1)} y1={iso.pt(W - BACK_W, ARM_D, SEAT_H)[1].toFixed(1)} x2={iso.pt(W - BACK_W, D - ARM_D, SEAT_H)[0].toFixed(1)} y2={iso.pt(W - BACK_W, D - ARM_D, SEAT_H)[1].toFixed(1)} stroke={creviceAO} strokeWidth="2.2" opacity="0.48" />
+            <line x1={iso.pt(0.4, ARM_D, SEAT_H)[0].toFixed(1)} y1={iso.pt(0.4, ARM_D, SEAT_H)[1].toFixed(1)} x2={iso.pt(W - BACK_W, ARM_D, SEAT_H)[0].toFixed(1)} y2={iso.pt(W - BACK_W, ARM_D, SEAT_H)[1].toFixed(1)} stroke={creviceAO} strokeWidth="1.6" opacity="0.42" />
+            <line x1={iso.pt(0.4, ARM_D, SEAT_H)[0].toFixed(1)} y1={iso.pt(0.4, ARM_D, SEAT_H)[1].toFixed(1)} x2={iso.pt(0.4, D - ARM_D, SEAT_H)[0].toFixed(1)} y2={iso.pt(0.4, D - ARM_D, SEAT_H)[1].toFixed(1)} stroke="rgba(255,252,245,0.36)" strokeWidth="1.2" />
+            <polygon points={pillowShadowPts} fill="rgba(42,28,18,0.22)" />
 
-          <path d={pillowShellPath} fill={pillowShade} />
-          <path d={pillowFrontPath} fill={pillowLight} />
-          <path d={pillowSheen} fill="none" stroke="rgba(255,255,255,0.58)" strokeWidth="1.4" strokeLinecap="round" />
+            <path d={pillowShellPath} fill={pillowShade} />
+            <path d={pillowFrontPath} fill={pillowLight} />
+            <path d={pillowSheen} fill="none" stroke="rgba(255,255,255,0.58)" strokeWidth="1.4" strokeLinecap="round" />
 
-          <polygon points={nearArm.left} fill={deepShade} />
-          <path d={nearArmSidePath} fill={`url(#ac-arm-out-${uid})`} />
-          <polygon points={nearArm.top} fill={`url(#ac-arm-top-${uid})`} />
-          <polyline points={`${iso.xy(3, D - ARM_D, ARM_H)} ${iso.xy(W - BACK_W, D - ARM_D, ARM_H)} ${iso.xy(W - BACK_W, D, ARM_H)}`} fill="none" stroke="rgba(255,252,245,0.44)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <line x1={iso.pt(W - BACK_W, D, ARM_H)[0].toFixed(1)} y1={iso.pt(W - BACK_W, D, ARM_H)[1].toFixed(1)} x2={iso.pt(W - BACK_W, D, PLINTH_H)[0].toFixed(1)} y2={iso.pt(W - BACK_W, D, PLINTH_H)[1].toFixed(1)} stroke={creviceAO} strokeWidth="1.2" opacity="0.46" />
-          <polyline points={`${iso.xy(0, D, PLINTH_H)} ${iso.xy(W - BACK_W, D, PLINTH_H)}`} fill="none" stroke="rgba(36,22,12,0.38)" strokeWidth="1" />
+            <polygon points={nearArm.left} fill={deepShade} />
+            <path d={nearArmSidePath} fill={`url(#ac-arm-out-${uid})`} />
+            <polygon points={nearArm.top} fill={`url(#ac-arm-top-${uid})`} />
+            <polyline points={`${iso.xy(3, D - ARM_D, ARM_H)} ${iso.xy(W - BACK_W, D - ARM_D, ARM_H)} ${iso.xy(W - BACK_W, D, ARM_H)}`} fill="none" stroke="rgba(255,252,245,0.44)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1={iso.pt(W - BACK_W, D, ARM_H)[0].toFixed(1)} y1={iso.pt(W - BACK_W, D, ARM_H)[1].toFixed(1)} x2={iso.pt(W - BACK_W, D, PLINTH_H)[0].toFixed(1)} y2={iso.pt(W - BACK_W, D, PLINTH_H)[1].toFixed(1)} stroke={creviceAO} strokeWidth="1.2" opacity="0.46" />
+            <polyline points={`${iso.xy(0, D, PLINTH_H)} ${iso.xy(W - BACK_W, D, PLINTH_H)}`} fill="none" stroke="rgba(36,22,12,0.38)" strokeWidth="1" />
+          </g>
         </svg>
       );
     }

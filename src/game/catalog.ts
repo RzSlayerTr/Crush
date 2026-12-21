@@ -517,10 +517,11 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Bistro Sandalye', en: 'Bistro Chair' },
     foundInLevel: 6,
     anchor: 'floor',
-    anchorU: 0.68,
-    anchorV: 0.48,
+    anchorU: 0.67,
+    anchorV: 0.44,
     widthPct: 22,
     heightPct: 25,
+    facing: 'back_left',
     styles: [
       {
         id: 'sage_seat',
@@ -4359,7 +4360,7 @@ export const LEVELS: LevelDef[] = (() => {
                 ? 4
                 : 5;
 
-      const rewardTokens = isBoss ? 2 + Math.min(3, chapter) : isMiniBoss ? 2 : 0;
+      const rewardTokens = isBoss ? (chapter >= 4 ? 3 : 2) : isMiniBoss ? 1 : 0;
 
       result.push({
         id: levelNumber,

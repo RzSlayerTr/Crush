@@ -243,7 +243,7 @@ test('100-level campaign audit: Boss positions, board variety, zero collisions, 
     assert.equal(lvl.isBoss, true, `Level ${bossId} must be marked isBoss`);
     assert.equal(lvl.rows, 8);
     assert.equal(lvl.cols, 8);
-    assert.ok((lvl.rewardTokens ?? 0) >= 3);
+    assert.ok((lvl.rewardTokens ?? 0) >= 2 && (lvl.rewardTokens ?? 0) <= 3);
   }
   assert.equal(LEVELS[24].titleKey, 'cottage_finale');
   assert.equal(LEVELS[49].titleKey, 'loft_finale');
@@ -347,6 +347,18 @@ test('Daily, Weekly 5-Stage, Bonus Vaults & Milestones work deterministically wi
   assert.equal(state.dailyChallenge.bestStreak, 2);
   assert.equal(state.blueprintTokens, 6);
 
+  // Same-day Daily replay grants 0 extra tokens (prevents farming)
+  const d2Replay = recordDailyChallengeWin(state, {
+    dateKey: '2026-12-20',
+    yesterdayKey: '2026-12-19',
+    score: 4500,
+    rewardTokens: 1,
+    rewardBooster: 'shuffle',
+  });
+  assert.equal(d2Replay.isFirstClearToday, false);
+  assert.equal(d2Replay.progress.blueprintTokens, state.blueprintTokens);
+  state = d2Replay.progress;
+
   // Weekly 5-stage completion grants grand chest
   for (let s = 0; s < 5; s++) {
     const res = recordWeeklyStageWin(state, {
@@ -361,16 +373,27 @@ test('Daily, Weekly 5-Stage, Bonus Vaults & Milestones work deterministically wi
   }
   assert.equal(state.weeklyChallenge.grandRewardClaimed, true);
 
-  // Bonus vault first clear
+  // Bonus vault first clear vs replay (replay grants 0 extra tokens)
   const bRes = recordBonusLevelWin(state, {
     bonusId: 1,
     score: 2900,
-    rewardTokens: 3,
+    rewardTokens: 1,
     rewardBooster: 'extraMoves',
   });
-  state = bRes.progress;
   assert.equal(bRes.isFirstClear, true);
+  assert.equal(bRes.progress.blueprintTokens, state.blueprintTokens + 1);
+  state = bRes.progress;
   assert.deepEqual(state.bonusLevelsCompleted, [1]);
+
+  const bReplay = recordBonusLevelWin(state, {
+    bonusId: 1,
+    score: 3500,
+    rewardTokens: 1,
+    rewardBooster: 'extraMoves',
+  });
+  assert.equal(bReplay.isFirstClear, false);
+  assert.equal(bReplay.progress.blueprintTokens, state.blueprintTokens);
+  state = bReplay.progress;
 
   // Strict isolation check
   assert.deepEqual(state.normal, baseSnapshot.normal);

@@ -214,6 +214,7 @@ export type FurnitureKind =
   | 'fiddle_tree';
 
 export type FurnitureAnchor = 'floor' | 'rug' | 'wall_left' | 'wall_right' | 'ceiling';
+export type FurnitureFacing = 'front_left' | 'front_right' | 'back_left' | 'back_right';
 export type SurfaceType = 'floor' | 'wall' | 'tabletop' | 'rug' | 'ceiling';
 
 export interface FurnitureSlotDef {
@@ -236,6 +237,8 @@ export interface FurnitureSlotDef {
   anchorV: number;
   widthPct: number;
   heightPct: number;
+  /** Optional explicit facing orientation for directional floor seating (default: 'front_left') */
+  facing?: FurnitureFacing;
   /** Layer override (0=rug, 1=wall decor, 2=depth-sorted floor items, 3=ceiling) */
   layerOffset?: number;
   styles: [FurnitureStyleOption, FurnitureStyleOption, FurnitureStyleOption];

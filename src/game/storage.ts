@@ -305,7 +305,7 @@ export function recordDailyChallengeWin(
   }
   const bestStreak = Math.max(prev.bestStreak, nextStreak);
   const bestScore = Math.max(prev.bestScore, Math.round(params.score));
-  const tokensEarned = alreadyCompletedToday ? 1 : params.rewardTokens;
+  const tokensEarned = alreadyCompletedToday ? 0 : params.rewardTokens;
 
   const nextBoosters = { ...progress.boosters };
   if (!alreadyCompletedToday && params.rewardBooster) {
@@ -412,7 +412,7 @@ export function recordBonusLevelWin(
     isFirstClear,
     progress: {
       ...progress,
-      blueprintTokens: progress.blueprintTokens + (isFirstClear ? params.rewardTokens : 1),
+      blueprintTokens: progress.blueprintTokens + (isFirstClear ? params.rewardTokens : 0),
       boosters: nextBoosters,
       bonusLevelsCompleted,
       bonusBestScores,

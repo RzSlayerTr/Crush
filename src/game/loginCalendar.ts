@@ -10,13 +10,13 @@ export interface LoginRewardDef {
 }
 
 export const LOGIN_CALENDAR_REWARDS: LoginRewardDef[] = [
-  { day: 1, tokens: 2 },
-  { day: 2, tokens: 1, booster: 'shuffle', boosterCount: 1 },
-  { day: 3, tokens: 3 },
-  { day: 4, tokens: 1, booster: 'hammer', boosterCount: 1 },
-  { day: 5, tokens: 4 },
-  { day: 6, tokens: 2, booster: 'extraMoves', boosterCount: 1 },
-  { day: 7, tokens: 6, booster: 'paintbrush', boosterCount: 1, isGrand: true },
+  { day: 1, tokens: 1 },
+  { day: 2, tokens: 0, booster: 'shuffle', boosterCount: 1 },
+  { day: 3, tokens: 1 },
+  { day: 4, tokens: 0, booster: 'hammer', boosterCount: 1 },
+  { day: 5, tokens: 1 },
+  { day: 6, tokens: 1, booster: 'extraMoves', boosterCount: 1 },
+  { day: 7, tokens: 3, booster: 'paintbrush', boosterCount: 1, isGrand: true },
 ];
 
 export function createDefaultLoginCalendar(): LoginCalendarState {

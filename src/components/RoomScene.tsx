@@ -1026,6 +1026,7 @@ export function RoomScene({
                     <FurnitureArt
                       kind={slot.kind}
                       style={chosenStyle}
+                      facing={slot.facing}
                       preserveAspectRatio={aspectRatio}
                     />
                   </div>

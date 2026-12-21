@@ -20,8 +20,16 @@ import {
 import {
   createDefaultProgress,
   migrateProgress,
+  recordModeLevelWin,
   updateRoomSurface,
 } from './storage';
+import {
+  BONUS_LEVELS,
+  WEEKLY_GRAND_REWARD_TOKENS,
+  getDailyChallengeDef,
+  getWeeklyChallengeStages,
+} from './challenges';
+import { ACHIEVEMENTS, STAR_MILESTONES } from './progression';
 import { FLOOR_FINISHES, resolveRoomSurfaces, WALL_FINISHES } from './surfaces';
 import { Tile } from './types';
 
@@ -263,4 +271,56 @@ test('storage migrates v5 save cleanly to v6 with default surfaces, login calend
   assert.equal(migrated.blueprintTokens, 7);
   assert.equal(migrated.normal.currentLevel, 12);
   assert.equal(migrated.timeAttack.currentLevel, 2);
+});
+
+test('rebalanced economy totals stay disciplined and progression records never duplicate levels', () => {
+  const loginTotal = LOGIN_CALENDAR_REWARDS.reduce((s, r) => s + r.tokens, 0);
+  const dailyFirst = getDailyChallengeDef('2026-12-21').rewardTokens;
+  const weeklyStagesTotal = getWeeklyChallengeStages('2026-W52').reduce((s, st) => s + st.rewardTokens, 0);
+  const bonusTotal = BONUS_LEVELS.reduce((s, b) => s + b.rewardTokens, 0);
+  const milestoneTotal = STAR_MILESTONES.reduce((s, m) => s + m.rewardTokens, 0);
+  const achievementTotal = ACHIEVEMENTS.reduce((s, a) => s + a.rewardTokens, 0);
+
+  assert.equal(loginTotal, 7);
+  assert.equal(dailyFirst, 1);
+  assert.equal(weeklyStagesTotal, 6);
+  assert.equal(WEEKLY_GRAND_REWARD_TOKENS, 3);
+  assert.equal(bonusTotal, 17);
+  assert.equal(milestoneTotal, 26);
+  assert.equal(achievementTotal, 12);
+
+  // Level completion advances maxUnlockedLevel & currentLevel, deduplicates completedLevels, persists cleanly
+  let prog = createDefaultProgress();
+  prog = recordModeLevelWin(prog, 'normal', {
+    levelId: 1,
+    finalLevelScore: 2200,
+    bonusPoints: 600,
+    earnedStars: 2,
+    discoveredFurnitureIds: ['h1_liv_rug'],
+  });
+  assert.equal(prog.normal.maxUnlockedLevel, 2);
+  assert.equal(prog.normal.currentLevel, 2);
+  assert.deepEqual(prog.normal.completedLevels, [1]);
+  assert.equal(prog.normal.stars[1], 2);
+
+  // Re-winning level 1 with lower score/stars must not duplicate completion or regress stars/unlock
+  const beforeReplayBoosters = prog.boosters.hammer;
+  prog = recordModeLevelWin(prog, 'normal', {
+    levelId: 1,
+    finalLevelScore: 1500,
+    bonusPoints: 100,
+    earnedStars: 1,
+    discoveredFurnitureIds: ['h1_liv_rug'],
+  });
+  assert.equal(prog.normal.maxUnlockedLevel, 2);
+  assert.deepEqual(prog.normal.completedLevels, [1]);
+  assert.equal(prog.normal.stars[1], 2);
+  assert.equal(prog.normal.bestScores[1], 2200);
+  assert.deepEqual(prog.discoveredFurnitureIds, ['h1_liv_rug']);
+  assert.equal(prog.boosters.hammer, beforeReplayBoosters);
+
+  const roundtripped = migrateProgress(JSON.parse(JSON.stringify(prog)));
+  assert.equal(roundtripped.normal.maxUnlockedLevel, 2);
+  assert.deepEqual(roundtripped.normal.completedLevels, [1]);
+  assert.equal(roundtripped.normal.stars[1], 2);
 });

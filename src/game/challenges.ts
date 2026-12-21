@@ -177,7 +177,7 @@ export function getDailyChallengeDef(dateKey: string = getUtcDateKey()): DailyCh
   return {
     dateKey,
     yesterdayKey: getYesterdayUtcKey(dt),
-    rewardTokens: 3,
+    rewardTokens: 1,
     rewardBooster: BOOSTER_CYCLE[Math.floor(rng() * BOOSTER_CYCLE.length)],
     level: {
       id: 9001,
@@ -200,7 +200,7 @@ export function getDailyChallengeDef(dateKey: string = getUtcDateKey()): DailyCh
       archetype,
       difficulty: 3,
       objectives,
-      rewardTokens: 3,
+      rewardTokens: 1,
     },
   };
 }
@@ -246,7 +246,7 @@ export function getWeeklyChallengeStages(weekKey: string = getIsoWeekKey()): Wee
       moves: 22,
       numColors: 5,
       star1: 3600,
-      rewardTokens: 2,
+      rewardTokens: 1,
     },
     {
       title: { tr: '4. Bomba Atölyesi', en: '4. Bomb Workshop' },
@@ -256,7 +256,7 @@ export function getWeeklyChallengeStages(weekKey: string = getIsoWeekKey()): Wee
       moves: 23,
       numColors: 6,
       star1: 4500,
-      rewardTokens: 2,
+      rewardTokens: 1,
     },
     {
       title: { tr: '5. Haftalık Baş Mimar', en: '5. Weekly Grand Studio' },
@@ -266,7 +266,7 @@ export function getWeeklyChallengeStages(weekKey: string = getIsoWeekKey()): Wee
       moves: 25,
       numColors: 6,
       star1: 5800,
-      rewardTokens: 3,
+      rewardTokens: 2,
       isBoss: true,
     },
   ];
@@ -344,7 +344,7 @@ export function getWeeklyChallengeStages(weekKey: string = getIsoWeekKey()): Wee
   });
 }
 
-export const WEEKLY_GRAND_REWARD_TOKENS = 6;
+export const WEEKLY_GRAND_REWARD_TOKENS = 3;
 
 export const BONUS_LEVELS: BonusLevelDef[] = (() => {
   const specs: Array<{
@@ -379,7 +379,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 16,
       numColors: 4,
       archetype: 'bomb_craft',
-      rewardTokens: 3,
+      rewardTokens: 1,
       rewardBooster: 'hammer',
       specialTarget: 2,
       star1: 2200,
@@ -395,7 +395,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 20,
       numColors: 5,
       archetype: 'frost_clear',
-      rewardTokens: 3,
+      rewardTokens: 1,
       rewardBooster: 'shuffle',
       frostCount: 10,
       star1: 3000,
@@ -411,7 +411,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 21,
       numColors: 5,
       archetype: 'delivery',
-      rewardTokens: 4,
+      rewardTokens: 2,
       rewardBooster: 'extraMoves',
       deliveryCols: [1, 5],
       conveyors: [{ row: 3, direction: 'right' }],
@@ -428,7 +428,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 21,
       numColors: 5,
       archetype: 'stone_breaker',
-      rewardTokens: 4,
+      rewardTokens: 2,
       rewardBooster: 'hammer',
       stoneCoords: [
         { row: 2, col: 3, hp: 2 },
@@ -449,7 +449,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 23,
       numColors: 6,
       archetype: 'frost_clear',
-      rewardTokens: 5,
+      rewardTokens: 2,
       rewardBooster: 'paintbrush',
       frostCount: 12,
       frostHp2: true,
@@ -466,7 +466,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 24,
       numColors: 6,
       archetype: 'delivery',
-      rewardTokens: 5,
+      rewardTokens: 2,
       rewardBooster: 'extraMoves',
       deliveryCols: [1, 3, 6],
       conveyors: [
@@ -486,7 +486,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 24,
       numColors: 6,
       archetype: 'bomb_craft',
-      rewardTokens: 6,
+      rewardTokens: 3,
       rewardBooster: 'paintbrush',
       specialTarget: 4,
       frostCount: 8,
@@ -504,7 +504,7 @@ export const BONUS_LEVELS: BonusLevelDef[] = (() => {
       moves: 26,
       numColors: 6,
       archetype: 'bonus_puzzle',
-      rewardTokens: 8,
+      rewardTokens: 4,
       rewardBooster: 'paintbrush',
       frostCount: 10,
       frostHp2: true,

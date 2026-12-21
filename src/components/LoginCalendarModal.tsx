@@ -131,10 +131,14 @@ export function LoginCalendarModal({
                   {formatStr(t.loginDayLabel, { n: reward.day })}
                 </span>
                 <div className="flex items-center justify-center gap-1 min-h-[26px]">
-                  <span className="font-display text-sm font-black text-[#8A5410] tabular-nums">
-                    +{reward.tokens}
-                  </span>
-                  <span className="text-[10px] font-extrabold text-[#7E664E]">✦</span>
+                  {reward.tokens > 0 && (
+                    <>
+                      <span className="font-display text-sm font-black text-[#8A5410] tabular-nums">
+                        +{reward.tokens}
+                      </span>
+                      <span className="text-[10px] font-extrabold text-[#7E664E]">✦</span>
+                    </>
+                  )}
                   {reward.booster && renderBoosterIcon(reward.booster)}
                 </div>
                 <span className="mt-1 text-[9.5px] font-bold text-[#5C4939] leading-tight">

@@ -255,6 +255,15 @@ export default function App() {
   const outcomeRef = useRef<GameOutcome>('playing');
   const levelScoreRef = useRef(0);
   const secondsLeftRef = useRef(secondsLeft);
+  const movesLeftRef = useRef(movesLeft);
+  const cratesRef = useRef<CrateState[]>(crates);
+  const activeBoardDefRef = useRef(activeBoardDef);
+  const currentLevelRef = useRef(currentLevel);
+  const activeChallengeSpecRef = useRef<ChallengeSpec | null>(activeChallengeSpec);
+  const levelSessionIdRef = useRef<number>(levelSessionId);
+  const claimedSessionIdRef = useRef<number>(-1);
+  const replayTokenEarnedRef = useRef<boolean>(false);
+  const fusionTokenEarnedRef = useRef<boolean>(false);
   const progressRef = useRef<PersistedProgress>(progress);
   const gameModeRef = useRef<GameMode>(gameMode);
   const sessionModeRef = useRef<ActiveSessionMode>(sessionMode);
@@ -266,8 +275,29 @@ export default function App() {
   const endlessRunBestComboRef = useRef<number>(0);
   const pendingTimersRef = useRef<Set<number>>(new Set());
   useEffect(() => {
+    outcomeRef.current = outcome;
+  }, [outcome]);
+  useEffect(() => {
     secondsLeftRef.current = secondsLeft;
   }, [secondsLeft]);
+  useEffect(() => {
+    movesLeftRef.current = movesLeft;
+  }, [movesLeft]);
+  useEffect(() => {
+    cratesRef.current = crates;
+  }, [crates]);
+  useEffect(() => {
+    activeBoardDefRef.current = activeBoardDef;
+  }, [activeBoardDef]);
+  useEffect(() => {
+    currentLevelRef.current = currentLevel;
+  }, [currentLevel]);
+  useEffect(() => {
+    activeChallengeSpecRef.current = activeChallengeSpec;
+  }, [activeChallengeSpec]);
+  useEffect(() => {
+    levelSessionIdRef.current = levelSessionId;
+  }, [levelSessionId]);
   useEffect(() => {
     progressRef.current = progress;
   }, [progress]);
@@ -449,16 +479,26 @@ export default function App() {
     ivyGridRef.current = emptyIvy;
     setEndlessRunBestCombo(0);
     setEndlessIsNewRecord(false);
+    activeChallengeSpecRef.current = null;
     setActiveChallengeSpec(null);
     setChallengeTokensEarned(0);
-    setLevelSessionId((s) => s + 1);
+    claimedSessionIdRef.current = -1;
+    replayTokenEarnedRef.current = false;
+    fusionTokenEarnedRef.current = false;
+    setLevelSessionId((s) => {
+      const next = s + 1;
+      levelSessionIdRef.current = next;
+      return next;
+    });
     setBoardBusy(false);
     setGrid(createInitialGrid(endlessBoardDef));
+    cratesRef.current = [];
     setCrates([]);
     setStones([]);
     setFrostGrid(emptyFrost);
     setIvyGrid(emptyIvy);
     setObjectiveProgress(emptyObj);
+    movesLeftRef.current = 0;
     setMovesLeft(0);
     setSecondsLeft(0);
     secondsLeftRef.current = 0;
@@ -497,23 +537,34 @@ export default function App() {
       objectiveProgressRef.current = emptyObj;
       frostGridRef.current = initFrost;
       ivyGridRef.current = initIvy;
+      const initCrates = createInitialCrates(
+        lvl,
+        new Set(progressRef.current.discoveredFurnitureIds),
+        mode === 'time_attack'
+      );
+      activeChallengeSpecRef.current = null;
+      currentLevelRef.current = lvl;
+      activeBoardDefRef.current = lvl;
+      claimedSessionIdRef.current = -1;
+      replayTokenEarnedRef.current = false;
+      fusionTokenEarnedRef.current = false;
       setActiveChallengeSpec(null);
       setChallengeTokensEarned(0);
-      setLevelSessionId((s) => s + 1);
+      setLevelSessionId((s) => {
+        const next = s + 1;
+        levelSessionIdRef.current = next;
+        return next;
+      });
       setBoardBusy(false);
       setActiveLevelIdx(safeIdx);
       setGrid(createInitialGrid(lvl));
-      setCrates(
-        createInitialCrates(
-          lvl,
-          new Set(progressRef.current.discoveredFurnitureIds),
-          mode === 'time_attack'
-        )
-      );
+      cratesRef.current = initCrates;
+      setCrates(initCrates);
       setStones(createInitialStones(lvl));
       setFrostGrid(initFrost);
       setIvyGrid(initIvy);
       setObjectiveProgress(emptyObj);
+      movesLeftRef.current = lvl.moves;
       setMovesLeft(lvl.moves);
       setSecondsLeft(timeDur);
       secondsLeftRef.current = timeDur;
@@ -555,16 +606,27 @@ export default function App() {
     ivyGridRef.current = initIvy;
     sessionModeRef.current = spec.kind;
     setSessionMode(spec.kind);
+    activeChallengeSpecRef.current = spec;
+    activeBoardDefRef.current = lvl;
+    claimedSessionIdRef.current = -1;
+    replayTokenEarnedRef.current = false;
+    fusionTokenEarnedRef.current = false;
     setActiveChallengeSpec(spec);
     setChallengeTokensEarned(0);
-    setLevelSessionId((s) => s + 1);
+    setLevelSessionId((s) => {
+      const next = s + 1;
+      levelSessionIdRef.current = next;
+      return next;
+    });
     setBoardBusy(false);
     setGrid(createInitialGrid(lvl));
+    cratesRef.current = [];
     setCrates([]);
     setStones(createInitialStones(lvl));
     setFrostGrid(initFrost);
     setIvyGrid(initIvy);
     setObjectiveProgress(emptyObj);
+    movesLeftRef.current = lvl.moves;
     setMovesLeft(lvl.moves);
     setSecondsLeft(0);
     secondsLeftRef.current = 0;
@@ -616,10 +678,11 @@ export default function App() {
     if (!res.claimed) return;
     gameAudio.playMilestoneClaim();
     setProgress(res.progress);
+    const tokenPart = res.reward.tokens > 0 ? `+${res.reward.tokens} ${t.tokens}` : '';
     const boosterPart = res.reward.booster
       ? res.reward.booster === 'extraMoves'
-        ? ` · ${t.extraMoves}`
-        : ` · +1 ${
+        ? t.extraMoves
+        : `+1 ${
             res.reward.booster === 'hammer'
               ? t.hammer
               : res.reward.booster === 'paintbrush'
@@ -627,9 +690,8 @@ export default function App() {
                 : t.shuffle
           }`
       : '';
-    showToast(
-      `${formatStr(t.loginClaimedToast, { n: res.dayNumber })} (+${res.reward.tokens} ${t.tokens}${boosterPart})`
-    );
+    const rewardSummary = [tokenPart, boosterPart].filter(Boolean).join(' · ');
+    showToast(`${formatStr(t.loginClaimedToast, { n: res.dayNumber })} (${rewardSummary})`);
   }, [showToast, t.extraMoves, t.hammer, t.loginClaimedToast, t.paintbrush, t.shuffle, t.tokens, todayDateKey, yesterdayDateKey]);
 
   const handleSurfaceChange = useCallback(
@@ -668,16 +730,27 @@ export default function App() {
       scoreAtFinish: number,
       finalTimeLeft = secondsLeftRef.current
     ) => {
-      if (outcomeRef.current !== 'playing') return;
+      if (
+        outcomeRef.current !== 'playing' ||
+        claimedSessionIdRef.current === levelSessionIdRef.current
+      ) {
+        return;
+      }
       const activeSession = sessionModeRef.current;
       if (activeSession === 'endless') return;
       outcomeRef.current = 'won';
+      claimedSessionIdRef.current = levelSessionIdRef.current;
+
+      const boardDef = activeBoardDefRef.current;
+      const lvlDef = currentLevelRef.current;
+      const spec = activeChallengeSpecRef.current;
+
       const bonusPoints =
         activeSession === 'time_attack'
           ? Math.max(0, finalTimeLeft) * 60
           : Math.max(0, finalMoves) * 120;
       const finalLevelScore = scoreAtFinish + bonusPoints;
-      const earnedStars = Math.max(1, calculateStars(finalLevelScore, activeBoardDef.starThresholds));
+      const earnedStars = Math.max(1, calculateStars(finalLevelScore, boardDef.starThresholds));
       levelScoreRef.current = finalLevelScore;
       setLevelScore(finalLevelScore);
       setOutcome('won');
@@ -685,52 +758,69 @@ export default function App() {
       gameAudio.playLevelWin();
 
       // Strictly isolate challenge modes (Daily/Weekly/Bonus) from campaign progress & furniture
-      if (activeSession === 'daily' && activeChallengeSpec?.kind === 'daily') {
-        const d = activeChallengeSpec.daily;
-        const { progress: nextP, isFirstClearToday } = recordDailyChallengeWin(progressRef.current, {
-          dateKey: d.dateKey,
-          yesterdayKey: d.yesterdayKey,
-          score: finalLevelScore,
-          rewardTokens: d.rewardTokens,
-          rewardBooster: d.rewardBooster,
+      if (activeSession === 'daily' && spec?.kind === 'daily') {
+        const d = spec.daily;
+        const alreadyToday = progressRef.current.dailyChallenge.completedDates.includes(d.dateKey);
+        setChallengeTokensEarned(alreadyToday ? 0 : d.rewardTokens);
+        setProgress((prev) => {
+          const { progress: nextP } = recordDailyChallengeWin(prev, {
+            dateKey: d.dateKey,
+            yesterdayKey: d.yesterdayKey,
+            score: finalLevelScore,
+            rewardTokens: d.rewardTokens,
+            rewardBooster: d.rewardBooster,
+          });
+          saveProgress(nextP);
+          return nextP;
         });
-        setChallengeTokensEarned(isFirstClearToday ? d.rewardTokens : 1);
-        setProgress(nextP);
         return;
       }
 
-      if (activeSession === 'weekly' && activeChallengeSpec?.kind === 'weekly') {
-        const st = activeChallengeSpec.stage;
+      if (activeSession === 'weekly' && spec?.kind === 'weekly') {
+        const st = spec.stage;
         const weekKey = getIsoWeekKey();
-        const prevCompleted =
+        const prevWeekly =
           progressRef.current.weeklyChallenge.weekKey === weekKey
-            ? progressRef.current.weeklyChallenge.completedStages.includes(st.stageIndex)
-            : false;
-        const { progress: nextP, completedAllFiveNow } = recordWeeklyStageWin(progressRef.current, {
-          weekKey,
-          stageIndex: st.stageIndex,
-          score: finalLevelScore,
-          stageRewardTokens: st.rewardTokens,
-          grandRewardTokens: WEEKLY_GRAND_REWARD_TOKENS,
-        });
+            ? progressRef.current.weeklyChallenge
+            : null;
+        const prevCompleted = prevWeekly ? prevWeekly.completedStages.includes(st.stageIndex) : false;
+        const willCompleteAllFive =
+          !prevCompleted &&
+          prevWeekly !== null &&
+          prevWeekly.completedStages.length === 4 &&
+          !prevWeekly.grandRewardClaimed;
         const gained =
           (prevCompleted ? 0 : st.rewardTokens) +
-          (completedAllFiveNow ? WEEKLY_GRAND_REWARD_TOKENS : 0);
+          (willCompleteAllFive ? WEEKLY_GRAND_REWARD_TOKENS : 0);
         setChallengeTokensEarned(gained);
-        setProgress(nextP);
+        setProgress((prev) => {
+          const { progress: nextP } = recordWeeklyStageWin(prev, {
+            weekKey,
+            stageIndex: st.stageIndex,
+            score: finalLevelScore,
+            stageRewardTokens: st.rewardTokens,
+            grandRewardTokens: WEEKLY_GRAND_REWARD_TOKENS,
+          });
+          saveProgress(nextP);
+          return nextP;
+        });
         return;
       }
 
-      if (activeSession === 'bonus' && activeChallengeSpec?.kind === 'bonus') {
-        const b = activeChallengeSpec.bonus;
-        const { progress: nextP, isFirstClear } = recordBonusLevelWin(progressRef.current, {
-          bonusId: b.bonusId,
-          score: finalLevelScore,
-          rewardTokens: b.rewardTokens,
-          rewardBooster: b.rewardBooster,
+      if (activeSession === 'bonus' && spec?.kind === 'bonus') {
+        const b = spec.bonus;
+        const isFirst = !progressRef.current.bonusLevelsCompleted.includes(b.bonusId);
+        setChallengeTokensEarned(isFirst ? b.rewardTokens : 0);
+        setProgress((prev) => {
+          const { progress: nextP } = recordBonusLevelWin(prev, {
+            bonusId: b.bonusId,
+            score: finalLevelScore,
+            rewardTokens: b.rewardTokens,
+            rewardBooster: b.rewardBooster,
+          });
+          saveProgress(nextP);
+          return nextP;
         });
-        setChallengeTokensEarned(isFirstClear ? b.rewardTokens : 1);
-        setProgress(nextP);
         return;
       }
 
@@ -745,17 +835,19 @@ export default function App() {
       }
       setChallengeTokensEarned(0);
 
-      setProgress((prev) =>
-        recordModeLevelWin(prev, campaignMode, {
-          levelId: currentLevel.id,
+      setProgress((prev) => {
+        const nextP = recordModeLevelWin(prev, campaignMode, {
+          levelId: lvlDef.id,
           finalLevelScore,
           bonusPoints,
           earnedStars,
           discoveredFurnitureIds: newIds,
-        })
-      );
+        });
+        saveProgress(nextP);
+        return nextP;
+      });
     },
-    [activeBoardDef.starThresholds, activeChallengeSpec, currentLevel]
+    []
   );
 
   // Zamana Karşı (Time Attack) 1s countdown loop
@@ -1027,11 +1119,14 @@ export default function App() {
       // Never unlock or mutate Normal-mode furniture during Time Attack
       const effectiveReplayToken = isReplayToken || activeSession === 'time_attack';
       if (effectiveReplayToken) {
-        setTokensThisLevel((n) => n + 1);
-        setProgress((prev) => ({
-          ...prev,
-          blueprintTokens: prev.blueprintTokens + 1,
-        }));
+        if (!replayTokenEarnedRef.current) {
+          replayTokenEarnedRef.current = true;
+          setTokensThisLevel((n) => n + 1);
+          setProgress((prev) => ({
+            ...prev,
+            blueprintTokens: prev.blueprintTokens + 1,
+          }));
+        }
       } else {
         setDiscoveredThisLevel((prev) =>
           prev.includes(furnitureId) ? prev : [...prev, furnitureId]
@@ -1115,10 +1210,11 @@ export default function App() {
   }, []);
 
   const handleFusionChestBurst = useCallback(() => {
-    if (sessionModeRef.current === 'endless') {
+    if (sessionModeRef.current === 'endless' || fusionTokenEarnedRef.current) {
       showToast(t.elementalFusionBanner);
       return;
     }
+    fusionTokenEarnedRef.current = true;
     setTokensThisLevel((n) => n + 1);
     setProgress((prev) => ({
       ...prev,
@@ -1450,6 +1546,11 @@ export default function App() {
     setChargedElements([]);
     setTokensThisLevel(0);
     setDiscoveredThisLevel([]);
+    claimedSessionIdRef.current = -1;
+    replayTokenEarnedRef.current = false;
+    fusionTokenEarnedRef.current = false;
+    cratesRef.current = [];
+    movesLeftRef.current = lvl0.moves;
     outcomeRef.current = 'playing';
     setOutcome('playing');
     setHammerActive(false);
@@ -1879,8 +1980,8 @@ export default function App() {
                                 data-testid="claim-win-btn"
                                 onClick={() =>
                                   finalizeWin(
-                                    crates,
-                                    movesLeft,
+                                    cratesRef.current,
+                                    movesLeftRef.current,
                                     levelScoreRef.current,
                                     secondsLeftRef.current
                                   )
@@ -2052,13 +2153,22 @@ export default function App() {
                       onChargedElementsChange={setChargedElements}
                       onFusionChestBurst={handleFusionChestBurst}
                       onGridChange={setGrid}
-                      onCratesChange={setCrates}
+                      onCratesChange={(nextCrates) => {
+                        cratesRef.current = nextCrates;
+                        setCrates(nextCrates);
+                      }}
                       onStonesChange={setStones}
                       onFrostChange={setFrostGrid}
                       onIvyChange={setIvyGrid}
                       onIvySpread={() => showToast(t.ivySpreadToast)}
                       onWaveStats={handleWaveStats}
-                      onMoveUsed={() => setMovesLeft((m) => Math.max(0, m - 1))}
+                      onMoveUsed={() =>
+                        setMovesLeft((m) => {
+                          const next = Math.max(0, m - 1);
+                          movesLeftRef.current = next;
+                          return next;
+                        })
+                      }
                       onHammerUsed={() => {
                         setHammerActive(false);
                         setProgress((prev) => ({
@@ -2425,6 +2535,20 @@ export default function App() {
                     setSelectedSlot(null);
                     setSurfaceDrawerOpen(false);
                     setPhotoMode(false);
+                    if (outcomeRef.current === 'won' && sessionModeRef.current !== 'endless') {
+                      if (
+                        sessionModeRef.current === 'daily' ||
+                        sessionModeRef.current === 'weekly' ||
+                        sessionModeRef.current === 'bonus'
+                      ) {
+                        setViewMode('puzzle');
+                        setActiveModal({ type: 'win' });
+                        return;
+                      }
+                      const nextIdx = Math.max(0, activeModeProgress.currentLevel - 1);
+                      launchLevel(nextIdx);
+                      return;
+                    }
                     setViewMode('puzzle');
                   },
                 },
@@ -2523,7 +2647,17 @@ export default function App() {
             }}
             onOpenShop={() => setActiveModal({ type: 'shop', returnTo: 'map' })}
             onOpenSettings={() => setActiveModal({ type: 'settings', returnTo: 'map' })}
-            onClose={() => setActiveModal({ type: 'none' })}
+            onClose={() => {
+              if (viewMode === 'puzzle' && outcomeRef.current === 'won') {
+                setActiveModal({ type: 'win' });
+                return;
+              }
+              if (viewMode === 'puzzle' && outcomeRef.current === 'lost') {
+                setActiveModal({ type: 'lost' });
+                return;
+              }
+              setActiveModal({ type: 'none' });
+            }}
           />
         )}
 
@@ -2536,7 +2670,17 @@ export default function App() {
             onStartWeeklyStage={(stage) => launchChallengeLevel({ kind: 'weekly', stage })}
             onStartBonusLevel={(bonus) => launchChallengeLevel({ kind: 'bonus', bonus })}
             onClaimMilestone={handleClaimMilestone}
-            onClose={() => setActiveModal({ type: 'none' })}
+            onClose={() => {
+              if (viewMode === 'puzzle' && outcomeRef.current === 'won') {
+                setActiveModal({ type: 'win' });
+                return;
+              }
+              if (viewMode === 'puzzle' && outcomeRef.current === 'lost') {
+                setActiveModal({ type: 'lost' });
+                return;
+              }
+              setActiveModal({ type: 'none' });
+            }}
           />
         )}
 
@@ -2609,7 +2753,6 @@ export default function App() {
                   : sessionMode === 'bonus'
                     ? 'bonus'
                     : 'daily';
-              setOutcome('playing');
               setActiveModal({ type: 'challenges', initialTab: tab });
             }}
             level={activeBoardDef}
@@ -2646,7 +2789,6 @@ export default function App() {
                   currentRoomId: currentLevel.roomId,
                 }));
               }
-              setOutcome('playing');
               setActiveModal({ type: 'none' });
               setViewMode('home');
             }}
@@ -2656,7 +2798,6 @@ export default function App() {
                 : launchLevel(activeLevelIdx)
             }
             onOpenMap={() => {
-              setOutcome('playing');
               setActiveModal({ type: 'map' });
             }}
             onNextLevel={() => {
@@ -2677,7 +2818,6 @@ export default function App() {
                   : sessionMode === 'bonus'
                     ? 'bonus'
                     : 'daily';
-              setOutcome('playing');
               setActiveModal({ type: 'challenges', initialTab: tab });
             }}
             level={activeBoardDef}
@@ -2692,7 +2832,6 @@ export default function App() {
                 : launchLevel(activeLevelIdx)
             }
             onOpenMap={() => {
-              setOutcome('playing');
               setActiveModal({ type: 'map' });
             }}
           />
