@@ -111,7 +111,7 @@ test('early levels 1–30 have tighter, engaging move budgets (no trivial 19-mov
 
 test('all 12 mechanic tutorials map cleanly and persist across v7->v8 save migration', () => {
   assert.equal(MECHANIC_GUIDE.length, 12);
-  const expectedIntroLevels = [1, 2, 4, 5, 6, 8, 10, 12, 15, 18, 20, 27];
+  const expectedIntroLevels = [1, 2, 4, 5, 6, 8, 10, 12, 15, 18, 20, 29];
   const seenIds = new Set<string>();
   for (const lvlId of expectedIntroLevels) {
     const mech = getFirstEncounterMechanic(LEVELS[lvlId - 1]);

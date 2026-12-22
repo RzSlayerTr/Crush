@@ -5,6 +5,7 @@ import {
   getMechanicCategoryLabel,
 } from '../game/mechanics';
 import { IntroMechanic, Language } from '../game/types';
+import { GemTileDefs } from './GemTile';
 import { MechanicGlyph } from './MechanicTutorialOverlay';
 
 interface MechanicGuideModalProps {
@@ -32,6 +33,7 @@ export function MechanicGuideModal({
       data-testid="mechanic-guide-modal"
       onClick={onClose}
     >
+      <GemTileDefs />
       <div
         className="w-full max-w-[400px] max-h-[86dvh] flex flex-col rounded-[26px] bg-[#FAF4EA] border-[3px] border-[#4D3627] shadow-[0_18px_42px_rgba(38,24,14,0.45)] overflow-hidden text-[#3F2A1D]"
         onClick={(e) => e.stopPropagation()}

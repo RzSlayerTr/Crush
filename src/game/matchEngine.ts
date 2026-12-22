@@ -1069,11 +1069,437 @@ export function spawnDeliveryCollectible(
   return next;
 }
 
+type TutorialGridLevel = Pick<
+  LevelDef,
+  'rows' | 'cols' | 'numColors' | 'holes' | 'stones' | 'chains' | 'chainSpecs' | 'collectibles'
+> &
+  Partial<
+    Pick<LevelDef, 'introMechanic' | 'crates' | 'frost' | 'ivy' | 'ivySpecs' | 'conveyors' | 'deliveryCols'>
+  >;
+
+interface ForcedTutorialCell {
+  row: number;
+  col: number;
+  color: GemColor;
+  special?: SpecialType;
+}
+
+function tryApplyForcedPattern(
+  baseGrid: (Tile | null)[][],
+  forcedCells: ForcedTutorialCell[],
+  blockedSet: Set<string>,
+  numColors: number,
+  rng: () => number,
+  swapPair: [CellCoord, CellCoord]
+): (Tile | null)[][] | null {
+  const rows = baseGrid.length;
+  const cols = baseGrid[0]?.length ?? 0;
+  const poolSize = Math.max(3, Math.min(numColors, ALL_GEM_COLORS.length));
+  const candidate = cloneGrid(baseGrid);
+  const protectedKeys = new Set<string>();
+
+  for (const fc of forcedCells) {
+    if (fc.row < 0 || fc.row >= rows || fc.col < 0 || fc.col >= cols) return null;
+    if (blockedSet.has(cellKey(fc.row, fc.col))) return null;
+    const existing = candidate[fc.row]?.[fc.col];
+    if (!existing || existing.isCollectible) return null;
+    candidate[fc.row][fc.col] = {
+      ...existing,
+      color: fc.color,
+      special: fc.special ?? 'none',
+    };
+    protectedKeys.add(cellKey(fc.row, fc.col));
+  }
+
+  // Repair any accidental initial matches on non-protected neighbors
+  for (let pass = 0; pass < 20; pass++) {
+    const groups = findMatches(candidate);
+    if (groups.length === 0) break;
+    let repairedAny = false;
+
+    for (const g of groups) {
+      const mutable = g.cells.find((pt) => {
+        const k = cellKey(pt.row, pt.col);
+        const t = candidate[pt.row]?.[pt.col];
+        return !protectedKeys.has(k) && t && !t.isCollectible && t.special !== 'rainbow';
+      });
+      if (!mutable) return null;
+
+      const t = candidate[mutable.row][mutable.col]!;
+      const startOffset = Math.floor(rng() * poolSize);
+      let picked: GemColor | null = null;
+      for (let i = 0; i < poolSize; i++) {
+        const candColor = ALL_GEM_COLORS[(startOffset + i) % poolSize];
+        if (candColor === t.color) continue;
+        // Avoid matching immediate left/right/up/down neighbors of the same color
+        const left1 = candidate[mutable.row]?.[mutable.col - 1]?.color;
+        const left2 = candidate[mutable.row]?.[mutable.col - 2]?.color;
+        const right1 = candidate[mutable.row]?.[mutable.col + 1]?.color;
+        const right2 = candidate[mutable.row]?.[mutable.col + 2]?.color;
+        const up1 = candidate[mutable.row - 1]?.[mutable.col]?.color;
+        const up2 = candidate[mutable.row - 2]?.[mutable.col]?.color;
+        const down1 = candidate[mutable.row + 1]?.[mutable.col]?.color;
+        const down2 = candidate[mutable.row + 2]?.[mutable.col]?.color;
+
+        const hBad =
+          (left1 === candColor && left2 === candColor) ||
+          (right1 === candColor && right2 === candColor) ||
+          (left1 === candColor && right1 === candColor);
+        const vBad =
+          (up1 === candColor && up2 === candColor) ||
+          (down1 === candColor && down2 === candColor) ||
+          (up1 === candColor && down1 === candColor);
+
+        if (!hBad && !vBad) {
+          picked = candColor;
+          break;
+        }
+      }
+      candidate[mutable.row][mutable.col] = {
+        ...t,
+        color: picked ?? ALL_GEM_COLORS[(ALL_GEM_COLORS.indexOf(t.color) + 1) % poolSize],
+      };
+      repairedAny = true;
+    }
+    if (!repairedAny) break;
+  }
+
+  if (findMatches(candidate).length > 0) return null;
+  if (!canSwapCells(candidate, blockedSet, swapPair[0], swapPair[1])) return null;
+  return candidate;
+}
+
+function applyTutorialBoardSetup(
+  grid: (Tile | null)[][],
+  level: TutorialGridLevel,
+  blockedSet: Set<string>,
+  rng: () => number
+): (Tile | null)[][] {
+  const mech = level.introMechanic;
+  if (!mech || mech === 'boss_pulse') return grid;
+
+  const rows = level.rows;
+  const cols = level.cols;
+  const numColors = Math.max(3, Math.min(level.numColors, ALL_GEM_COLORS.length));
+  const crateSet = new Set((level.crates ?? []).map((c) => cellKey(c.row, c.col)));
+
+  const colorA: GemColor = ALL_GEM_COLORS[0]; // sapphire
+  const colorB: GemColor = ALL_GEM_COLORS[1]; // ruby
+  const colorC: GemColor = ALL_GEM_COLORS[2]; // emerald
+  const colorD: GemColor = ALL_GEM_COLORS[Math.min(3, numColors - 1)]; // amber
+
+  const isClean = (r: number, c: number, allowCrate = false): boolean => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+    const k = cellKey(r, c);
+    if (blockedSet.has(k)) return false;
+    if (!allowCrate && crateSet.has(k)) return false;
+    const t = grid[r]?.[c];
+    if (!t || t.isCollectible || (t.chainHp ?? 0) > 0) return false;
+    return true;
+  };
+
+  // Helper to build a clean 1-swap horizontal or vertical 3-match passing through `target`
+  const tryOneSwapMatchAt = (target: CellCoord): (Tile | null)[][] | null => {
+    // 1) Horizontal line [r, cStart .. cStart+2] containing `target`, swapping the rightmost or leftmost cell vertically
+    for (const cStart of [target.col - 2, target.col - 1, target.col]) {
+      const r = target.row;
+      if (cStart < 0 || cStart + 2 >= cols) continue;
+      if (!isClean(r, cStart) || !isClean(r, cStart + 1) || !isClean(r, cStart + 2)) continue;
+      for (const swapIdx of [0, 2]) {
+        const sc = cStart + swapIdx;
+        if (sc === target.col) continue;
+        for (const dr of [-1, 1]) {
+          const sr = r + dr;
+          if (!isClean(sr, sc)) continue;
+          const forced: ForcedTutorialCell[] = [];
+          for (let i = 0; i < 3; i++) {
+            forced.push({ row: r, col: cStart + i, color: i === swapIdx ? colorB : colorA });
+          }
+          forced.push({ row: sr, col: sc, color: colorA });
+          // Guard horizontal flanks so it stays strictly a 3-match
+          if (isClean(r, cStart - 1)) forced.push({ row: r, col: cStart - 1, color: colorC });
+          if (isClean(r, cStart + 3)) forced.push({ row: r, col: cStart + 3, color: colorD });
+
+          const built = tryApplyForcedPattern(
+            grid,
+            forced,
+            blockedSet,
+            numColors,
+            rng,
+            [{ row: sr, col: sc }, { row: r, col: sc }]
+          );
+          if (built) return built;
+        }
+      }
+    }
+
+    // 2) Vertical line [rStart .. rStart+2, c] containing `target`, swapping top or bottom cell horizontally
+    for (const rStart of [target.row - 2, target.row - 1, target.row]) {
+      const c = target.col;
+      if (rStart < 0 || rStart + 2 >= rows) continue;
+      if (!isClean(rStart, c) || !isClean(rStart + 1, c) || !isClean(rStart + 2, c)) continue;
+      for (const swapIdx of [0, 2]) {
+        const sr = rStart + swapIdx;
+        if (sr === target.row) continue;
+        for (const dc of [-1, 1]) {
+          const sc = c + dc;
+          if (!isClean(sr, sc)) continue;
+          const forced: ForcedTutorialCell[] = [];
+          for (let i = 0; i < 3; i++) {
+            forced.push({ row: rStart + i, col: c, color: i === swapIdx ? colorB : colorA });
+          }
+          forced.push({ row: sr, col: sc, color: colorA });
+          if (isClean(rStart - 1, c)) forced.push({ row: rStart - 1, col: c, color: colorC });
+          if (isClean(rStart + 3, c)) forced.push({ row: rStart + 3, col: c, color: colorD });
+
+          const built = tryApplyForcedPattern(
+            grid,
+            forced,
+            blockedSet,
+            numColors,
+            rng,
+            [{ row: sr, col: sc }, { row: sr, col: c }]
+          );
+          if (built) return built;
+        }
+      }
+    }
+    return null;
+  };
+
+  if (mech === 'crates') {
+    for (const cr of level.crates ?? []) {
+      const adj = [
+        { row: cr.row - 1, col: cr.col },
+        { row: cr.row + 1, col: cr.col },
+        { row: cr.row, col: cr.col - 1 },
+        { row: cr.row, col: cr.col + 1 },
+      ];
+      for (const pt of adj) {
+        const res = tryOneSwapMatchAt(pt);
+        if (res) return res;
+      }
+    }
+  } else if (mech === 'stones') {
+    for (const st of level.stones ?? []) {
+      const adj = [
+        { row: st.row - 1, col: st.col },
+        { row: st.row + 1, col: st.col },
+        { row: st.row, col: st.col - 1 },
+        { row: st.row, col: st.col + 1 },
+      ];
+      for (const pt of adj) {
+        const res = tryOneSwapMatchAt(pt);
+        if (res) return res;
+      }
+    }
+  } else if (mech === 'lines') {
+    // 1-swap 4-in-a-row horizontal line producing line_h
+    const rowOrder = [2, 1, 4, 3, 5, 0];
+    for (const r of rowOrder) {
+      if (r < 0 || r >= rows) continue;
+      for (let c0 = 0; c0 <= cols - 4; c0++) {
+        if (![0, 1, 2, 3].every((dc) => isClean(r, c0 + dc))) continue;
+        for (const swapOff of [1, 2]) {
+          const sc = c0 + swapOff;
+          for (const dr of [-1, 1]) {
+            const sr = r + dr;
+            if (!isClean(sr, sc)) continue;
+            const forced: ForcedTutorialCell[] = [
+              { row: r, col: c0, color: colorC },
+              { row: r, col: c0 + 1, color: colorC },
+              { row: r, col: c0 + 2, color: colorC },
+              { row: r, col: c0 + 3, color: colorC },
+            ];
+            forced[swapOff] = { row: r, col: sc, color: colorB };
+            forced.push({ row: sr, col: sc, color: colorC });
+            if (isClean(r, c0 - 1)) forced.push({ row: r, col: c0 - 1, color: colorD });
+            if (isClean(r, c0 + 4)) forced.push({ row: r, col: c0 + 4, color: colorA });
+            const oppR = r - dr;
+            if (isClean(oppR, sc)) forced.push({ row: oppR, col: sc, color: colorD });
+
+            const built = tryApplyForcedPattern(
+              grid,
+              forced,
+              blockedSet,
+              numColors,
+              rng,
+              [{ row: sr, col: sc }, { row: r, col: sc }]
+            );
+            if (built) return built;
+          }
+        }
+      }
+    }
+  } else if (mech === 'bomb') {
+    // 1-swap T-shape 5-tile match producing a 3x3 Decor Bomb
+    for (let r = 1; r < rows - 2; r++) {
+      for (let c = 1; c < cols - 1; c++) {
+        if (
+          isClean(r, c - 1) &&
+          isClean(r, c) &&
+          isClean(r, c + 1) &&
+          isClean(r + 1, c) &&
+          isClean(r + 2, c) &&
+          isClean(r - 1, c)
+        ) {
+          const forced: ForcedTutorialCell[] = [
+            { row: r, col: c - 1, color: colorD },
+            { row: r, col: c, color: colorB },
+            { row: r, col: c + 1, color: colorD },
+            { row: r + 1, col: c, color: colorD },
+            { row: r + 2, col: c, color: colorD },
+            { row: r - 1, col: c, color: colorD },
+          ];
+          if (isClean(r, c - 2)) forced.push({ row: r, col: c - 2, color: colorA });
+          if (isClean(r, c + 2)) forced.push({ row: r, col: c + 2, color: colorC });
+          if (isClean(r + 3, c)) forced.push({ row: r + 3, col: c, color: colorA });
+
+          const built = tryApplyForcedPattern(
+            grid,
+            forced,
+            blockedSet,
+            numColors,
+            rng,
+            [{ row: r - 1, col: c }, { row: r, col: c }]
+          );
+          if (built) return built;
+        }
+      }
+    }
+  } else if (mech === 'chains') {
+    const chainCoords: CellCoord[] = [
+      ...(level.chains ?? []),
+      ...(level.chainSpecs ?? []).map((s) => ({ row: s.row, col: s.col })),
+    ];
+    for (const ch of chainCoords) {
+      if (blockedSet.has(cellKey(ch.row, ch.col))) continue;
+      const chTile = grid[ch.row]?.[ch.col];
+      if (!chTile || (chTile.chainHp ?? 0) <= 0) continue;
+      // Try horizontal 3-match anchored at chained tile (chained tile stays put, other cell swaps in)
+      for (const cStart of [ch.col, ch.col - 1, ch.col - 2]) {
+        if (cStart < 0 || cStart + 2 >= cols) continue;
+        const othersOk = [0, 1, 2].every(
+          (i) => cStart + i === ch.col || isClean(ch.row, cStart + i)
+        );
+        if (!othersOk) continue;
+        for (let i = 0; i < 3; i++) {
+          const sc = cStart + i;
+          if (sc === ch.col) continue;
+          for (const dr of [-1, 1]) {
+            const sr = ch.row + dr;
+            if (!isClean(sr, sc)) continue;
+            const forced: ForcedTutorialCell[] = [];
+            for (let j = 0; j < 3; j++) {
+              forced.push({
+                row: ch.row,
+                col: cStart + j,
+                color: cStart + j === sc ? colorB : colorC,
+              });
+            }
+            forced.push({ row: sr, col: sc, color: colorC });
+            if (isClean(ch.row, cStart - 1)) forced.push({ row: ch.row, col: cStart - 1, color: colorA });
+            if (isClean(ch.row, cStart + 3)) forced.push({ row: ch.row, col: cStart + 3, color: colorD });
+            const built = tryApplyForcedPattern(
+              grid,
+              forced,
+              blockedSet,
+              numColors,
+              rng,
+              [{ row: sr, col: sc }, { row: ch.row, col: sc }]
+            );
+            if (built) return built;
+          }
+        }
+      }
+    }
+  } else if (mech === 'special_combo') {
+    const preferredPairs: Array<[CellCoord, CellCoord]> = [
+      [{ row: Math.floor(rows / 2), col: 1 }, { row: Math.floor(rows / 2), col: 2 }],
+      [{ row: 2, col: 2 }, { row: 2, col: 3 }],
+    ];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        preferredPairs.push([{ row: r, col: c }, { row: r, col: c + 1 }]);
+      }
+    }
+    for (const [p1, p2] of preferredPairs) {
+      if (!isClean(p1.row, p1.col) || !isClean(p2.row, p2.col)) continue;
+      const built = tryApplyForcedPattern(
+        grid,
+        [
+          { row: p1.row, col: p1.col, color: colorA, special: 'line_h' },
+          { row: p2.row, col: p2.col, color: colorD, special: 'bomb' },
+        ],
+        blockedSet,
+        numColors,
+        rng,
+        [p1, p2]
+      );
+      if (built) return built;
+    }
+  } else if (mech === 'rainbow') {
+    const preferred: Array<[CellCoord, CellCoord]> = [
+      [{ row: Math.floor(rows / 2), col: Math.floor(cols / 2) }, { row: Math.floor(rows / 2), col: Math.floor(cols / 2) - 1 }],
+      [{ row: Math.floor(rows / 2), col: Math.floor(cols / 2) }, { row: Math.floor(rows / 2), col: Math.floor(cols / 2) + 1 }],
+    ];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        preferred.push([{ row: r, col: c }, { row: r, col: c + 1 }]);
+      }
+    }
+    for (const [p1, p2] of preferred) {
+      if (!isClean(p1.row, p1.col) || !isClean(p2.row, p2.col)) continue;
+      const built = tryApplyForcedPattern(
+        grid,
+        [
+          { row: p1.row, col: p1.col, color: colorB, special: 'rainbow' },
+          { row: p2.row, col: p2.col, color: colorB, special: 'none' },
+        ],
+        blockedSet,
+        numColors,
+        rng,
+        [p1, p2]
+      );
+      if (built) return built;
+    }
+  } else if (mech === 'frost') {
+    for (const f of level.frost ?? []) {
+      const res = tryOneSwapMatchAt({ row: f.row, col: f.col });
+      if (res) return res;
+    }
+  } else if (mech === 'ivy') {
+    const ivies: CellCoord[] = [
+      ...(level.ivy ?? []),
+      ...(level.ivySpecs ?? []).map((s) => ({ row: s.row, col: s.col })),
+    ];
+    for (const iv of ivies) {
+      const res = tryOneSwapMatchAt({ row: iv.row, col: iv.col });
+      if (res) return res;
+    }
+  } else if (mech === 'delivery') {
+    for (const colItem of level.collectibles ?? []) {
+      for (let r = colItem.row + 1; r < rows; r++) {
+        if (!isClean(r, colItem.col)) continue;
+        const res = tryOneSwapMatchAt({ row: r, col: colItem.col });
+        if (res) return res;
+      }
+    }
+  } else if (mech === 'conveyor') {
+    for (const conv of level.conveyors ?? []) {
+      for (let c = 1; c < cols - 1; c++) {
+        if (!isClean(conv.row, c)) continue;
+        const res = tryOneSwapMatchAt({ row: conv.row, col: c });
+        if (res) return res;
+      }
+    }
+  }
+
+  return grid;
+}
+
 export function createInitialGrid(
-  level: Pick<
-    LevelDef,
-    'rows' | 'cols' | 'numColors' | 'holes' | 'stones' | 'chains' | 'chainSpecs' | 'collectibles'
-  >,
+  level: TutorialGridLevel,
   rng: () => number = Math.random
 ): (Tile | null)[][] {
   const { rows, cols, numColors } = level;
@@ -1138,11 +1564,16 @@ export function createInitialGrid(
     }
 
     if (findMatches(grid).length === 0 && findValidMove(grid, blockedSet) !== null) {
-      return grid;
+      return applyTutorialBoardSetup(grid, level, blockedSet, rng);
     }
   }
 
-  return createSimpleNoMatchGrid(rows, cols, numColors, blockedSet, chainHpMap, collectibleSet);
+  return applyTutorialBoardSetup(
+    createSimpleNoMatchGrid(rows, cols, numColors, blockedSet, chainHpMap, collectibleSet),
+    level,
+    blockedSet,
+    rng
+  );
 }
 
 function createSimpleNoMatchGrid(

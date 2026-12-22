@@ -76,7 +76,13 @@ import {
 import { MOTION_DURATIONS } from './game/motion';
 import { canClaimLoginToday, claimDailyLoginReward } from './game/loginCalendar';
 import { getBossSignature, getMovesUntilNextBossPulse } from './game/bossMechanics';
-import { getFirstEncounterMechanic } from './game/mechanics';
+import {
+  TutorialActionGoal,
+  getFirstEncounterMechanic,
+  getMechanicEntry,
+  logTutorialValidationFailure,
+  validateTutorialAgainstBoard,
+} from './game/mechanics';
 import {
   StarMilestoneDef,
   countTotalCampaignStars,
@@ -131,10 +137,13 @@ import {
   ShopModal,
 } from './components/Modals';
 import { LazyBoundary } from './components/LazyBoundary';
-import { PuzzleBoard, WaveStatsDelta } from './components/PuzzleBoard';
+import { PuzzleBoard, TutorialBoardEvent, WaveStatsDelta } from './components/PuzzleBoard';
 import { TitleScreen } from './components/TitleScreen';
 import { VerticalStarMeter } from './components/VerticalStarMeter';
-import { MechanicTutorialOverlay } from './components/MechanicTutorialOverlay';
+import {
+  MechanicTutorialOverlay,
+  TutorialCoachPhase,
+} from './components/MechanicTutorialOverlay';
 import { MechanicGuideModal } from './components/MechanicGuideModal';
 
 const BeforeAfterModal = lazy(() =>
@@ -235,27 +244,40 @@ export default function App() {
 
   const currentHouse = HOUSES[Math.max(0, Math.min(activeHouseIdx, HOUSES.length - 1))];
   const [activeTutorialId, setActiveTutorialId] = useState<IntroMechanic | null>(null);
+  const [tutorialPhase, setTutorialPhase] = useState<TutorialCoachPhase>('explain');
+  const [successDockContext, setSuccessDockContext] = useState<{
+    targetCells: { row: number; col: number }[];
+    focusTarget: 'board' | 'boss_banner';
+  }>({ targetCells: [], focusTarget: 'board' });
   const [showMechanicGuide, setShowMechanicGuide] = useState(false);
+  const evaluatedTutorialSessionRef = useRef<string | null>(null);
+  const tutorialSuccessTimerRef = useRef<number | null>(null);
 
-  // Trigger first-encounter tutorial once per mechanic in campaign play (persisted in localStorage)
-  useEffect(() => {
-    if (screen !== 'playing' || viewMode !== 'puzzle' || sessionMode !== 'normal') return;
-    const mech = getFirstEncounterMechanic(activeBoardDef);
-    if (!mech) return;
-    if (progress.completedTutorials.includes(mech)) return;
-    if (activeTutorialId === mech) return;
-    const timer = window.setTimeout(() => {
-      setActiveTutorialId(mech);
-    }, 280);
-    return () => window.clearTimeout(timer);
-  }, [screen, viewMode, sessionMode, activeBoardDef, progress.completedTutorials, activeTutorialId]);
+  const clearTutorialTimers = useCallback(() => {
+    if (tutorialSuccessTimerRef.current !== null) {
+      window.clearTimeout(tutorialSuccessTimerRef.current);
+      tutorialSuccessTimerRef.current = null;
+    }
+  }, []);
+
+  const resetTutorialState = useCallback(() => {
+    clearTutorialTimers();
+    evaluatedTutorialSessionRef.current = null;
+    setActiveTutorialId(null);
+    setTutorialPhase('explain');
+    setSuccessDockContext({ targetCells: [], focusTarget: 'board' });
+  }, [clearTutorialTimers]);
 
   const dismissTutorial = useCallback(() => {
-    if (!activeTutorialId) return;
+    clearTutorialTimers();
     const idToMark = activeTutorialId;
     setActiveTutorialId(null);
-    setProgress((prev) => markTutorialCompleted(prev, idToMark));
-  }, [activeTutorialId]);
+    setTutorialPhase('explain');
+    setSuccessDockContext({ targetCells: [], focusTarget: 'board' });
+    if (idToMark) {
+      setProgress((prev) => markTutorialCompleted(prev, idToMark));
+    }
+  }, [activeTutorialId, clearTutorialTimers]);
   const currentRoom = currentHouse.roomIds.includes(activeRoomId)
     ? getRoomById(activeRoomId)
     : getRoomById(currentHouse.roomIds[0]);
@@ -418,6 +440,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (timeBannerTimerRef.current !== null) window.clearTimeout(timeBannerTimerRef.current);
+      if (tutorialSuccessTimerRef.current !== null) window.clearTimeout(tutorialSuccessTimerRef.current);
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
       gameAudio.stopMusic();
@@ -574,6 +597,7 @@ export default function App() {
     setDiscoveredThisLevel([]);
     outcomeRef.current = 'playing';
     setOutcome('playing');
+    resetTutorialState();
     setHammerActive(false);
     setPaintbrushActive(false);
     setActiveModal({ type: 'none' });
@@ -583,7 +607,7 @@ export default function App() {
     sessionModeRef.current = 'endless';
     setSessionMode('endless');
     setProgress((prev) => recordEndlessRunStart({ ...prev, preferredMode: 'endless' }));
-  }, [endlessBoardDef]);
+  }, [endlessBoardDef, resetTutorialState]);
 
   const launchLevel = useCallback(
     (idx: number, modeOverride?: GameMode) => {
@@ -641,6 +665,7 @@ export default function App() {
       setDiscoveredThisLevel([]);
       outcomeRef.current = 'playing';
       setOutcome('playing');
+      resetTutorialState();
       setHammerActive(false);
       setPaintbrushActive(false);
       setActiveModal({ type: 'none' });
@@ -653,7 +678,7 @@ export default function App() {
         gameAudio.playBossFanfare();
       }
     },
-    [launchEndlessRun]
+    [launchEndlessRun, resetTutorialState]
   );
 
   const launchChallengeLevel = useCallback((spec: ChallengeSpec) => {
@@ -704,6 +729,7 @@ export default function App() {
     setDiscoveredThisLevel([]);
     outcomeRef.current = 'playing';
     setOutcome('playing');
+    resetTutorialState();
     setHammerActive(false);
     setPaintbrushActive(false);
     setActiveModal({ type: 'none' });
@@ -714,7 +740,7 @@ export default function App() {
     } else {
       gameAudio.playUiToggle();
     }
-  }, []);
+  }, [resetTutorialState]);
 
   const handleClaimMilestone = useCallback(
     (milestone: StarMilestoneDef) => {
@@ -1042,10 +1068,10 @@ export default function App() {
         return;
       }
       if (e.key === 'Escape') {
-        if (activeTutorialId) {
-          dismissTutorial();
-        } else if (showMechanicGuide) {
+        if (showMechanicGuide) {
           setShowMechanicGuide(false);
+        } else if (activeTutorialId) {
+          dismissTutorial();
         } else if (photoMode) {
           setPhotoMode(false);
         } else if (surfaceDrawerOpen) {
@@ -1623,6 +1649,7 @@ export default function App() {
     movesLeftRef.current = lvl0.moves;
     outcomeRef.current = 'playing';
     setOutcome('playing');
+    resetTutorialState();
     setHammerActive(false);
     setPaintbrushActive(false);
     setSelectedSlot(null);
@@ -1631,7 +1658,169 @@ export default function App() {
     setActiveModal({ type: 'none' });
     setViewMode('puzzle');
     showToast(t.progressReset);
-  }, [lang, showToast, t.progressReset]);
+  }, [lang, resetTutorialState, showToast, t.progressReset]);
+
+  // Strict board-validated tutorial trigger for first-encounter campaign mechanics
+  useEffect(() => {
+    if (
+      screen !== 'playing' ||
+      viewMode !== 'puzzle' ||
+      sessionMode !== 'normal' ||
+      outcome !== 'playing' ||
+      activeModal.type !== 'none' ||
+      showMechanicGuide ||
+      boardBusy
+    ) {
+      return;
+    }
+    const mech = getFirstEncounterMechanic(activeBoardDef);
+    if (!mech) return;
+    if (progress.completedTutorials.includes(mech)) return;
+    if (activeTutorialId === mech) return;
+
+    const evalKey = `${levelSessionId}:${activeBoardDef.id}:${mech}`;
+    if (evaluatedTutorialSessionRef.current === evalKey) return;
+
+    const timer = window.setTimeout(() => {
+      const res = validateTutorialAgainstBoard(mech, {
+        level: activeBoardDef,
+        grid,
+        crates,
+        stones,
+        frostGrid,
+        ivyGrid,
+        bossSignature: getBossSignature(activeBoardDef),
+      });
+      evaluatedTutorialSessionRef.current = evalKey;
+      if (!res.valid) {
+        logTutorialValidationFailure(mech, activeBoardDef.id, res.reason ?? 'Validation failed');
+        setActiveTutorialId(null);
+        return;
+      }
+      setTutorialPhase('explain');
+      setActiveTutorialId(mech);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [
+    screen,
+    viewMode,
+    sessionMode,
+    outcome,
+    activeModal.type,
+    showMechanicGuide,
+    boardBusy,
+    activeBoardDef,
+    progress.completedTutorials,
+    activeTutorialId,
+    levelSessionId,
+    grid,
+    crates,
+    stones,
+    frostGrid,
+    ivyGrid,
+  ]);
+
+  // Live-validated tutorial target cells & suggested swap derived synchronously via useMemo
+  const tutorialValidation = useMemo(() => {
+    if (!activeTutorialId || tutorialPhase === 'success') return null;
+    return validateTutorialAgainstBoard(activeTutorialId, {
+      level: activeBoardDef,
+      grid,
+      crates,
+      stones,
+      frostGrid,
+      ivyGrid,
+      bossSignature: sessionMode === 'normal' ? getBossSignature(activeBoardDef) : null,
+    });
+  }, [
+    activeTutorialId,
+    tutorialPhase,
+    activeBoardDef,
+    sessionMode,
+    grid,
+    crates,
+    stones,
+    frostGrid,
+    ivyGrid,
+  ]);
+
+  // If the board ever loses the taught mechanic after animations settle, clear gracefully
+  useEffect(() => {
+    if (!activeTutorialId || tutorialPhase === 'success' || boardBusy) return;
+    if (!tutorialValidation || tutorialValidation.valid) return;
+    const failedId = activeTutorialId;
+    const reason = tutorialValidation.reason ?? 'Mechanic no longer accessible on board';
+    const timer = window.setTimeout(() => {
+      logTutorialValidationFailure(failedId, activeBoardDef.id, reason);
+      setActiveTutorialId(null);
+      setTutorialPhase('explain');
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTutorialId, tutorialPhase, boardBusy, tutorialValidation, activeBoardDef.id]);
+
+  const handleTutorialEvent = useCallback(
+    (ev: TutorialBoardEvent) => {
+      if (!activeTutorialId || tutorialPhase === 'success') return;
+      const entry = getMechanicEntry(activeTutorialId);
+      const goal: TutorialActionGoal = entry.actionGoal;
+      let matched = false;
+      switch (goal) {
+        case 'crate_hit':
+          matched = (ev.cratesDamaged ?? 0) > 0 || (ev.cratesOpened ?? 0) > 0;
+          break;
+        case 'line_created_or_fired':
+          matched = (ev.linesCreated ?? 0) > 0 || (ev.beamsFired ?? 0) > 0;
+          break;
+        case 'bomb_created_or_fired':
+          matched = (ev.bombsCreated ?? 0) > 0 || (ev.bombsFired ?? 0) > 0;
+          break;
+        case 'chain_broken':
+          matched = (ev.chainsBroken ?? 0) > 0;
+          break;
+        case 'stone_hit':
+          matched = (ev.stonesDamaged ?? 0) > 0 || (ev.stonesCleared ?? 0) > 0;
+          break;
+        case 'special_combo':
+          matched = Boolean(ev.specialComboTriggered);
+          break;
+        case 'rainbow_fired':
+          matched = Boolean(ev.rainbowTriggered) || (ev.rainbowsCreated ?? 0) > 0;
+          break;
+        case 'turn_completed':
+          matched = Boolean(ev.turnSettled);
+          break;
+        case 'frost_hit':
+          matched = (ev.frostDamaged ?? 0) > 0 || (ev.frostCleared ?? 0) > 0;
+          break;
+        case 'ivy_hit':
+          matched = (ev.ivyDamaged ?? 0) > 0 || (ev.ivyCleared ?? 0) > 0;
+          break;
+        case 'delivery_moved':
+          matched = (ev.deliveriesMoved ?? 0) > 0 || (ev.deliveriesCompleted ?? 0) > 0;
+          break;
+        case 'conveyor_shifted':
+          matched = Boolean(ev.conveyorShifted);
+          break;
+      }
+      if (!matched) return;
+
+      const completedId = activeTutorialId;
+      clearTutorialTimers();
+      setSuccessDockContext({
+        targetCells: tutorialValidation?.targetCells ?? [],
+        focusTarget: tutorialValidation?.focusTarget ?? 'board',
+      });
+      setProgress((prev) => markTutorialCompleted(prev, completedId));
+      setTutorialPhase('success');
+      tutorialSuccessTimerRef.current = window.setTimeout(() => {
+        setActiveTutorialId(null);
+        setTutorialPhase('explain');
+        setSuccessDockContext({ targetCells: [], focusTarget: 'board' });
+        tutorialSuccessTimerRef.current = null;
+      }, 2400);
+    },
+    [activeTutorialId, tutorialPhase, clearTutorialTimers, tutorialValidation]
+  );
 
   const hasSavedProgress =
     activeModeProgress.completedLevels.length > 0 ||
@@ -2060,7 +2249,11 @@ export default function App() {
                           <div className="flex items-center gap-1 mt-1">
                             <span
                               data-testid="boss-pulse-badge"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-display font-black tabular-nums"
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-display font-black tabular-nums transition-shadow ${
+                                activeTutorialId === 'boss_pulse' && tutorialPhase !== 'success'
+                                  ? 'ring-2 ring-[#FFD452] shadow-[0_0_0_3px_rgba(255,212,82,0.35)] anim-tutorial-spotlight'
+                                  : ''
+                              }`}
                               style={{
                                 backgroundColor:
                                   movesUntilBossPulse <= 1
@@ -2311,6 +2504,21 @@ export default function App() {
                       onTurnSettled={handleTurnSettled}
                       bossSignature={activeBossSignature}
                       onTurnCountChange={setTurnsTaken}
+                      tutorialFocus={
+                        activeTutorialId &&
+                        tutorialValidation?.valid &&
+                        activeModal.type === 'none' &&
+                        !showMechanicGuide &&
+                        tutorialPhase !== 'success'
+                          ? {
+                              mechanicId: activeTutorialId,
+                              targetCells: tutorialValidation.targetCells,
+                              suggestedMove: tutorialValidation.suggestedMove,
+                              dimOthers: tutorialPhase === 'explain',
+                            }
+                          : null
+                      }
+                      onTutorialEvent={handleTutorialEvent}
                     />
                   </div>
 
@@ -3087,13 +3295,31 @@ export default function App() {
           />
         )}
 
-        {activeTutorialId && activeModal.type === 'none' && !showMechanicGuide && (
-          <MechanicTutorialOverlay
-            lang={lang}
-            mechanicId={activeTutorialId}
-            onDismiss={dismissTutorial}
-          />
-        )}
+        {activeTutorialId &&
+          (tutorialPhase === 'success' || tutorialValidation?.valid) &&
+          activeModal.type === 'none' &&
+          !showMechanicGuide && (
+            <MechanicTutorialOverlay
+              lang={lang}
+              mechanicId={activeTutorialId}
+              phase={tutorialPhase}
+              targetCells={
+                tutorialPhase === 'success'
+                  ? successDockContext.targetCells
+                  : tutorialValidation?.targetCells ?? []
+              }
+              suggestedMove={tutorialValidation?.suggestedMove}
+              boardRows={activeBoardDef.rows}
+              focusTarget={
+                tutorialPhase === 'success'
+                  ? successDockContext.focusTarget
+                  : tutorialValidation?.focusTarget ?? 'board'
+              }
+              onStartPractice={() => setTutorialPhase('practice')}
+              onSkip={dismissTutorial}
+              onComplete={dismissTutorial}
+            />
+          )}
 
         {showMechanicGuide && (
           <MechanicGuideModal

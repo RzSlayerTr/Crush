@@ -45,6 +45,7 @@ import {
   ElementType,
   ElementalFusionResult,
   GemColor,
+  IntroMechanic,
   Language,
   LevelDef,
   SpecialType,
@@ -62,6 +63,29 @@ import {
   computeFallDropDuration,
   computeTileStaggerMs,
 } from '../game/motion';
+
+export interface TutorialBoardEvent {
+  cratesOpened?: number;
+  cratesDamaged?: number;
+  stonesCleared?: number;
+  stonesDamaged?: number;
+  chainsBroken?: number;
+  frostDamaged?: number;
+  frostCleared?: number;
+  ivyDamaged?: number;
+  ivyCleared?: number;
+  linesCreated?: number;
+  bombsCreated?: number;
+  rainbowsCreated?: number;
+  beamsFired?: number;
+  bombsFired?: number;
+  specialComboTriggered?: boolean;
+  rainbowTriggered?: boolean;
+  deliveriesMoved?: number;
+  deliveriesCompleted?: number;
+  conveyorShifted?: boolean;
+  turnSettled?: boolean;
+}
 
 export interface WaveStatsDelta {
   matchesMade?: number;
@@ -149,6 +173,13 @@ interface PuzzleBoardProps {
   bossSignature?: BossSignatureDef | null;
   onTurnCountChange?: (turnsTaken: number) => void;
   onBossPulse?: (kind: 'frost' | 'chain' | 'double_chain' | 'ivy', coord: CellCoord) => void;
+  tutorialFocus?: {
+    mechanicId: IntroMechanic;
+    targetCells: CellCoord[];
+    suggestedMove?: [CellCoord, CellCoord];
+    dimOthers?: boolean;
+  } | null;
+  onTutorialEvent?: (event: TutorialBoardEvent) => void;
 }
 
 let fxIdCounter = 1;
@@ -190,6 +221,8 @@ export function PuzzleBoard({
   bossSignature = null,
   onTurnCountChange,
   onBossPulse,
+  tutorialFocus = null,
+  onTutorialEvent,
 }: PuzzleBoardProps) {
   const t = getT(lang);
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -506,10 +539,14 @@ export function PuzzleBoard({
       nextFrost: number[][];
       nextIvy: number[][];
       openedCount: number;
+      cratesDamagedCount: number;
       stonesClearedCount: number;
+      stonesDamagedCount: number;
       chainsBrokenCount: number;
       frostClearedCount: number;
+      frostDamagedCount: number;
       ivyClearedCount: number;
+      ivyDamagedCount: number;
     } => {
       let chainsBrokenCount = 0;
       for (const k of Array.from(clearedKeys)) {
@@ -520,8 +557,8 @@ export function PuzzleBoard({
           tile.chainHp = nextChainHp;
           gameAudio.playChainBreak();
           spawnParticlesForCells(new Set([k]), '#E8DFD2');
+          chainsBrokenCount++;
           if (nextChainHp === 0) {
-            chainsBrokenCount++;
             spawnFloatingText({ row, col }, t.unlockedToast, '#7A5838');
           } else {
             spawnFloatingText({ row, col }, t.crackToast, '#7A5838');
@@ -533,7 +570,8 @@ export function PuzzleBoard({
       }
 
       const frostRes = applyFrostDamage(workingFrost, clearedKeys, bonusDamageKeys);
-      if (frostRes.crackedCoords.length > 0 || frostRes.clearedCoords.length > 0) {
+      const frostDamagedCount = frostRes.crackedCoords.length + frostRes.clearedCoords.length;
+      if (frostDamagedCount > 0) {
         gameAudio.playFrostCrack();
         const frostKeys = new Set(
           [...frostRes.crackedCoords, ...frostRes.clearedCoords].map((c) => cellKey(c.row, c.col))
@@ -542,7 +580,8 @@ export function PuzzleBoard({
       }
 
       const ivyRes = applyIvyDamage(workingIvy, clearedKeys, bonusDamageKeys);
-      if (ivyRes.damagedCoords.length > 0 || ivyRes.clearedCoords.length > 0) {
+      const ivyDamagedCount = ivyRes.damagedCoords.length + ivyRes.clearedCoords.length;
+      if (ivyDamagedCount > 0) {
         gameAudio.playIvyClear();
         const ivyKeys = new Set(
           [...ivyRes.damagedCoords, ...ivyRes.clearedCoords].map((c) => cellKey(c.row, c.col))
@@ -555,11 +594,13 @@ export function PuzzleBoard({
 
       const impactedCrateIds = findImpactedCrateIds(workingCrates, clearedKeys);
       let openedCount = 0;
+      let cratesDamagedCount = 0;
       const boardEl = boardRef.current;
       const rect = boardEl?.getBoundingClientRect();
 
       const nextCrates = workingCrates.map((crate) => {
         if (!impactedCrateIds.includes(crate.id) || crate.opened) return crate;
+        cratesDamagedCount++;
         const nextHp = crate.hp - 1;
         if (nextHp <= 0) {
           openedCount++;
@@ -597,8 +638,10 @@ export function PuzzleBoard({
 
       const impactedStoneIds = findImpactedStoneIds(workingStones, clearedKeys);
       let stonesClearedCount = 0;
+      let stonesDamagedCount = 0;
       const nextStones = workingStones.map((stone) => {
         if (!impactedStoneIds.includes(stone.id) || stone.cleared) return stone;
+        stonesDamagedCount++;
         const nextHp = stone.hp - 1;
         gameAudio.playStoneCrack();
         spawnParticlesForCells(new Set([cellKey(stone.row, stone.col)]), '#B5A796');
@@ -616,10 +659,14 @@ export function PuzzleBoard({
         nextFrost: frostRes.nextFrost,
         nextIvy: ivyRes.nextIvy,
         openedCount,
+        cratesDamagedCount,
         stonesClearedCount,
+        stonesDamagedCount,
         chainsBrokenCount,
         frostClearedCount: frostRes.clearedCoords.length,
+        frostDamagedCount,
         ivyClearedCount: ivyRes.clearedCoords.length,
+        ivyDamagedCount,
       };
     },
     [
@@ -731,6 +778,7 @@ export function PuzzleBoard({
             gridRef.current = workingGrid;
             if (delCheck.deliveredCount > 0) {
               onWaveStats?.({ deliveriesCompleted: delCheck.deliveredCount });
+              onTutorialEvent?.({ deliveriesCompleted: delCheck.deliveredCount, deliveriesMoved: delCheck.deliveredCount });
             }
           }
 
@@ -743,6 +791,7 @@ export function PuzzleBoard({
               gameAudio.playConveyor();
               onGridChange(workingGrid);
               gridRef.current = workingGrid;
+              onTutorialEvent?.({ conveyorShifted: true });
               await sleep(MOTION_DURATIONS.conveyorShiftMs);
               if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
               continue;
@@ -963,15 +1012,28 @@ export function PuzzleBoard({
 
         setPoppingKeys(new Set());
         const blocked = buildBlockedSet(holeSet, workingStones);
+        const rowSumBeforeFall = workingGrid.reduce(
+          (acc, rArr, rr) =>
+            acc + rArr.reduce((s, cell, cc) => s + (cell?.isCollectible ? rr * 10 + cc * 0 : 0), 0),
+          0
+        );
         workingGrid = applyGravityAndRefill(workingGrid, level.numColors, Math.random, blocked);
+        const rowSumAfterFall = workingGrid.reduce(
+          (acc, rArr, rr) => acc + rArr.reduce((s, cell) => s + (cell?.isCollectible ? rr * 10 : 0), 0),
+          0
+        );
         const delAfterFall = processDeliveriesAndSpawn(workingGrid, workingStones, blocked);
         workingGrid = delAfterFall.grid;
         totalScoreDelta += delAfterFall.deliveryBonusPts;
 
+        const linesCreated = spawns.filter((s) => s.special === 'line_h' || s.special === 'line_v').length;
+        const bombsCreated = spawns.filter((s) => s.special === 'bomb').length;
+        const rainbowsCreated = spawns.filter((s) => s.special === 'rainbow').length;
+
         onWaveStats?.({
           matchesMade: groups.length,
           bombsTriggered: expanded.bombs.length,
-          rainbowsTriggered: spawns.filter((s) => s.special === 'rainbow').length,
+          rainbowsTriggered: rainbowsCreated,
           frostCleared: haz.frostClearedCount,
           ivyCleared: haz.ivyClearedCount,
           deliveriesCompleted: delAfterFall.deliveredCount,
@@ -980,6 +1042,26 @@ export function PuzzleBoard({
           cratesOpened: haz.openedCount,
           specialsCreated: spawns.length,
           colorCounts,
+        });
+
+        onTutorialEvent?.({
+          cratesOpened: haz.openedCount,
+          cratesDamaged: haz.cratesDamagedCount,
+          stonesCleared: haz.stonesClearedCount,
+          stonesDamaged: haz.stonesDamagedCount,
+          chainsBroken: haz.chainsBrokenCount,
+          frostDamaged: haz.frostDamagedCount,
+          frostCleared: haz.frostClearedCount,
+          ivyDamaged: haz.ivyDamagedCount,
+          ivyCleared: haz.ivyClearedCount,
+          linesCreated,
+          bombsCreated,
+          rainbowsCreated,
+          beamsFired: expanded.beams.length,
+          bombsFired: expanded.bombs.length,
+          deliveriesMoved:
+            rowSumAfterFall > rowSumBeforeFall || delAfterFall.deliveredCount > 0 ? 1 : 0,
+          deliveriesCompleted: delAfterFall.deliveredCount,
         });
 
         let maxFall = 1;
@@ -1082,6 +1164,7 @@ export function PuzzleBoard({
       setBusy(false);
       onStreakChange(matchedThisTurn);
       onTurnSettled(workingCrates, remainingMoves, totalScoreDelta);
+      onTutorialEvent?.({ turnSettled: true });
     },
     [
       applyHazardDamage,
@@ -1109,6 +1192,7 @@ export function PuzzleBoard({
       onStreakChange,
       onTimeBonus,
       onTurnSettled,
+      onTutorialEvent,
       onWaveStats,
       processDeliveriesAndSpawn,
       scheduleTimeout,
@@ -1207,6 +1291,22 @@ export function PuzzleBoard({
           colorCounts,
         });
 
+        onTutorialEvent?.({
+          cratesOpened: haz.openedCount,
+          cratesDamaged: haz.cratesDamagedCount,
+          stonesCleared: haz.stonesClearedCount,
+          stonesDamaged: haz.stonesDamagedCount,
+          chainsBroken: haz.chainsBrokenCount,
+          frostDamaged: haz.frostDamagedCount,
+          frostCleared: haz.frostClearedCount,
+          ivyDamaged: haz.ivyDamagedCount,
+          ivyCleared: haz.ivyClearedCount,
+          beamsFired: expanded.beams.length,
+          bombsFired: expanded.bombs.length,
+          deliveriesMoved: del.deliveredCount > 0 ? 1 : 0,
+          deliveriesCompleted: del.deliveredCount,
+        });
+
         await sleep(225);
         if (!mountedRef.current || myEpoch !== runEpochRef.current) return;
 
@@ -1246,6 +1346,7 @@ export function PuzzleBoard({
       onIvyChange,
       onScoreAdd,
       onStonesChange,
+      onTutorialEvent,
       onWaveStats,
       processDeliveriesAndSpawn,
       runCascadeAndSettle,
@@ -1491,13 +1592,16 @@ export function PuzzleBoard({
           onGridChange(workingGrid);
           gridRef.current = workingGrid;
 
+          const hadRainbowInSwap =
+            currentGrid[a.row]?.[a.col]?.special === 'rainbow' ||
+            currentGrid[b.row]?.[b.col]?.special === 'rainbow';
+          const bothSpecials =
+            (currentGrid[a.row]?.[a.col]?.special ?? 'none') !== 'none' &&
+            (currentGrid[b.row]?.[b.col]?.special ?? 'none') !== 'none';
+
           onWaveStats?.({
             bombsTriggered: specialBlast.bombs.length,
-            rainbowsTriggered:
-              currentGrid[a.row]?.[a.col]?.special === 'rainbow' ||
-              currentGrid[b.row]?.[b.col]?.special === 'rainbow'
-                ? 1
-                : 0,
+            rainbowsTriggered: hadRainbowInSwap ? 1 : 0,
             specialCombos: 1,
             frostCleared: haz.frostClearedCount,
             ivyCleared: haz.ivyClearedCount,
@@ -1506,6 +1610,24 @@ export function PuzzleBoard({
             chainsBroken: haz.chainsBrokenCount,
             cratesOpened: haz.openedCount,
             colorCounts,
+          });
+
+          onTutorialEvent?.({
+            cratesOpened: haz.openedCount,
+            cratesDamaged: haz.cratesDamagedCount,
+            stonesCleared: haz.stonesClearedCount,
+            stonesDamaged: haz.stonesDamagedCount,
+            chainsBroken: haz.chainsBrokenCount,
+            frostDamaged: haz.frostDamagedCount,
+            frostCleared: haz.frostClearedCount,
+            ivyDamaged: haz.ivyDamagedCount,
+            ivyCleared: haz.ivyClearedCount,
+            beamsFired: specialBlast.beams.length,
+            bombsFired: specialBlast.bombs.length,
+            specialComboTriggered: bothSpecials,
+            rainbowTriggered: hadRainbowInSwap,
+            deliveriesMoved: del.deliveredCount > 0 ? 1 : 0,
+            deliveriesCompleted: del.deliveredCount,
           });
 
           await sleep(225);
@@ -1553,6 +1675,7 @@ export function PuzzleBoard({
       onStreakChange,
       onTurnCountChange,
       onTurnSettled,
+      onTutorialEvent,
       onWaveStats,
       processDeliveriesAndSpawn,
       runCascadeAndSettle,
@@ -1657,6 +1780,25 @@ export function PuzzleBoard({
     return map;
   }, [stones]);
 
+  const tutorialTargetSet = useMemo(() => {
+    const set = new Set<string>();
+    if (!tutorialFocus) return set;
+    for (const pt of tutorialFocus.targetCells) set.add(cellKey(pt.row, pt.col));
+    if (tutorialFocus.suggestedMove) {
+      set.add(cellKey(tutorialFocus.suggestedMove[0].row, tutorialFocus.suggestedMove[0].col));
+      set.add(cellKey(tutorialFocus.suggestedMove[1].row, tutorialFocus.suggestedMove[1].col));
+    }
+    return set;
+  }, [tutorialFocus]);
+
+  const tutorialSwapSet = useMemo(() => {
+    const set = new Set<string>();
+    if (!tutorialFocus?.suggestedMove) return set;
+    set.add(cellKey(tutorialFocus.suggestedMove[0].row, tutorialFocus.suggestedMove[0].col));
+    set.add(cellKey(tutorialFocus.suggestedMove[1].row, tutorialFocus.suggestedMove[1].col));
+    return set;
+  }, [tutorialFocus]);
+
   const boardAspect = level.cols / level.rows;
 
   return (
@@ -1666,7 +1808,7 @@ export function PuzzleBoard({
         maxWidth: `min(calc(100% - 12px), 392px, calc((100dvh - 318px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * ${boardAspect.toFixed(3)}))`,
       }}
     >
-      {level.tutorialTip && !hammerActive && !paintbrushActive && (
+      {level.tutorialTip && !hammerActive && !paintbrushActive && !tutorialFocus && (
         <div
           data-testid="tutorial-tip-banner"
           className="mb-1.5 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF8]/95 border-[1.6px] border-[#8D5A36] text-[#4B2B14] text-[10.5px] font-display font-bold shadow-[0_2px_0_rgba(92,61,36,0.22)] text-center leading-snug max-w-[96%]"
@@ -1741,6 +1883,34 @@ export function PuzzleBoard({
             </div>
           ))}
 
+          {/* Interactive Tutorial Suggested-Swap Directional Cue */}
+          {tutorialFocus?.suggestedMove && (() => {
+            const [from, to] = tutorialFocus.suggestedMove;
+            const leftPct = ((from.col + to.col + 1) / (2 * level.cols)) * 100;
+            const topPct = ((from.row + to.row + 1) / (2 * level.rows)) * 100;
+            const dx = to.col - from.col;
+            const dy = to.row - from.row;
+            const angleDeg = dx === 1 ? 0 : dx === -1 ? 180 : dy === 1 ? 90 : -90;
+            return (
+              <div
+                data-testid="tutorial-swap-arrow"
+                aria-hidden="true"
+                className="pointer-events-none absolute z-45 anim-tutorial-arrow flex items-center justify-center w-6 h-6 rounded-full bg-[#FFD452] border-2 border-[#5A3408] text-[#4A2804] shadow-[0_3px_8px_rgba(40,22,8,0.45)]"
+                style={{
+                  left: `${leftPct}%`,
+                  top: `${topPct}%`,
+                  ['--nudge-x' as string]: `${dx * 5}px`,
+                  ['--nudge-y' as string]: `${dy * 5}px`,
+                }}
+              >
+                <ChevronRight
+                  className="w-4 h-4 stroke-[3.2]"
+                  style={{ transform: `rotate(${angleDeg}deg)` }}
+                />
+              </div>
+            );
+          })()}
+
           {grid.map((rowArr, r) =>
             rowArr.map((tile, c) => {
               const key = cellKey(r, c);
@@ -1759,6 +1929,9 @@ export function PuzzleBoard({
               const isPopping = poppingKeys.has(key);
               const isInvalid = invalidKeys.has(key);
               const isHinted = hintKeys.has(key);
+              const isTutorialTarget = tutorialTargetSet.has(key);
+              const isTutorialSwap = tutorialSwapSet.has(key);
+              const isDimmedByTutorial = Boolean(tutorialFocus?.dimOthers && !isTutorialTarget);
               const offset = swapOffset[key];
               const isAltBg = (r + c) % 2 === 0;
               const furn = crate ? getFurnitureById(crate.furnitureId) : undefined;
@@ -1768,6 +1941,8 @@ export function PuzzleBoard({
                   key={`cell-${r}-${c}`}
                   data-frost={frostHp > 0 ? String(frostHp) : undefined}
                   data-ivy={hasIvy ? String(ivyHp) : undefined}
+                  data-tutorial-target={isTutorialTarget ? 'true' : undefined}
+                  data-tutorial-swap={isTutorialSwap ? 'true' : undefined}
                   className="relative rounded-[9px] overflow-visible flex items-center justify-center z-10"
                   style={{
                     background:
@@ -1997,6 +2172,24 @@ export function PuzzleBoard({
                         <Sparkles className="w-2.5 h-2.5" />
                       )}
                     </div>
+                  )}
+
+                  {isDimmedByTutorial && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[9px] bg-[#211309]/48 z-25"
+                    />
+                  )}
+
+                  {isTutorialTarget && (
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute -inset-[2px] rounded-[11px] z-35 anim-tutorial-spotlight ${
+                        isTutorialSwap
+                          ? 'border-[2.5px] border-[#FFD452]'
+                          : 'border-[2px] border-[#FFE89C]/90'
+                      }`}
+                    />
                   )}
                 </div>
               );

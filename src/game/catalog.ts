@@ -2226,10 +2226,6 @@ const HOUSE_LEVEL_BLUEPRINTS: Array<{ houseId: string; levels: LevelBlueprint[] 
         moves: 20,
         numColors: 5,
         starThresholds: [1180, 1980, 2850],
-        chains: [
-          { row: 2, col: 3 },
-          { row: 4, col: 3 },
-        ],
         crates: [
           { furnitureId: 'h1_liv_lamp', row: 3, col: 2, hp: 1 },
           { furnitureId: 'h1_liv_lamp', row: 3, col: 4, hp: 1 },
@@ -2242,6 +2238,10 @@ const HOUSE_LEVEL_BLUEPRINTS: Array<{ houseId: string; levels: LevelBlueprint[] 
         moves: 20,
         numColors: 5,
         starThresholds: [1350, 2200, 3150],
+        chains: [
+          { row: 2, col: 2 },
+          { row: 3, col: 3 },
+        ],
         crates: [
           { furnitureId: 'h1_kit_table', row: 4, col: 2, hp: 1 },
           { furnitureId: 'h1_kit_table', row: 4, col: 4, hp: 1 },
@@ -4304,7 +4304,7 @@ export const LEVELS: LevelDef[] = (() => {
       } else if (levelNumber === 20) {
         introMechanic = 'delivery';
         tutorialTip = MECHANIC_TIPS.delivery;
-      } else if (levelNumber === 27) {
+      } else if (levelNumber === 29) {
         introMechanic = 'conveyor';
         tutorialTip = MECHANIC_TIPS.conveyor;
       }
@@ -4322,7 +4322,7 @@ export const LEVELS: LevelDef[] = (() => {
               : introMechanic === 'delivery'
                 ? 'delivery'
                 : 'tutorial';
-      } else if (levelNumber >= 27 && levelNumber % 9 === 0) {
+      } else if (levelNumber >= 36 && levelNumber % 9 === 0) {
         archetype = 'ivy_control';
       } else if (levelNumber >= 15 && levelNumber % 5 === 0) {
         archetype = 'frost_clear';
@@ -4507,10 +4507,10 @@ export const LEVELS: LevelDef[] = (() => {
             target: levelNumber === 4 ? 1 : chapter >= 3 ? 3 : 2,
           });
         }
-        if (archetype === 'chain_break' && chains.length > 0) {
+        if ((archetype === 'chain_break' || introMechanic === 'chains') && chains.length > 0) {
           objectives.push({ kind: 'chains', target: chains.length });
         }
-        if (archetype === 'stone_breaker' && stones.length > 0) {
+        if ((archetype === 'stone_breaker' || introMechanic === 'stones') && stones.length > 0) {
           objectives.push({ kind: 'stones', target: stones.length });
         }
         if ((archetype === 'crate_hunt' || levelNumber <= 2) && crates.length > 0) {
