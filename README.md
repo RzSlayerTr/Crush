@@ -1,27 +1,152 @@
-# Tile & Style
+# 🎮 Tile & Style
 
-İskandinav ve botanik estetiğine sahip (krem, meşe, adaçayı ve pişmiş toprak tonları), 3D-lite izometrik oda dekorasyonlu mobil eşleştirme (Match-3) oyunu.
+**Eşleştir, strateji geliştir ve hayalindeki evi tasarla!**
 
-## Oyun Modları ve İzolasyon
+Tile & Style, klasik Match-3 bulmaca mekaniklerini yaratıcı ev dekorasyonuyla birleştiren bir mobil oyun projesidir.
 
-* **Normal Mod:** 100 bölümlük ilerleme, yıldız hedefleri, mobilya/sandık keşfi ve oda dekorasyonu.
-* **Zamana Karşı Mod:** Süreli oynanış ve bonus sandık odağı; Normal modun mobilya ve oda ilerlemesinden tamamen ayrı tutulur.
-* **Sonsuz Mod:** Süre ve hamle sınırı olmadan rekor kırmaya yönelik mod; `localStorage` üzerinde en yüksek skor (`endlessBestScore`) saklanır ve mobilya/dekor ilerlemesine dokunmaz.
+Renkli taşları eşleştir, zorlu engelleri aş, yeni mekanikleri keşfet, ödüller kazan ve boş odaları kendi tarzına göre tasarla.
 
-## Öne Çıkan Özellikler
+Proje; stratejik oynanış, dengeli bölüm tasarımı, görsel kalite ve keyifli bir oyuncu deneyimi hedeflenerek geliştirilmektedir.
 
-* **3D-Lite İzometrik Odalar:** Pivot tabanlı hizalama, yerleşim animasyonları ve kilitli/açık durum ayrımı.
-* **Merkezi Hareket Sistemi (`src/game/motion.ts`):** GPU odaklı geçişler (`transform`, `opacity`), kayan alt gezinme çubuğu ve `prefers-reduced-motion` desteği.
-* **Dengeli Dükkan & Ekonomi (`src/game/economy.ts`):** Karıştır, Çekiç, +5 Hamle / +10 sn ve Fırça güçlendiricileri için bölüm kilitleri, başlangıç stokları ve jeton maliyetleri.
-* **TR / EN Yerelleştirme:** Türkçe ve İngilizce arayüz desteği (`Açık/Kapalı`, `Müzik` dahil).
-* **Döngülü Ambiyans Müziği (`src/game/audio.ts`):** WebAudio tabanlı, kullanıcı etkileşimiyle açılan ve sekme/arka plan geçişlerinde duraklayan sakin döngü.
-* **Mobil Uyumluluk:** `dvh` tabanlı yerleşim ve `safe-area-inset` boşluk desteği.
+---
 
-## Geliştirme ve Doğrulama
+## ✨ Oyun Özellikleri
+
+### 🧩 Eşleştirme ve Bulmaca Sistemi
+- Hamle sınırına dayalı Match-3 oynanışı.
+- Özel taşlar ve güçlü taş kombinasyonları.
+- Farklı engeller ve bölüm mekanikleri.
+- Birbirinden farklı bölüm hedefleri.
+- Boss ve Mini-Boss karşılaşmaları.
+- Strateji ve planlama gerektiren bulmacalar.
+
+### 🏡 Ev Dekorasyonu
+- Birden fazla oda ve yaşam alanını dekore etme.
+- Farklı mobilyaların kilidini açma ve yerleştirme.
+- Mobilyalar için farklı stil ve renk seçenekleri.
+- Duvar ve zemin görünümlerini kişiselleştirme.
+- İzometrik perspektife sahip detaylı oda tasarımları.
+
+### 🎯 İlerleme ve Görevler
+- 200 bölümlük kampanya yapısı.
+- Yıldız tabanlı bölüm tamamlama sistemi.
+- Günlük ve haftalık görevler.
+- Başarım ve ödül sistemleri.
+- Güçlendiriciler ve oyun içi kaynaklar.
+- Normal ve Zamana Karşı oyun modları.
+
+### 📖 Etkileşimli Öğretici Sistemi
+- Yeni mekaniklerle ilk karşılaşmada eğitim.
+- Oyun tahtasıyla doğrudan bağlantılı etkileşimli öğreticiler.
+- Gerçek oyun içi görsellerle mekanik tanıtımı.
+- Oyuncuya uygulamalı öğrenme imkânı.
+- Türkçe ve İngilizce dil desteği.
+
+### ⚙️ Diğer Özellikler
+- Türkçe ve İngilizce dil desteği.
+- Yerel kayıt ve ilerleme sistemi.
+- Bölüm ilerlemesi ve ödül takibi.
+- Mobil ekranlara uyumlu arayüz.
+- Hareket azaltma desteği.
+
+---
+
+## 🛠️ Kullanılan Teknolojiler
+
+| Teknoloji | Kullanım Alanı |
+|---|---|
+| React | Kullanıcı arayüzü ve bileşen yapısı |
+| TypeScript | Tip güvenli uygulama geliştirme |
+| Vite | Geliştirme ortamı ve derleme |
+| CSS | Görsel tasarım, animasyonlar ve uyumluluk |
+| LocalStorage | Yerel kayıt ve oyuncu ilerlemesi |
+
+---
+
+## 🚀 Kurulum
+
+### Gereksinimler
+- Node.js
+- npm
+
+### 1. Depoyu klonlayın
+
+```bash
+git clone https://github.com/RzSlayerTr/Tile-Style.git
+```
+
+### 2. Proje klasörüne girin
+
+```bash
+cd Tile-Style
+```
+
+### 3. Bağımlılıkları yükleyin
 
 ```bash
 npm install
-npx --yes tsx --test src/game/matchEngine.test.ts src/game/motion.test.ts src/game/isoLayout.test.ts
-npx tsc --noEmit
-npm run lint
+```
+
+### 4. Geliştirme sunucusunu başlatın
+
+```bash
+npm run dev
+```
+
+### 5. Üretim sürümünü oluşturun
+
+```bash
 npm run build
+```
+
+---
+
+## 🧪 Test ve Kalite Kontrolü
+
+Proje geliştirme sürecinde farklı doğrulama yöntemleri kullanılmaktadır:
+
+- Oyun mekanikleri için birim testleri.
+- TypeScript tip kontrolleri.
+- ESLint kod kalite kontrolleri.
+- Üretim derlemesi testleri.
+- Tarayıcı üzerinden oynanış testleri.
+- Kayıt ve ilerleme sistemi kontrolleri.
+- Mobil ekran uyumluluğu testleri.
+
+---
+
+## 🗺️ Geliştirme Yol Haritası
+
+Tile & Style aktif olarak geliştirilmektedir.
+
+Devam eden ve planlanan geliştirmeler:
+
+- Kampanya içeriğinin genişletilmesi.
+- Yeni bölüm mekanikleri ve zorlukların eklenmesi.
+- Mobilya konumlandırma sisteminin iyileştirilmesi.
+- Daha detaylı ev ve iç mekân tasarımları.
+- Oynanış ve bölüm zorluklarının dengelenmesi.
+- Öğretici sisteminin geliştirilmesi.
+- Performans ve cihaz uyumluluğunun iyileştirilmesi.
+
+---
+
+## 📌 Proje Durumu
+
+<badge color="success">Aktif Geliştirme</badge>
+
+Tile & Style, bağımsız bir oyun geliştirme projesidir. Oynanış mekanikleri, bölüm içerikleri, görsel tasarım ve oyuncu deneyimi düzenli olarak geliştirilmektedir.
+
+---
+
+## 👨‍💻 Geliştirici
+
+**Ramazan Altuntaş**
+
+Bağımsız Oyun Geliştiricisi • Yazar • İçerik Üreticisi
+
+- GitHub: [@RzSlayerTr](https://github.com/RzSlayerTr)
+
+---
+
+*Yaratıcılık, strateji ve oyun geliştirme tutkusuyla hazırlanmıştır.*
