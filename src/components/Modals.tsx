@@ -19,6 +19,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Settings,
   Shield,
   ShoppingBag,
   Shuffle,
@@ -1040,7 +1041,7 @@ export function HouseCompleteModal({
             {isFinalHouse ? t.masterDesigner : t.houseComplete}
           </h2>
           <p className="text-xs font-semibold text-[#75614F] mt-1.5 leading-relaxed">
-            {house.name[lang]} · +1 {t.hammer} · +1 {t.paintbrush} · +1 {t.extraMoves} · +1{' '}
+            {house.name[lang]} · +1 {t.hammer} · +1 {t.paintbrush} · {t.extraMoves} · +1{' '}
             {t.shuffle}
           </p>
 
@@ -1120,132 +1121,163 @@ export function SettingsModal({
       <div
         role="dialog"
         aria-label={t.settings}
-        className="w-full max-w-[324px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 casa-panel anim-modal-pop"
+        className="w-full max-w-[340px] max-h-full flex flex-col overflow-hidden rounded-[28px] bg-[#FFFDF8] casa-panel anim-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-display text-xl font-extrabold text-[#3A2F26]">{t.settings}</h2>
+        <div className="shrink-0 px-5 pt-4 pb-3.5 bg-gradient-to-b from-[#FFFDF8] to-[#F5E8D4] border-b-[2px] border-[#DFCBB0] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-b from-[#A07855] to-[#6F4B2B] border-[2px] border-[#4A301A] text-[#FFFDF8] flex items-center justify-center shrink-0 shadow-[0_2.5px_0_#3E2714]">
+              <Settings className="w-4.5 h-4.5" />
+            </div>
+            <h2 className="font-display text-lg font-extrabold text-[#3A2F26] leading-tight truncate">
+              {t.settings}
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.cancel}
-            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] text-[#4C3C2F] flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#EFE6D8] hover:bg-[#E2D4C0] border border-[#D4C0A5] text-[#4C3C2F] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 mb-3 text-center">
-          <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE]">
-            <div className="text-[10px] font-bold text-[#7A6756]">{t.lvl}</div>
-            <div className="font-display font-extrabold text-base text-[#3A2F26] tabular-nums">
-              {levelNumber}
+        <div className="p-4 overflow-y-auto overscroll-y-contain">
+          <div className="grid grid-cols-3 gap-2 mb-3.5 text-center">
+            <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#D9C7AE] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+              <div className="text-[10px] font-bold text-[#7A6756] uppercase tracking-wide">
+                {t.lvl}
+              </div>
+              <div className="font-display font-black text-base text-[#3A2F26] tabular-nums">
+                {levelNumber}
+              </div>
+            </div>
+            <div className="p-2 rounded-2xl bg-[#FCF4E2] border-[1.5px] border-[#DCBE82] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+              <div className="text-[10px] font-bold text-[#8A6224] uppercase tracking-wide">
+                {t.best}
+              </div>
+              <div className="font-display font-black text-base text-[#A16B16] tabular-nums">
+                {highScore}
+              </div>
+            </div>
+            <div className="p-2 rounded-2xl bg-[#EAF3EC] border-[1.5px] border-[#96BE9F] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+              <div className="text-[10px] font-bold text-[#356B47] uppercase tracking-wide">
+                {t.tokens}
+              </div>
+              <div className="font-display font-black text-base text-[#27603B] tabular-nums">
+                {blueprintTokens}
+              </div>
             </div>
           </div>
-          <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE]">
-            <div className="text-[10px] font-bold text-[#7A6756]">{t.best}</div>
-            <div className="font-display font-extrabold text-base text-[#B57B20] tabular-nums">
-              {highScore}
-            </div>
-          </div>
-          <div className="p-2 rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE]">
-            <div className="text-[10px] font-bold text-[#7A6756]">{t.tokens}</div>
-            <div className="font-display font-extrabold text-base text-[#3D7A55] tabular-nums">
-              {blueprintTokens}
-            </div>
-          </div>
-        </div>
 
-        <button
-          type="button"
-          data-testid="settings-lang-btn"
-          onClick={onToggleLanguage}
-          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer"
-        >
-          <span className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-[#3D7A55]" />
-            {t.language}
-          </span>
-          <span className="font-display font-extrabold">
-            {lang === 'tr' ? 'Türkçe (TR)' : 'English (EN)'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="settings-sound-btn"
-          onClick={onToggleMute}
-          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer"
-        >
-          <span>{t.soundEffects}</span>
-          <span className="flex items-center gap-1.5 text-[#665444]">
-            {muted ? (
-              <VolumeX className="w-4 h-4 text-[#CC5E4B]" />
-            ) : (
-              <Volume2 className="w-4 h-4 text-[#3D7A55]" />
-            )}
-            {muted ? t.soundOff : t.soundOn}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="settings-music-btn"
-          onClick={onToggleMusic}
-          className="w-full h-11 px-4 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2.5 cursor-pointer"
-        >
-          <span className="flex items-center gap-2">
-            <Music className={`w-4 h-4 ${musicEnabled && !muted ? 'text-[#3D7A55]' : 'text-[#9A8774]'}`} />
-            {t.music}
-          </span>
-          <span className="text-[#665444]">
-            {musicEnabled && !muted ? t.soundOn : t.soundOff}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onGoMenu}
-          className="w-full h-11 px-4 rounded-[16px] bg-[#4A3A2D] hover:bg-[#3A2D22] text-[#FFFDF8] font-display font-extrabold text-sm mb-2.5 cursor-pointer casa-btn"
-        >
-          {t.mainMenu}
-        </button>
-
-        {!confirmReset ? (
           <button
             type="button"
-            onClick={() => setConfirmReset(true)}
-            className="w-full h-10 px-4 rounded-2xl border-[1.5px] border-[#DFB0A6] bg-[#FDF1EE] hover:bg-[#F9E3DD] text-[#9E3E2E] font-bold text-xs cursor-pointer"
+            data-testid="settings-lang-btn"
+            onClick={onToggleLanguage}
+            className="w-full h-12 px-3.5 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer transition-colors"
           >
-            {t.resetProgress}
+            <span className="flex items-center gap-2.5">
+              <Globe className="w-4 h-4 text-[#3D7A55]" />
+              <span>{t.language}</span>
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-[#FFFDF8] border border-[#C8B296] font-display text-xs font-extrabold text-[#432712]">
+              {lang === 'tr' ? 'Türkçe (TR)' : 'English (EN)'}
+            </span>
           </button>
-        ) : (
-          <div className="p-3 rounded-2xl bg-[#FDF1EE] border-[1.5px] border-[#DFB0A6]">
-            <p className="text-xs text-[#8A3224] font-bold text-center mb-2.5">
-              {t.resetConfirmText}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="h-9 rounded-xl bg-white border border-[#D4C3B0] text-[#524133] text-xs font-bold cursor-pointer"
-              >
-                {t.cancel}
-              </button>
-              <button
-                type="button"
-                data-testid="confirm-reset-btn"
-                onClick={() => {
-                  setConfirmReset(false);
-                  onResetProgress();
-                }}
-                className="h-9 rounded-xl bg-[#CC5E4B] hover:bg-[#B24B39] text-white text-xs font-bold cursor-pointer"
-              >
-                {t.resetAll}
-              </button>
+
+          <button
+            type="button"
+            data-testid="settings-sound-btn"
+            onClick={onToggleMute}
+            className="w-full h-12 px-3.5 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-2.5">
+              {muted ? (
+                <VolumeX className="w-4 h-4 text-[#B94D3B]" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[#3D7A55]" />
+              )}
+              <span>{t.soundEffects}</span>
+            </span>
+            <span
+              className={`px-2.5 py-1 rounded-full font-display text-[11px] font-black border ${
+                muted
+                  ? 'bg-[#EAE0D2] border-[#C6B49D] text-[#6B5642]'
+                  : 'bg-[#3D7A55] border-[#265239] text-[#FFFDF8]'
+              }`}
+            >
+              {muted ? t.soundOff : t.soundOn}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-music-btn"
+            onClick={onToggleMusic}
+            className="w-full h-12 px-3.5 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-3.5 cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-2.5">
+              <Music
+                className={`w-4 h-4 ${musicEnabled && !muted ? 'text-[#3D7A55]' : 'text-[#8C7966]'}`}
+              />
+              <span>{t.music}</span>
+            </span>
+            <span
+              className={`px-2.5 py-1 rounded-full font-display text-[11px] font-black border ${
+                musicEnabled && !muted
+                  ? 'bg-[#3D7A55] border-[#265239] text-[#FFFDF8]'
+                  : 'bg-[#EAE0D2] border-[#C6B49D] text-[#6B5642]'
+              }`}
+            >
+              {musicEnabled && !muted ? t.soundOn : t.soundOff}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onGoMenu}
+            className="w-full h-11 px-4 rounded-[16px] bg-[#4A3A2D] hover:bg-[#3A2D22] text-[#FFFDF8] font-display font-extrabold text-sm mb-2.5 cursor-pointer casa-btn"
+          >
+            {t.mainMenu}
+          </button>
+
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="w-full h-10 px-4 rounded-2xl border-[1.5px] border-[#DFB0A6] bg-[#FDF1EE] hover:bg-[#F9E3DD] text-[#9E3E2E] font-bold text-xs cursor-pointer transition-colors"
+            >
+              {t.resetProgress}
+            </button>
+          ) : (
+            <div className="p-3 rounded-2xl bg-[#FDF1EE] border-[1.5px] border-[#DFB0A6]">
+              <p className="text-xs text-[#8A3224] font-bold text-center mb-2.5">
+                {t.resetConfirmText}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="h-9 rounded-xl bg-white border border-[#D4C3B0] text-[#524133] text-xs font-bold cursor-pointer"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-reset-btn"
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetProgress();
+                  }}
+                  className="h-9 rounded-xl bg-[#CC5E4B] hover:bg-[#B24B39] text-white text-xs font-bold cursor-pointer"
+                >
+                  {t.resetAll}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

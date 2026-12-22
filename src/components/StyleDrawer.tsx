@@ -83,12 +83,12 @@ export function StyleDrawer({
                 >
                   <FurnitureArt kind={slot.kind} style={styleOpt} />
                 </div>
-                <div className="flex items-center gap-1.5 w-full justify-center">
+                <div className="flex items-start gap-1 w-full justify-center min-h-[26px]">
                   <span
-                    className="w-3 h-3 rounded-full shrink-0 border border-[#5B4938]/35 shadow-inner"
+                    className="w-2.5 h-2.5 mt-[2px] rounded-full shrink-0 border border-[#5B4938]/35 shadow-inner"
                     style={{ backgroundColor: styleOpt.swatch }}
                   />
-                  <span className="text-[11px] font-bold text-[#3A2F26] truncate">
+                  <span className="text-[10.5px] font-bold text-[#3A2F26] leading-tight text-left line-clamp-2">
                     {styleOpt.name[lang]}
                   </span>
                 </div>

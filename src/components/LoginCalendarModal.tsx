@@ -139,6 +139,9 @@ export function LoginCalendarModal({
                       <span className="text-[10px] font-extrabold text-[#7E664E]">✦</span>
                     </>
                   )}
+                  {reward.tokens > 0 && reward.booster && (
+                    <span className="text-[10px] font-bold text-[#9C8265]">·</span>
+                  )}
                   {reward.booster && renderBoosterIcon(reward.booster)}
                 </div>
                 <span className="mt-1 text-[9.5px] font-bold text-[#5C4939] leading-tight">

@@ -1707,7 +1707,7 @@ export function PuzzleBoard({
         />
 
         <div
-          className="relative w-full h-full grid gap-[3px] p-[3.5px] rounded-[15px] bg-[#D6BE9F] shadow-[inset_0_3px_7px_rgba(78,52,26,0.28)]"
+          className="relative w-full h-full grid gap-[3px] p-[3.5px] rounded-[15px] bg-[#BF9D75] shadow-[inset_0_3px_8px_rgba(68,44,20,0.34)]"
           style={{
             gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${level.rows}, minmax(0, 1fr))`,
@@ -1780,8 +1780,8 @@ export function PuzzleBoard({
                             ? 'rgba(202, 224, 243, 0.9)'
                             : 'rgba(181, 210, 234, 0.92)'
                           : isAltBg
-                            ? 'linear-gradient(160deg, #FDF9F2 0%, #F4E8D7 100%)'
-                            : 'linear-gradient(160deg, #F6ECDC 0%, #EAD9C2 100%)',
+                            ? 'linear-gradient(160deg, #FFFBF3 0%, #F3E5D0 100%)'
+                            : 'linear-gradient(160deg, #EFE0C8 0%, #E0CAAA 100%)',
                     boxShadow: isPopping
                       ? 'inset 0 0 12px rgba(246,196,69,0.75), 0 0 8px rgba(246,196,69,0.45)'
                       : frostHp > 0

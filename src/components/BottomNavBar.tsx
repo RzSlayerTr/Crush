@@ -48,15 +48,18 @@ function NavBadge({
 
   const badgeClasses =
     variant === 'terracotta' ? 'ts-badge-terracotta' : 'ts-badge-honey';
+  const displayCount = count > 99 ? '99+' : String(count);
 
   return (
     <span
       data-testid={testId}
-      className={`absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full border-[1.5px] border-[#FFFDF8] text-[9.5px] font-display font-black leading-none flex items-center justify-center tabular-nums pointer-events-none ${badgeClasses} ${
+      aria-label={String(count)}
+      title={String(count)}
+      className={`absolute -top-[9px] left-[calc(50%+10px)] min-w-[15px] h-[14px] px-[3.5px] rounded-full border-[1.5px] border-[#FFFDF8] text-[7.5px] font-display font-black leading-none tracking-[-0.02em] flex items-center justify-center tabular-nums pointer-events-none whitespace-nowrap ${badgeClasses} ${
         popping ? 'anim-badge-pop' : ''
       }`}
     >
-      {count}
+      {displayCount}
     </span>
   );
 }

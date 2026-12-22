@@ -387,12 +387,12 @@ export const TitleScreen = memo(function TitleScreen({
         }}
       >
         {/* 3-Way Rounded Mode Toggle: Normal · Zamana Karşı · Sonsuz */}
-        <div className="w-full max-w-[356px] grid grid-cols-3 gap-1 p-1 rounded-full bg-gradient-to-b from-[#9E6A44] to-[#774B2A] border-[2.5px] border-[#5E381C] shadow-[0_4px_0_rgba(68,38,16,0.45),0_8px_18px_rgba(44,24,10,0.34),inset_0_2px_3px_rgba(40,20,6,0.25)]">
+        <div className="w-full max-w-[356px] flex items-center gap-1 p-1 rounded-full bg-gradient-to-b from-[#9E6A44] to-[#774B2A] border-[2.5px] border-[#5E381C] shadow-[0_4px_0_rgba(68,38,16,0.45),0_8px_18px_rgba(44,24,10,0.34),inset_0_2px_3px_rgba(40,20,6,0.25)]">
           <button
             type="button"
             data-testid="mode-normal-btn"
             onClick={() => onChangeGameMode('normal')}
-            className={`h-[38px] px-1.5 rounded-full font-display text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+            className={`flex-1 min-w-0 h-[38px] px-2 rounded-full font-display text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
               gameMode === 'normal'
                 ? 'bg-gradient-to-b from-[#FFFDF8] to-[#F4E1C3] text-[#462712] border border-[#D4B084] shadow-[0_2px_0_#A67D53]'
                 : 'text-[#F7E8D4] hover:text-white'
@@ -409,7 +409,7 @@ export const TitleScreen = memo(function TitleScreen({
             type="button"
             data-testid="mode-time-btn"
             onClick={() => onChangeGameMode('time_attack')}
-            className={`h-[38px] px-1.5 rounded-full font-display text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+            className={`shrink-0 h-[38px] px-2.5 rounded-full font-display text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
               gameMode === 'time_attack'
                 ? 'bg-gradient-to-b from-[#FFFDF8] to-[#F4E1C3] text-[#462712] border border-[#D4B084] shadow-[0_2px_0_#A67D53]'
                 : 'text-[#F7E8D4] hover:text-white'
@@ -420,13 +420,13 @@ export const TitleScreen = memo(function TitleScreen({
                 gameMode === 'time_attack' ? 'text-[#C85328]' : 'text-[#F5CE93]'
               }`}
             />
-            <span className="truncate">{t.timeAttackMode}</span>
+            <span>{t.timeAttackMode}</span>
           </button>
           <button
             type="button"
             data-testid="mode-endless-btn"
             onClick={() => onChangeGameMode('endless')}
-            className={`h-[38px] px-1.5 rounded-full font-display text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+            className={`flex-1 min-w-0 h-[38px] px-2 rounded-full font-display text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
               gameMode === 'endless'
                 ? 'bg-gradient-to-b from-[#FFFDF8] to-[#E6F3EA] text-[#264A3B] border border-[#8BB59E] shadow-[0_2px_0_#598A72]'
                 : 'text-[#F7E8D4] hover:text-white'

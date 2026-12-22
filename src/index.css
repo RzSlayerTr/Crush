@@ -39,7 +39,8 @@
     overflow: hidden;
     overflow-x: clip;
     overscroll-behavior: none;
-    background: #ede5d8;
+    background:
+      radial-gradient(ellipse 110% 80% at 50% 10%, #f6efe3 0%, #e7dccb 58%, #d7c7b0 100%);
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     color: #3a2f26;

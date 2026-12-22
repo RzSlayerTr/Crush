@@ -168,7 +168,7 @@ export function LevelMapModal({
       >
         {/* Top Warm Cream & Oak Garden Estate HUD Bar */}
         <div className="shrink-0 z-20 bg-gradient-to-b from-[#FFFDF8] to-[#F3E4CE] border-b-[2px] border-[#5C3D24] shadow-[0_3px_12px_rgba(67,39,18,0.12)] safe-top-pad pb-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="ts-hud-pill inline-flex items-center gap-1 px-2.5 h-8 rounded-full shrink-0">
                 <Star className="w-3.5 h-3.5 fill-[#F3B32A] text-[#8E5910]" />
@@ -176,10 +176,14 @@ export function LevelMapModal({
                   {totalStarsEarned}/{maxStars}
                 </span>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-[#EAF3EC] border-[2px] border-[#37784E] shadow-[0_2.5px_0_rgba(36,82,53,0.3)] truncate">
+              <div
+                title={`${t.gardenProgressLabel}: %${gardenPct}`}
+                aria-label={`${t.gardenProgressLabel}: %${gardenPct}`}
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#EAF3EC] border-[2px] border-[#37784E] shadow-[0_2.5px_0_rgba(36,82,53,0.3)] shrink-0"
+              >
                 <Home className="w-3.5 h-3.5 text-[#37784E] shrink-0" />
-                <span className="font-display text-[11px] font-extrabold text-[#245235] truncate tabular-nums">
-                  {t.gardenProgressLabel}: %{gardenPct}
+                <span className="font-display text-[11.5px] font-extrabold text-[#245235] tabular-nums">
+                  %{gardenPct}
                 </span>
               </div>
             </div>
@@ -203,8 +207,9 @@ export function LevelMapModal({
                 </button>
               )}
               {blueprintTokens > 0 && (
-                <div className="ts-hud-pill px-2.5 h-8 rounded-full text-[11px] font-display font-extrabold text-[#663F0A] flex items-center tabular-nums">
-                  {blueprintTokens} {t.tokens}
+                <div className="ts-hud-pill px-2.5 h-8 rounded-full text-[11px] font-display font-extrabold text-[#663F0A] flex items-center gap-1 tabular-nums">
+                  <Sparkles className="w-3 h-3 text-[#C28222] shrink-0" />
+                  <span>{blueprintTokens}</span>
                 </div>
               )}
               <button
@@ -218,14 +223,14 @@ export function LevelMapModal({
             </div>
           </div>
 
-          {/* Mode Toggle + Chapter Quick-Jumps */}
-          <div className="flex items-center justify-between gap-1.5 mt-2">
-            <div className="inline-flex p-0.5 rounded-xl bg-[#7D5230] border-[1.5px] border-[#4F311A] shadow-[inset_0_1px_2px_rgba(38,20,8,0.28)] shrink-0">
+          {/* Mode Toggle + Full-Width 4-Chapter Quick-Jump Rail (zero clipping at 360px & 390px) */}
+          <div className="flex flex-col gap-1.5 mt-2">
+            <div className="grid grid-cols-2 p-0.5 rounded-xl bg-[#7D5230] border-[1.5px] border-[#4F311A] shadow-[inset_0_1px_2px_rgba(38,20,8,0.28)]">
               <button
                 type="button"
                 data-testid="map-mode-normal"
                 onClick={() => onChangeGameMode('normal')}
-                className={`px-2 h-7 rounded-[9px] font-display text-[10px] font-extrabold cursor-pointer transition-all ${
+                className={`px-2 h-7 rounded-[9px] font-display text-[10.5px] font-extrabold cursor-pointer transition-colors ${
                   gameMode === 'normal'
                     ? 'bg-[#FFFDF8] text-[#432712] shadow-xs'
                     : 'text-[#F5E6D3] hover:text-white'
@@ -237,30 +242,32 @@ export function LevelMapModal({
                 type="button"
                 data-testid="map-mode-time"
                 onClick={() => onChangeGameMode('time_attack')}
-                className={`px-2 h-7 rounded-[9px] font-display text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${
+                className={`px-2 h-7 rounded-[9px] font-display text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   gameMode === 'time_attack'
                     ? 'bg-[#FFFDF8] text-[#2B5D8A] shadow-xs'
                     : 'text-[#F5E6D3] hover:text-white'
                 }`}
               >
-                <Clock className="w-3 h-3" />
-                {t.timeAttackMode}
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>{t.timeAttackMode}</span>
               </button>
             </div>
 
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <div className="grid grid-cols-4 gap-1">
               {grouped.map(({ house, firstIdx }) => (
                 <button
                   key={`jump-${house.id}`}
                   type="button"
                   onClick={() => scrollToLevelIndex(firstIdx)}
-                  className="h-7 px-2 rounded-xl bg-[#FFFDF8] hover:bg-[#F5E8D5] border-[1.5px] border-[#5C3D24]/75 text-[10px] font-display font-extrabold text-[#432712] tabular-nums flex items-center gap-1 cursor-pointer shrink-0 shadow-[0_1.5px_0_rgba(76,48,25,0.2)]"
+                  className="h-7 px-1 rounded-lg bg-[#FFFDF8] hover:bg-[#F5E8D5] border-[1.5px] border-[#5C3D24]/75 text-[10px] font-display font-extrabold text-[#432712] tabular-nums flex items-center justify-center gap-1 cursor-pointer shadow-[0_1.5px_0_rgba(76,48,25,0.2)]"
                 >
                   <span
-                    className="w-2 h-2 rounded-full shrink-0"
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: house.accentColor }}
                   />
-                  {house.levelRange[0]}–{house.levelRange[1]}
+                  <span>
+                    {house.levelRange[0]}–{house.levelRange[1]}
+                  </span>
                 </button>
               ))}
             </div>
@@ -439,7 +446,7 @@ export function LevelMapModal({
                           ? 'bg-gradient-to-b from-[#C7BA9E] to-[#98876A] border-[3px] border-[#6E5C3E] text-[#4E3F29] shadow-[0_4px_0_#4F422D] cursor-not-allowed opacity-92'
                           : 'bg-gradient-to-b from-[#D2CCC0] to-[#A79E90] border-[3px] border-[#787064] text-[#5C5449] shadow-[0_4px_0_#595249] cursor-not-allowed opacity-90'
                         : def.isBoss
-                          ? 'bg-gradient-to-b from-[#FFEFA2] via-[#F2B233] to-[#C87612] border-[3.5px] border-[#FFFDF8] ring-4 ring-[#F5C542]/75 text-[#472402] shadow-[0_5px_0_#7F4406,0_9px_18px_rgba(74,42,8,0.4)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
+                          ? 'bg-gradient-to-b from-[#FFF3AF] via-[#F2B233] to-[#C87612] border-[3.5px] border-[#FFFDF8] ring-[4.5px] ring-[#F5C542]/90 outline outline-[1.5px] outline-[#7D4608]/80 text-[#472402] shadow-[0_5px_0_#7F4406,0_10px_20px_rgba(74,42,8,0.42)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
                           : isCurrent
                             ? 'bg-gradient-to-b from-[#FFE684] via-[#F7B928] to-[#D98218] border-[3px] border-[#FFF6CF] ring-4 ring-[#F5BA3B]/65 text-[#4A2703] shadow-[0_5px_0_#8E4D08,0_8px_16px_rgba(74,42,8,0.35)] cursor-pointer hover:scale-105 active:translate-y-[2px]'
                             : completed
@@ -451,8 +458,8 @@ export function LevelMapModal({
                   >
                     {/* Boss Crown Emblem */}
                     {def.isBoss && (
-                      <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#4E2C04] border border-[#FFE592] text-[#FFD966] shadow-sm flex items-center">
-                        <Crown className="w-3 h-3 fill-[#FFD966]" />
+                      <span className="absolute -top-4 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-gradient-to-b from-[#6B3B06] to-[#3B1F02] border-[1.5px] border-[#FFE592] text-[#FFD966] shadow-[0_2px_4px_rgba(45,24,4,0.45)] flex items-center">
+                        <Crown className="w-3.5 h-3.5 fill-[#FFD966]" />
                       </span>
                     )}
                     {/* Mini-Boss Milestone Crest */}

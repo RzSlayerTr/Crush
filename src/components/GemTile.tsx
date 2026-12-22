@@ -915,18 +915,18 @@ export const BlueprintCrateFrame = memo(function BlueprintCrateFrame({
       className="relative w-full h-full rounded-[9px] overflow-hidden flex items-center justify-center"
       style={{
         background: isReplayToken
-          ? 'linear-gradient(160deg, #D2E6F7 0%, #A9CBE8 100%)'
-          : 'linear-gradient(160deg, #EED3AE 0%, #D9B17F 100%)',
+          ? 'linear-gradient(160deg, #C7E0F4 0%, #96BEE0 100%)'
+          : 'linear-gradient(160deg, #E2BD8B 0%, #C7955D 100%)',
         boxShadow: isReplayToken
-          ? 'inset 0 0 0 1.8px #6692B8, 0 1px 3px rgba(58,92,124,0.22)'
-          : 'inset 0 0 0 1.8px #9E7347, 0 1px 3px rgba(102,72,40,0.22)',
+          ? 'inset 0 0 0 1.8px #4F7DA4, 0 1.5px 3px rgba(48,78,108,0.28)'
+          : 'inset 0 0 0 1.8px #7B522C, 0 1.5px 3px rgba(84,56,28,0.28)',
       }}
     >
       <span
         className="pointer-events-none absolute inset-0 anim-crate-shimmer"
         style={{
           background:
-            'radial-gradient(circle at 35% 30%, rgba(255,252,240,0.5) 0%, rgba(255,245,214,0) 70%)',
+            'radial-gradient(circle at 35% 30%, rgba(255,252,240,0.42) 0%, rgba(255,245,214,0) 70%)',
         }}
       />
       <svg
@@ -941,9 +941,9 @@ export const BlueprintCrateFrame = memo(function BlueprintCrateFrame({
           width="38"
           height="38"
           rx="4"
-          fill={isReplayToken ? '#C5DEF2' : '#E5C294'}
-          stroke={isReplayToken ? '#5882A6' : '#8A6038'}
-          strokeWidth="2"
+          fill={isReplayToken ? '#B8D5ED' : '#D9AA72'}
+          stroke={isReplayToken ? '#456D91' : '#6E4826'}
+          strokeWidth="2.1"
         />
         {/* Inner horizontal slats */}
         <rect
@@ -952,42 +952,42 @@ export const BlueprintCrateFrame = memo(function BlueprintCrateFrame({
           width="28"
           height="28"
           rx="2.5"
-          fill={isReplayToken ? '#E8F3FC' : '#F4E2C7'}
-          stroke={isReplayToken ? '#709AC0' : '#A67B4F'}
-          strokeWidth="1.4"
+          fill={isReplayToken ? '#E3F0FB' : '#F1D9B6'}
+          stroke={isReplayToken ? '#5F8AB2' : '#8D6035'}
+          strokeWidth="1.5"
         />
         <line
           x1="8.5"
           y1="15"
           x2="35.5"
           y2="15"
-          stroke={isReplayToken ? '#B8D4EB' : '#D5B084'}
-          strokeWidth="1.1"
+          stroke={isReplayToken ? '#A9C8E2' : '#C99F6D'}
+          strokeWidth="1.15"
         />
         <line
           x1="8.5"
           y1="29"
           x2="35.5"
           y2="29"
-          stroke={isReplayToken ? '#B8D4EB' : '#D5B084'}
-          strokeWidth="1.1"
+          stroke={isReplayToken ? '#A9C8E2' : '#C99F6D'}
+          strokeWidth="1.15"
         />
         {/* Mini carved armchair / star emblem inside crate */}
         {isReplayToken ? (
           <path
             d="M22 13.5 L24.6 18.8 L30.4 19.6 L26.2 23.7 L27.2 29.5 L22 26.8 L16.8 29.5 L17.8 23.7 L13.6 19.6 L19.4 18.8 Z"
             fill="#F4C754"
-            stroke="#855C16"
-            strokeWidth="1.4"
+            stroke="#7A5212"
+            strokeWidth="1.5"
             strokeLinejoin="round"
           />
         ) : (
           <g>
             <path
               d="M15.5 21 C15.5 16.5 17.5 15 22 15 C26.5 15 28.5 16.5 28.5 21 L28.5 26.5 L15.5 26.5 Z"
-              fill="#C79663"
-              stroke="#7A522C"
-              strokeWidth="1.4"
+              fill="#B67E47"
+              stroke="#5C3819"
+              strokeWidth="1.5"
               strokeLinejoin="round"
             />
             <rect

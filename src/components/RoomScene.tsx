@@ -161,10 +161,10 @@ export const RoomScene = memo(function RoomScene({
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 h-[340px] rounded-full blur-2xl opacity-75"
+        className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 h-[360px] rounded-full opacity-80"
         style={{
           background:
-            'radial-gradient(circle, rgba(255,250,238,0.95) 0%, rgba(235,218,192,0.48) 55%, rgba(235,218,192,0) 78%)',
+            'radial-gradient(ellipse at center, rgba(255,250,238,0.92) 0%, rgba(235,218,192,0.42) 52%, rgba(235,218,192,0) 76%)',
         }}
       />
       <div
@@ -177,7 +177,7 @@ export const RoomScene = memo(function RoomScene({
       >
         <svg
           viewBox={`0 0 ${ROOM_VIEWBOX.width} ${ROOM_VIEWBOX.height}`}
-          className="w-full h-full drop-shadow-[0_20px_30px_rgba(54,38,24,0.22)]"
+          className="w-full h-full"
           aria-label={room.name[lang]}
         >
           <defs>
@@ -236,6 +236,11 @@ export const RoomScene = memo(function RoomScene({
               <stop offset="48%" stopColor="#5C442E" stopOpacity="0.12" />
               <stop offset="100%" stopColor="#5C442E" stopOpacity="0" />
             </radialGradient>
+            <radialGradient id={`dioramaShadow-${svgKey}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="rgba(54,34,18,0.28)" />
+              <stop offset="56%" stopColor="rgba(54,34,18,0.14)" />
+              <stop offset="100%" stopColor="rgba(54,34,18,0)" />
+            </radialGradient>
             {/* Strict architectural clip for left-wall treatments so zero slats or molding poke past ceiling/floor */}
             <clipPath id={`wallL-clip-${svgKey}`}>
               <polygon
@@ -243,6 +248,21 @@ export const RoomScene = memo(function RoomScene({
               />
             </clipPath>
           </defs>
+
+          {/* Grounded ambient plinth shadow beneath the isometric slab (zero CSS filter cost) */}
+          <ellipse
+            cx={(L.x + R.x) / 2}
+            cy={B.y + 18}
+            rx={(R.x - L.x) * 0.56}
+            ry="24"
+            fill={`url(#dioramaShadow-${svgKey})`}
+            pointerEvents="none"
+          />
+          <polygon
+            points={`${L.x + 8},${L.y + 17} ${B.x},${B.y + 19} ${R.x - 8},${R.y + 17} ${R.x - 16},${R.y + 24} ${B.x},${B.y + 28} ${L.x + 16},${L.y + 24}`}
+            fill="rgba(56,36,20,0.12)"
+            pointerEvents="none"
+          />
 
           {/* Architectural beveled diorama base slab */}
           <polygon
