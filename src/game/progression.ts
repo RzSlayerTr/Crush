@@ -69,6 +69,27 @@ export const STAR_MILESTONES: StarMilestoneDef[] = [
     rewardTokens: 7,
     rewardBooster: 'paintbrush',
   },
+  {
+    id: 'stars_360',
+    starsRequired: 360,
+    title: { tr: 'Kuzey Turu Sandığı', en: 'Nordic Tour Chest' },
+    rewardTokens: 5,
+    rewardBooster: 'hammer',
+  },
+  {
+    id: 'stars_450',
+    starsRequired: 450,
+    title: { tr: 'Atölye Başyapıt Kasası', en: 'Atelier Masterpiece Vault' },
+    rewardTokens: 6,
+    rewardBooster: 'extraMoves',
+  },
+  {
+    id: 'stars_540',
+    starsRequired: 540,
+    title: { tr: 'Efsanevi Mimar Tacı', en: 'Legendary Architect Crown' },
+    rewardTokens: 8,
+    rewardBooster: 'paintbrush',
+  },
 ];
 
 export function countTotalCampaignStars(progress: PersistedProgress): number {
@@ -205,6 +226,37 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getCurrent: (p) =>
       (p.normal.completedLevels.includes(75) ? 1 : 0) +
       (p.normal.completedLevels.includes(100) ? 1 : 0),
+  },
+  {
+    id: 'ach_tour_125_150',
+    title: { tr: 'Ustalık Turu Kâşifi', en: 'Master Tour Explorer' },
+    description: { tr: '125. ve 150. bölüm finallerini geç', en: 'Clear Boss Levels 125 & 150' },
+    rewardTokens: 0,
+    rewardBooster: 'hammer',
+    target: 2,
+    getCurrent: (p) =>
+      (p.normal.completedLevels.includes(125) ? 1 : 0) +
+      (p.normal.completedLevels.includes(150) ? 1 : 0),
+  },
+  {
+    id: 'ach_tour_175_200',
+    title: { tr: 'İki Yüzüncü Efsane', en: 'Bicentennial Legend' },
+    description: { tr: '175. ve 200. bölüm finallerini tamamla', en: 'Clear Boss Levels 175 & 200' },
+    rewardTokens: 0,
+    rewardBooster: 'paintbrush',
+    target: 2,
+    getCurrent: (p) =>
+      (p.normal.completedLevels.includes(175) ? 1 : 0) +
+      (p.normal.completedLevels.includes(200) ? 1 : 0),
+  },
+  {
+    id: 'ach_star_collector_400',
+    title: { tr: 'Yıldız Koleksiyoneri', en: 'Star Collector' },
+    description: { tr: 'Toplam 400 kampanya yıldızına ulaş', en: 'Earn 400 total campaign stars' },
+    rewardTokens: 0,
+    rewardBooster: 'extraMoves',
+    target: 400,
+    getCurrent: (p) => countTotalCampaignStars(p),
   },
 ];
 

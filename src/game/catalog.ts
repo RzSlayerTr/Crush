@@ -11,6 +11,13 @@ import {
   LevelObjective,
   RoomDef,
 } from './types';
+import {
+  MAP_CHAPTERS,
+  MASTER_LEVEL_TITLES,
+  buildMasterLevels101To200,
+} from './masterLevels';
+
+export { MAP_CHAPTERS };
 
 export const HERO_BACKDROP_IMAGE = '/src/assets/images/hero_living_studio_1797720131865.jpg';
 export const GARDEN_MAP_BACKDROP = '/src/assets/images/garden_map_estate_bg_1797717545412.jpg';
@@ -396,8 +403,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Meşe Sehpa', en: 'Coffee Table' },
     foundInLevel: 3,
     anchor: 'floor',
-    anchorU: 0.59,
-    anchorV: 0.67,
+    anchorU: 0.54,
+    anchorV: 0.62,
     widthPct: 27,
     heightPct: 18,
     styles: [
@@ -678,8 +685,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Devetabanı', en: 'Monstera Plant' },
     foundInLevel: 15,
     anchor: 'floor',
-    anchorU: 0.76,
-    anchorV: 0.34,
+    anchorU: 0.84,
+    anchorV: 0.17,
     widthPct: 19,
     heightPct: 28,
     styles: [
@@ -799,8 +806,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Keman İncir', en: 'Fiddle Leaf Fig' },
     foundInLevel: 21,
     anchor: 'floor',
-    anchorU: 0.76,
-    anchorV: 0.3,
+    anchorU: 0.84,
+    anchorV: 0.17,
     widthPct: 22,
     heightPct: 39,
     styles: [
@@ -881,8 +888,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Mermer Sehpa', en: 'Loft Table' },
     foundInLevel: 25,
     anchor: 'floor',
-    anchorU: 0.59,
-    anchorV: 0.68,
+    anchorU: 0.54,
+    anchorV: 0.63,
     widthPct: 27,
     heightPct: 18,
     styles: [
@@ -1041,8 +1048,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Stüdyo Bitkisi', en: 'Studio Plant' },
     foundInLevel: 32,
     anchor: 'floor',
-    anchorU: 0.76,
-    anchorV: 0.34,
+    anchorU: 0.84,
+    anchorV: 0.18,
     widthPct: 19,
     heightPct: 28,
     styles: [
@@ -1162,8 +1169,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Traverten Sehpa', en: 'Sculpted Table' },
     foundInLevel: 37,
     anchor: 'floor',
-    anchorU: 0.61,
-    anchorV: 0.7,
+    anchorU: 0.55,
+    anchorV: 0.64,
     widthPct: 28,
     heightPct: 19,
     styles: [
@@ -1283,8 +1290,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Zeytin Ağacı', en: 'Olive Tree' },
     foundInLevel: 43,
     anchor: 'floor',
-    anchorU: 0.77,
-    anchorV: 0.3,
+    anchorU: 0.84,
+    anchorV: 0.16,
     widthPct: 23,
     heightPct: 40,
     styles: [
@@ -1443,8 +1450,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Pirinç Lambader', en: 'Brass Lamp' },
     foundInLevel: 48,
     anchor: 'floor',
-    anchorU: 0.76,
-    anchorV: 0.36,
+    anchorU: 0.83,
+    anchorV: 0.18,
     widthPct: 16,
     heightPct: 37,
     styles: [
@@ -1564,8 +1571,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Teras Selvi', en: 'Cypress Planter' },
     foundInLevel: 53,
     anchor: 'floor',
-    anchorU: 0.77,
-    anchorV: 0.3,
+    anchorU: 0.84,
+    anchorV: 0.16,
     widthPct: 23,
     heightPct: 40,
     styles: [
@@ -1685,8 +1692,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Okuma Lambader', en: 'Reading Arc' },
     foundInLevel: 59,
     anchor: 'floor',
-    anchorU: 0.74,
-    anchorV: 0.36,
+    anchorU: 0.82,
+    anchorV: 0.18,
     widthPct: 23,
     heightPct: 39,
     styles: [
@@ -1767,8 +1774,8 @@ export const FURNITURE_CATALOG: FurnitureSlotDef[] = [
     name: { tr: 'Mermer Ada Sehpa', en: 'Marble Table' },
     foundInLevel: 61,
     anchor: 'floor',
-    anchorU: 0.62,
-    anchorV: 0.7,
+    anchorU: 0.56,
+    anchorV: 0.64,
     widthPct: 28,
     heightPct: 19,
     styles: [
@@ -2158,6 +2165,7 @@ export const LEVEL_TITLES: Record<string, { tr: string; en: string }> = {
   starlight_lane: { tr: 'Yıldız Şeridi', en: 'Starlight Lane' },
   apex_court: { tr: 'Zirve Avlusu', en: 'Apex Court' },
   century_crown: { tr: '100. Bölüm Tacı', en: 'Century Crown' },
+  ...MASTER_LEVEL_TITLES,
 };
 
 interface LevelBlueprint {
@@ -3905,6 +3913,10 @@ function roundTo50(n: number): number {
 }
 
 const MECHANIC_TIPS: Record<IntroMechanic, { tr: string; en: string }> = {
+  crates: {
+    tr: 'En az 3 aynı dekoru eşleştir ve sandığın yanında patlatarak aç!',
+    en: 'Match 3+ matching decor pieces next to the crate to unlock it!',
+  },
   lines: {
     tr: '4 taşı düz eşleştirerek Satır veya Sütun Süpürücü üret!',
     en: 'Match 4 in a line to craft a Row or Column Sweeper!',
@@ -3940,6 +3952,14 @@ const MECHANIC_TIPS: Record<IntroMechanic, { tr: string; en: string }> = {
   ivy: {
     tr: 'Sarmaşık dokunulmayan her turda 1 kare yayılır — üstünde eşleştirerek buda!',
     en: 'Ivy spreads 1 tile each turn you leave it alone — match over it to trim!',
+  },
+  special_combo: {
+    tr: 'İki özel taşı birbiriyle değiştirerek dev zincirleme patlama başlat!',
+    en: 'Swap two adjacent special tiles together for a massive combo blast!',
+  },
+  boss_pulse: {
+    tr: 'Patron bölümlerinde üst sayaç dolduğunda tahtaya yeni engel iner!',
+    en: 'On boss stages, a new hazard pulses onto the board when the counter fills!',
   },
 };
 
@@ -3985,8 +4005,9 @@ function clampCoordIntoBoard(
 }
 
 /**
- * Computes a fair, smooth, monotonically non-decreasing star curve across all 100 levels.
- * Factors in crate HP, stones, chains, frost glaze layers, conveyors, and delivery scrolls.
+ * Computes a fair, smooth, wave-paced difficulty curve across Levels 1–100.
+ * Early levels (1–30) have tighter, engaging move budgets instead of trivial excess moves,
+ * with periodic breather stages and distinct Boss peaks.
  */
 function paceLevelDifficulty(
   levelNumber: number,
@@ -3994,32 +4015,73 @@ function paceLevelDifficulty(
   frostCellsCount = 0,
   collectiblesCount = 0
 ): { moves: number; starThresholds: [number, number, number] } {
-  if (levelNumber <= 4) {
-    return { moves: bp.moves, starThresholds: bp.starThresholds };
-  }
+  // Hand-tuned snappy intro moves for Levels 1–4
+  if (levelNumber === 1) return { moves: 12, starThresholds: [600, 1100, 1750] };
+  if (levelNumber === 2) return { moves: 14, starThresholds: [900, 1500, 2250] };
+  if (levelNumber === 3) return { moves: 15, starThresholds: [1150, 1850, 2700] };
+  if (levelNumber === 4) return { moves: 15, starThresholds: [1300, 2050, 2950] };
 
   const progress = (levelNumber - 5) / 95;
-  const star1 = roundTo50(1300 + Math.pow(progress, 1.18) * 8300);
-  const star2 = roundTo50(star1 * 1.48);
-  const star3 = roundTo50(star1 * 1.98);
+  const isBreather =
+    levelNumber !== 25 &&
+    levelNumber !== 50 &&
+    levelNumber !== 75 &&
+    levelNumber !== 100 &&
+    levelNumber !== 12 &&
+    levelNumber !== 37 &&
+    levelNumber !== 62 &&
+    levelNumber !== 87 &&
+    (levelNumber === 14 ||
+      levelNumber === 19 ||
+      levelNumber === 24 ||
+      levelNumber === 29 ||
+      levelNumber === 34 ||
+      levelNumber === 43 ||
+      levelNumber === 57 ||
+      levelNumber === 69 ||
+      levelNumber === 79 ||
+      levelNumber === 89 ||
+      levelNumber === 94);
+
+  const rawStar1 = roundTo50(1350 + Math.pow(progress, 1.15) * 7600);
+  const star1 = isBreather ? roundTo50(rawStar1 * 0.88) : rawStar1;
+  const star2 = roundTo50(star1 * 1.46);
+  const star3 = roundTo50(star1 * 1.94);
 
   const crateHpSum = bp.crates.reduce((sum, c) => sum + c.hp, 0);
   const stoneHpSum = (bp.stones ?? []).reduce((sum, s) => sum + s.hp, 0);
   const chainCount = (bp.chains ?? []).length;
   const conveyorCount = (bp.conveyors ?? []).length;
-  const obstacleLoad = Math.round(
+  const obstacleLoad =
     crateHpSum * 0.55 +
-      stoneHpSum * 0.45 +
-      chainCount * 0.35 +
-      conveyorCount * 0.6 +
-      frostCellsCount * 0.25 +
-      collectiblesCount * 1.1
-  );
+    stoneHpSum * 0.45 +
+    chainCount * 0.35 +
+    conveyorCount * 0.6 +
+    frostCellsCount * 0.28 +
+    collectiblesCount * 1.15;
+
   const isBoss = levelNumber === 25 || levelNumber === 50 || levelNumber === 75 || levelNumber === 100;
-  const minFairMoves = Math.min(isBoss ? 29 : 28, 19 + Math.floor(obstacleLoad / 2));
+  const isMiniBoss = levelNumber === 12 || levelNumber === 37 || levelNumber === 62 || levelNumber === 87;
+
+  let targetMoves: number;
+  if (isBoss) {
+    targetMoves = Math.min(28, 22 + Math.floor(obstacleLoad * 0.45));
+  } else if (isMiniBoss) {
+    targetMoves = Math.min(25, 20 + Math.floor(obstacleLoad * 0.4));
+  } else if (levelNumber <= 12) {
+    targetMoves = Math.max(14, Math.min(18, 13 + Math.round(obstacleLoad * 0.65)));
+  } else if (levelNumber <= 30) {
+    targetMoves = Math.max(15, Math.min(21, 15 + Math.round(obstacleLoad * 0.55)));
+  } else {
+    targetMoves = Math.max(17, Math.min(26, 17 + Math.round(obstacleLoad * 0.48)));
+  }
+
+  if (isBreather) {
+    targetMoves = Math.max(14, targetMoves - 2);
+  }
 
   return {
-    moves: Math.min(30, Math.max(bp.moves, minFairMoves)),
+    moves: Math.min(29, targetMoves),
     starThresholds: [star1, Math.max(star1 + 100, star2), Math.max(star2 + 150, star3)],
   };
 }
@@ -4210,10 +4272,8 @@ export const LEVELS: LevelDef[] = (() => {
       let introMechanic: IntroMechanic | undefined;
       let tutorialTip: { tr: string; en: string } | undefined;
       if (levelNumber === 1) {
-        tutorialTip = {
-          tr: 'En az 3 aynı dekoru eşleştir ve sandığın yanında patlatarak aç!',
-          en: 'Match 3+ matching decor pieces next to the crate to unlock it!',
-        };
+        introMechanic = 'crates';
+        tutorialTip = MECHANIC_TIPS.crates;
       } else if (levelNumber === 2) {
         introMechanic = 'lines';
         tutorialTip = MECHANIC_TIPS.lines;
@@ -4226,9 +4286,15 @@ export const LEVELS: LevelDef[] = (() => {
       } else if (levelNumber === 6) {
         introMechanic = 'stones';
         tutorialTip = MECHANIC_TIPS.stones;
+      } else if (levelNumber === 8) {
+        introMechanic = 'special_combo';
+        tutorialTip = MECHANIC_TIPS.special_combo;
       } else if (levelNumber === 10) {
         introMechanic = 'rainbow';
         tutorialTip = MECHANIC_TIPS.rainbow;
+      } else if (levelNumber === 12) {
+        introMechanic = 'boss_pulse';
+        tutorialTip = MECHANIC_TIPS.boss_pulse;
       } else if (levelNumber === 15) {
         introMechanic = 'frost';
         tutorialTip = MECHANIC_TIPS.frost;
@@ -4517,6 +4583,10 @@ export const LEVELS: LevelDef[] = (() => {
       });
     }
   }
+
+  // Append Chapters 5–8 Master Tour levels (101–200)
+  const masterLevels = buildMasterLevels101To200(shapeHoles);
+  result.push(...masterLevels);
 
   // Sync each furniture slot's foundInLevel with the earliest campaign level containing its crate
   for (const slot of FURNITURE_CATALOG) {

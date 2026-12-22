@@ -21,6 +21,7 @@ export type SpecialType = 'none' | 'line_h' | 'line_v' | 'bomb' | 'rainbow';
 export type Language = 'tr' | 'en';
 
 export type IntroMechanic =
+  | 'crates'
   | 'lines'
   | 'bomb'
   | 'rainbow'
@@ -29,7 +30,9 @@ export type IntroMechanic =
   | 'frost'
   | 'conveyor'
   | 'delivery'
-  | 'ivy';
+  | 'ivy'
+  | 'special_combo'
+  | 'boss_pulse';
 
 export type LevelArchetype =
   | 'tutorial'
@@ -283,6 +286,16 @@ export interface HouseDef {
   levelRange: [number, number];
 }
 
+export interface MapChapterDef {
+  id: string;
+  index: number;
+  name: { tr: string; en: string };
+  subtitle: { tr: string; en: string };
+  accentColor: string;
+  levelRange: [number, number];
+  houseId?: string;
+}
+
 export type AppScreen = 'title' | 'playing';
 export type ViewMode = 'puzzle' | 'home';
 export type GameOutcome = 'playing' | 'won' | 'lost';
@@ -371,5 +384,6 @@ export interface PersistedProgress {
   bonusBestScores: Record<number, number>;
   claimedMilestoneIds: string[];
   unlockedAchievementIds: string[];
+  completedTutorials: string[];
   lifetimeStats: LifetimeStats;
 }

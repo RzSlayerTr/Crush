@@ -403,5 +403,26 @@ export function auditRoomFurniture(room: RoomDef, slots: FurnitureSlotDef[]): st
     }
   }
 
+  // Contextual check: plants, trees, and tall lamps should hug walls/corners
+  // instead of obstructing the central walkable floor space.
+  for (const { slot } of floorItems) {
+    if (
+      slot.kind === 'plant_monstera' ||
+      slot.kind === 'fiddle_tree' ||
+      slot.kind === 'floor_lamp' ||
+      slot.kind === 'arch_lamp'
+    ) {
+      const nearBackWall = slot.anchorV <= 0.24;
+      const nearLeftWall = slot.anchorU <= 0.24;
+      const nearRightWall = slot.anchorU >= 0.78 && slot.anchorV <= 0.26;
+      const nearFrontCorner = slot.anchorV >= 0.62 && slot.anchorU <= 0.24;
+      if (!nearBackWall && !nearLeftWall && !nearRightWall && !nearFrontCorner) {
+        issues.push(
+          `Accent item ${slot.id} (${slot.kind}) sits in open central floor (${slot.anchorU}, ${slot.anchorV})`
+        );
+      }
+    }
+  }
+
   return issues;
 }

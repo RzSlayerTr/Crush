@@ -72,8 +72,12 @@ export const RoomScene = memo(function RoomScene({
   const isLoft =
     room.archType === 'loft' || room.archType === 'entry' || room.archType === 'studio';
   const isSalon = room.archType === 'salon';
+  const isLiving = room.archType === 'living';
   const isLibrary = room.archType === 'library';
   const isBedroom = room.archType === 'bedroom';
+  const isCoastal = room.houseId === 'grand_villa';
+  const isCityLoft = room.houseId === 'compact_loft';
+  const isPenthouse = room.houseId === 'sun_penthouse';
 
   // Build subtle isometric plank lines strictly from floor diamond geometry
   const uLines = [0.14, 0.28, 0.42, 0.56, 0.7, 0.85].map((u) => {
@@ -489,6 +493,75 @@ export const RoomScene = memo(function RoomScene({
                 fill="#A7CEA1"
                 opacity="0.6"
               />
+              {/* Brushed brass utensil rail tucked cleanly above the backsplash cap */}
+              <line
+                x1={wallLeftPoint(0.24, 0.545).x.toFixed(1)}
+                y1={wallLeftPoint(0.24, 0.545).y.toFixed(1)}
+                x2={wallLeftPoint(0.76, 0.545).x.toFixed(1)}
+                y2={wallLeftPoint(0.76, 0.545).y.toFixed(1)}
+                stroke="#B08448"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              {[0.33, 0.48, 0.63].map((hu, hi) => {
+                const hp = wallLeftPoint(hu, 0.545);
+                return (
+                  <g key={`kut-${hu}`} opacity="0.72">
+                    <line x1={hp.x.toFixed(1)} y1={hp.y.toFixed(1)} x2={hp.x.toFixed(1)} y2={(hp.y + 8).toFixed(1)} stroke="#6B5239" strokeWidth="1.1" />
+                    {hi === 0 ? (
+                      <circle cx={hp.x.toFixed(1)} cy={(hp.y + 11).toFixed(1)} r="3.4" fill="#6F5642" />
+                    ) : hi === 1 ? (
+                      <rect x={(hp.x - 2.3).toFixed(1)} y={(hp.y + 8).toFixed(1)} width="4.6" height="6.2" rx="1" fill="#C4955F" />
+                    ) : (
+                      <ellipse cx={hp.x.toFixed(1)} cy={(hp.y + 11.2).toFixed(1)} rx="2.6" ry="3.4" fill="#9A836B" />
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          )}
+          {isLiving && (
+            <g>
+              {/* Crisp Scandinavian picture-frame molding on living room left wall */}
+              {[
+                { u0: 0.12, u1: 0.45, h0: 0.14, h1: 0.78 },
+                { u0: 0.55, u1: 0.88, h0: 0.14, h1: 0.78 },
+              ].map((panel, idx) => {
+                const outer = [
+                  wallLeftPoint(panel.u0, panel.h1),
+                  wallLeftPoint(panel.u1, panel.h1),
+                  wallLeftPoint(panel.u1, panel.h0),
+                  wallLeftPoint(panel.u0, panel.h0),
+                ]
+                  .map(fmtPt)
+                  .join(' ');
+                const inner = [
+                  wallLeftPoint(panel.u0 + 0.014, panel.h1 - 0.022),
+                  wallLeftPoint(panel.u1 - 0.014, panel.h1 - 0.022),
+                  wallLeftPoint(panel.u1 - 0.014, panel.h0 + 0.022),
+                  wallLeftPoint(panel.u0 + 0.014, panel.h0 + 0.022),
+                ]
+                  .map(fmtPt)
+                  .join(' ');
+                return (
+                  <g key={`liv-pan-${idx}`}>
+                    <polygon points={outer} fill="none" stroke="rgba(96,72,50,0.12)" strokeWidth="1.6" />
+                    <polygon points={inner} fill="none" stroke="rgba(255,252,245,0.48)" strokeWidth="0.9" />
+                  </g>
+                );
+              })}
+              {/* Subtle warm dado band near baseboard */}
+              <polygon
+                points={[
+                  wallLeftPoint(0, 0.2),
+                  wallLeftPoint(1, 0.2),
+                  wallLeftPoint(1, 0),
+                  wallLeftPoint(0, 0),
+                ]
+                  .map(fmtPt)
+                  .join(' ')}
+                fill="rgba(255,250,240,0.28)"
+              />
             </g>
           )}
           {isSalon && (
@@ -644,8 +717,24 @@ export const RoomScene = memo(function RoomScene({
                 ]
                   .map(fmtPt)
                   .join(' ')}
-                fill="rgba(255,252,244,0.48)"
+                fill="rgba(255,252,244,0.52)"
               />
+              {/* Subtle Scandinavian beadboard vertical grooves */}
+              {[0.12, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82, 0.92].map((u) => {
+                const a = wallLeftPoint(u, 0.06);
+                const b = wallLeftPoint(u, 0.435);
+                return (
+                  <line
+                    key={`bd-${u}`}
+                    x1={a.x.toFixed(1)}
+                    y1={a.y.toFixed(1)}
+                    x2={b.x.toFixed(1)}
+                    y2={b.y.toFixed(1)}
+                    stroke="rgba(148,128,104,0.14)"
+                    strokeWidth="0.9"
+                  />
+                );
+              })}
               <polygon
                 points={[
                   wallLeftPoint(0, 0.46),
@@ -655,16 +744,27 @@ export const RoomScene = memo(function RoomScene({
                 ]
                   .map(fmtPt)
                   .join(' ')}
-                fill="rgba(186,164,136,0.52)"
+                fill="rgba(186,164,136,0.56)"
               />
               <line
                 x1={wallLeftPoint(0, 0.46).x.toFixed(1)}
                 y1={wallLeftPoint(0, 0.46).y.toFixed(1)}
                 x2={wallLeftPoint(1, 0.46).x.toFixed(1)}
                 y2={wallLeftPoint(1, 0.46).y.toFixed(1)}
-                stroke="rgba(255,253,248,0.7)"
+                stroke="rgba(255,253,248,0.72)"
                 strokeWidth="1"
               />
+              {/* Minimal warm bedside brass wall sconce accent */}
+              {(() => {
+                const sp = wallLeftPoint(0.16, 0.6);
+                return (
+                  <g opacity="0.86">
+                    <circle cx={sp.x.toFixed(1)} cy={sp.y.toFixed(1)} r="9" fill="rgba(255,232,175,0.28)" />
+                    <rect x={(sp.x - 1.5).toFixed(1)} y={(sp.y + 1).toFixed(1)} width="3" height="6" rx="1" fill="#B5894A" />
+                    <circle cx={sp.x.toFixed(1)} cy={(sp.y - 1.5).toFixed(1)} r="4" fill="#FFF7E2" stroke="#C79E60" strokeWidth="1" />
+                  </g>
+                );
+              })()}
             </g>
           )}
           </g>
@@ -698,6 +798,62 @@ export const RoomScene = memo(function RoomScene({
             points={`${L.x},${L.y} ${T.x},${T.y} ${R.x},${R.y} ${B.x},${B.y}`}
             fill={`url(#floor-${svgKey})`}
           />
+
+          {/* Room-specific tactile floor material pattern (zero CSS filters) */}
+          {isKitchen ? (
+            <g pointerEvents="none">
+              {[0, 1, 2, 3, 4, 5, 6].map((ui) =>
+                [0, 1, 2, 3, 4, 5].map((vi) => {
+                  if ((ui + vi) % 2 !== 0) return null;
+                  const u0 = ui === 0 ? 0 : [0.14, 0.28, 0.42, 0.56, 0.7, 0.85][ui - 1];
+                  const u1 = ui === 6 ? 1 : [0.14, 0.28, 0.42, 0.56, 0.7, 0.85][ui];
+                  const v0 = vi === 0 ? 0 : [0.18, 0.36, 0.54, 0.72, 0.88][vi - 1];
+                  const v1 = vi === 5 ? 1 : [0.18, 0.36, 0.54, 0.72, 0.88][vi];
+                  return (
+                    <polygon
+                      key={`kt-${ui}-${vi}`}
+                      points={`${fmtPt(isoFloorPoint(u0, v0))} ${fmtPt(isoFloorPoint(u1, v0))} ${fmtPt(isoFloorPoint(u1, v1))} ${fmtPt(isoFloorPoint(u0, v1))}`}
+                      fill="rgba(255,250,242,0.22)"
+                    />
+                  );
+                })
+              )}
+            </g>
+          ) : isSunroom ? (
+            <g pointerEvents="none">
+              {[0, 1, 2, 3, 4, 5, 6].map((ui) =>
+                [0, 1, 2, 3, 4, 5].map((vi) => {
+                  if ((ui * 3 + vi) % 3 !== 0) return null;
+                  const u0 = ui === 0 ? 0 : [0.14, 0.28, 0.42, 0.56, 0.7, 0.85][ui - 1];
+                  const u1 = ui === 6 ? 1 : [0.14, 0.28, 0.42, 0.56, 0.7, 0.85][ui];
+                  const v0 = vi === 0 ? 0 : [0.18, 0.36, 0.54, 0.72, 0.88][vi - 1];
+                  const v1 = vi === 5 ? 1 : [0.18, 0.36, 0.54, 0.72, 0.88][vi];
+                  return (
+                    <polygon
+                      key={`st-${ui}-${vi}`}
+                      points={`${fmtPt(isoFloorPoint(u0, v0))} ${fmtPt(isoFloorPoint(u1, v0))} ${fmtPt(isoFloorPoint(u1, v1))} ${fmtPt(isoFloorPoint(u0, v1))}`}
+                      fill="rgba(168,128,88,0.08)"
+                    />
+                  );
+                })
+              )}
+            </g>
+          ) : (
+            <g pointerEvents="none">
+              {[0, 2, 4, 6].map((ui) => {
+                const uStops = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85, 1];
+                const u0 = uStops[ui];
+                const u1 = uStops[ui + 1];
+                return (
+                  <polygon
+                    key={`wp-${ui}`}
+                    points={`${fmtPt(isoFloorPoint(u0, 0))} ${fmtPt(isoFloorPoint(u1, 0))} ${fmtPt(isoFloorPoint(u1, 1))} ${fmtPt(isoFloorPoint(u0, 1))}`}
+                    fill="rgba(82,56,34,0.035)"
+                  />
+                );
+              })}
+            </g>
+          )}
 
           {/* Isometric wood planks / travertine tiles */}
           <g
@@ -763,13 +919,42 @@ export const RoomScene = memo(function RoomScene({
                   points="225,53 359,114 359,211 225,150"
                   fill={`url(#skyView-${svgKey})`}
                 />
-                {/* Distant botanical garden silhouette */}
-                <path
-                  d="M225 142 Q256 128 286 154 Q320 144 359 188 L359 211 L225 150 Z"
-                  fill="#9BC094"
-                  opacity="0.72"
-                />
-                <circle cx="326" cy="126" r="11" fill="#FFF2BF" opacity="0.92" />
+                {/* Exterior scenery by house identity */}
+                {isPenthouse ? (
+                  <>
+                    <path
+                      d="M225 150 L225 112 L245 121 L245 106 L268 117 L268 136 L290 146 L290 122 L318 135 L318 158 L338 167 L338 148 L359 158 L359 211 Z"
+                      fill="#7A8CA2"
+                      opacity="0.62"
+                    />
+                    <circle cx="328" cy="126" r="12" fill="#FFE7A3" opacity="0.96" />
+                  </>
+                ) : (
+                  <>
+                    {/* Coastal villa sea band & distant botanical ridge */}
+                    <path
+                      d="M225 130 Q262 126 300 148 Q330 148 359 170 L359 211 L225 150 Z"
+                      fill="#76B0C9"
+                      opacity="0.58"
+                    />
+                    <path
+                      d="M225 142 Q256 128 286 154 Q320 144 359 188 L359 211 L225 150 Z"
+                      fill="#8CB887"
+                      opacity="0.78"
+                    />
+                    <circle cx="326" cy="126" r="11" fill="#FFF2BF" opacity="0.92" />
+                  </>
+                )}
+                {/* Subtle trailing conservatory ivy accents along top frame */}
+                <g fill="#5C8C57" opacity="0.88" pointerEvents="none">
+                  <path d="M234 55 Q238 72 232 86" fill="none" stroke="#4D7849" strokeWidth="1.4" />
+                  <ellipse cx="232" cy="67" rx="4" ry="2.4" transform="rotate(-28 232 67)" />
+                  <ellipse cx="236" cy="76" rx="4.2" ry="2.5" transform="rotate(22 236 76)" />
+                  <ellipse cx="232" cy="86" rx="3.6" ry="2.2" transform="rotate(-18 232 86)" />
+                  <path d="M342 104 Q346 118 340 132" fill="none" stroke="#4D7849" strokeWidth="1.4" />
+                  <ellipse cx="340" cy="114" rx="3.8" ry="2.2" transform="rotate(-26 340 114)" />
+                  <ellipse cx="344" cy="123" rx="4" ry="2.3" transform="rotate(20 344 123)" />
+                </g>
                 {/* Subtle diagonal glass reflection streaks */}
                 <polygon
                   points="242,61 260,69 246,159 228,151"
@@ -872,13 +1057,55 @@ export const RoomScene = memo(function RoomScene({
                   points="255,75 345,116 345,196 255,155"
                   fill={`url(#skyView-${svgKey})`}
                 />
-                {/* Distant garden & sun */}
-                <path
-                  d="M255 144 Q288 134 312 162 Q330 156 345 178 L345 196 L255 155 Z"
-                  fill="#9FBE97"
-                  opacity="0.7"
-                />
-                <circle cx="322" cy="126" r="9.5" fill="#FFF0BC" opacity="0.94" />
+                {/* Distant scenery tailored to each home's architecture */}
+                {isCityLoft ? (
+                  <>
+                    <path
+                      d="M255 155 L255 124 L274 132 L274 116 L295 126 L295 140 L314 148 L314 128 L334 137 L334 156 L345 161 L345 196 Z"
+                      fill="#8A96A3"
+                      opacity="0.62"
+                    />
+                    <rect x="279" y="128" width="3" height="3.5" fill="#FFF0BF" opacity="0.82" />
+                    <rect x="285" y="131" width="3" height="3.5" fill="#FFF0BF" opacity="0.7" />
+                    <rect x="320" y="140" width="3" height="3.5" fill="#FFF0BF" opacity="0.75" />
+                    <circle cx="326" cy="120" r="8.5" fill="#FFF1C2" opacity="0.92" />
+                  </>
+                ) : isPenthouse ? (
+                  <>
+                    <path
+                      d="M255 155 L255 128 L276 138 L276 119 L302 131 L302 150 L325 160 L325 142 L345 151 L345 196 Z"
+                      fill="#7D8BA1"
+                      opacity="0.66"
+                    />
+                    <circle cx="322" cy="122" r="10.5" fill="#FFE79E" opacity="0.96" />
+                  </>
+                ) : isCoastal ? (
+                  <>
+                    <path
+                      d="M255 138 Q296 136 345 164 L345 196 L255 155 Z"
+                      fill="#79B4CD"
+                      opacity="0.64"
+                    />
+                    <path
+                      d="M255 146 Q290 138 318 164 Q332 160 345 178 L345 196 L255 155 Z"
+                      fill="#8FB788"
+                      opacity="0.78"
+                    />
+                    <circle cx="322" cy="125" r="9.5" fill="#FFF0BC" opacity="0.94" />
+                  </>
+                ) : (
+                  <>
+                    {/* Nordic pine ridge & warm sun */}
+                    <path
+                      d="M255 144 Q288 134 312 162 Q330 156 345 178 L345 196 L255 155 Z"
+                      fill="#95B58E"
+                      opacity="0.74"
+                    />
+                    <polygon points="274,142 281,126 288,148" fill="#6B8E68" opacity="0.72" />
+                    <polygon points="292,150 298,136 304,155" fill="#5F825C" opacity="0.68" />
+                    <circle cx="322" cy="126" r="9.5" fill="#FFF0BC" opacity="0.94" />
+                  </>
+                )}
                 {/* Subtle diagonal glass reflection streaks */}
                 <polygon
                   points="268,81 282,87.5 270,162 256,155.5"
@@ -937,24 +1164,37 @@ export const RoomScene = memo(function RoomScene({
                   strokeWidth="1.6"
                 />
                 <line x1="255" y1="116" x2="345" y2="157" stroke={room.trimColor} strokeWidth="3" />
-                {/* Soft linen side drapes on bedroom & salon */}
-                {(isBedroom || isSalon) && (
-                  <>
+                {/* Soft linen side drapes with slim brass curtain rod */}
+                {(isBedroom || isSalon || isLiving || isLibrary) && (
+                  <g pointerEvents="none">
+                    <line
+                      x1="242"
+                      y1="62"
+                      x2="356"
+                      y2="113"
+                      stroke="#9F7848"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="242" cy="62" r="2.6" fill="#C29659" />
+                    <circle cx="356" cy="113" r="2.6" fill="#C29659" />
                     <path
-                      d="M248 68 L266 76 L263 166 L246 158 Z"
+                      d="M246 65 L265 74 L262 167 L245 159 Z"
                       fill="#F7F1E6"
-                      opacity="0.88"
+                      opacity="0.9"
                       stroke="rgba(160,138,112,0.35)"
                       strokeWidth="1"
                     />
+                    <line x1="255" y1="70" x2="252" y2="162" stroke="rgba(182,162,136,0.35)" strokeWidth="1" />
                     <path
-                      d="M334 107 L352 115 L350 205 L332 197 Z"
+                      d="M335 106 L353 114 L351 206 L333 198 Z"
                       fill="#EFE4D4"
-                      opacity="0.88"
+                      opacity="0.9"
                       stroke="rgba(160,138,112,0.35)"
                       strokeWidth="1"
                     />
-                  </>
+                    <line x1="343" y1="110" x2="341" y2="201" stroke="rgba(168,148,122,0.32)" strokeWidth="1" />
+                  </g>
                 )}
                 <polygon
                   points="255,155 345,196 230,292 142,252"

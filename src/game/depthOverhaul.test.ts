@@ -175,7 +175,7 @@ test('Campaign variety overhaul activates all 9 objective kinds, chain_break arc
 });
 
 test('Booster-rewarded achievements preserve token total = 12 and unlock surfaces properly', () => {
-  assert.equal(ACHIEVEMENTS.length, 14);
+  assert.equal(ACHIEVEMENTS.length, 17);
   const tokenTotal = ACHIEVEMENTS.reduce((s, a) => s + a.rewardTokens, 0);
   assert.equal(tokenTotal, 12);
 
@@ -221,7 +221,7 @@ test('Booster-rewarded achievements preserve token total = 12 and unlock surface
     },
   };
   const migrated = migrateProgress(v6Save);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, 8);
   assert.equal(migrated.blueprintTokens, 11);
   assert.equal(migrated.lifetimeStats.ivyCleared, 7);
   assert.equal(migrated.lifetimeStats.specialCombos, 0);

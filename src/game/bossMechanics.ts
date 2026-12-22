@@ -101,6 +101,94 @@ export const BOSS_SIGNATURES: Record<number, BossSignatureDef> = {
     },
     accentColor: '#B8721E',
   },
+  112: {
+    levelId: 112,
+    everyNTurns: 5,
+    kind: 'frost',
+    title: { tr: 'Kuzey Ayazı', en: 'Nordic Snap' },
+    description: {
+      tr: 'Her 5 hamlede bir kare derin buzla kaplanır.',
+      en: 'Every 5 moves, a tile gains deep Nordic frost.',
+    },
+    accentColor: '#3A7CA5',
+  },
+  125: {
+    levelId: 125,
+    everyNTurns: 4,
+    kind: 'frost_ivy',
+    title: { tr: 'Kış Bahçesi Şoku', en: 'Wintergarden Pulse' },
+    description: {
+      tr: 'Her 4 hamlede buz ve kalın sarmaşık sırayla belirir.',
+      en: 'Every 4 moves, frost and thick ivy alternate.',
+    },
+    accentColor: '#2E7D8B',
+  },
+  137: {
+    levelId: 137,
+    everyNTurns: 5,
+    kind: 'double_chain',
+    title: { tr: 'Atölye Kelepçesi', en: 'Atelier Clamp' },
+    description: {
+      tr: 'Her 5 hamlede 2 katmanlı pirinç kilit iner.',
+      en: 'Every 5 moves, a 2-layer brass lock seals a tile.',
+    },
+    accentColor: '#8B5E34',
+  },
+  150: {
+    levelId: 150,
+    everyNTurns: 4,
+    kind: 'rotating',
+    title: { tr: 'Metropol Ritmi', en: 'Metro Cadence' },
+    description: {
+      tr: 'Her 4 hamlede buz, sarmaşık ve çift kilit döner.',
+      en: 'Every 4 moves, cycles frost, ivy, and double locks.',
+    },
+    accentColor: '#9E4B3A',
+  },
+  162: {
+    levelId: 162,
+    everyNTurns: 5,
+    kind: 'ivy',
+    title: { tr: 'Ege Sarmaşığı', en: 'Aegean Bloom' },
+    description: {
+      tr: 'Her 5 hamlede gür bir sarmaşık filizlenir.',
+      en: 'Every 5 moves, a dense ivy vine sprouts.',
+    },
+    accentColor: '#3F7D4C',
+  },
+  175: {
+    levelId: 175,
+    everyNTurns: 4,
+    kind: 'frost_ivy',
+    title: { tr: 'Pavilyon Dalgası', en: 'Pavilion Tide' },
+    description: {
+      tr: 'Her 4 hamlede sırayla buz veya gül sarmaşığı oluşur.',
+      en: 'Every 4 moves, frost or rose-ivy sweeps in.',
+    },
+    accentColor: '#2B7A78',
+  },
+  187: {
+    levelId: 187,
+    everyNTurns: 4,
+    kind: 'double_chain',
+    title: { tr: 'Ufuk Mührü', en: 'Horizon Seal' },
+    description: {
+      tr: 'Her 4 hamlede 2 katmanlı pirinç kilit vurur.',
+      en: 'Every 4 moves, a fortified brass strap locks a tile.',
+    },
+    accentColor: '#7C4D25',
+  },
+  200: {
+    levelId: 200,
+    everyNTurns: 4,
+    kind: 'rotating',
+    title: { tr: 'İki Yüzüncü Zirve', en: 'Bicentennial Finale' },
+    description: {
+      tr: 'Her 4 hamlede buz, kalın sarmaşık ve çift kilit sırayla döner!',
+      en: 'Every 4 moves, cycles frost, thick ivy, and fortified locks!',
+    },
+    accentColor: '#B56B1E',
+  },
 };
 
 export function getBossSignature(level: Pick<LevelDef, 'id' | 'isBoss' | 'isMiniBoss'>): BossSignatureDef | null {

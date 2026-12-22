@@ -263,7 +263,7 @@ test('storage migrates v5 save cleanly to v6 with default surfaces, login calend
   };
 
   const migrated = migrateProgress(v5Save);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, 8);
   assert.deepEqual(migrated.roomSurfaces, {});
   assert.deepEqual(migrated.loginCalendar, createDefaultLoginCalendar());
   assert.equal(migrated.lifetimeStats.ivyCleared, 0);
@@ -287,7 +287,7 @@ test('rebalanced economy totals stay disciplined and progression records never d
   assert.equal(weeklyStagesTotal, 6);
   assert.equal(WEEKLY_GRAND_REWARD_TOKENS, 3);
   assert.equal(bonusTotal, 17);
-  assert.equal(milestoneTotal, 26);
+  assert.equal(milestoneTotal, 45);
   assert.equal(achievementTotal, 12);
 
   // Level completion advances maxUnlockedLevel & currentLevel, deduplicates completedLevels, persists cleanly

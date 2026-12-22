@@ -1,5 +1,6 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Camera,
   Check,
   Clock,
@@ -75,6 +76,7 @@ import {
 import { MOTION_DURATIONS } from './game/motion';
 import { canClaimLoginToday, claimDailyLoginReward } from './game/loginCalendar';
 import { getBossSignature, getMovesUntilNextBossPulse } from './game/bossMechanics';
+import { getFirstEncounterMechanic } from './game/mechanics';
 import {
   StarMilestoneDef,
   countTotalCampaignStars,
@@ -86,6 +88,7 @@ import {
   clearProgress,
   getModeProgress,
   loadProgress,
+  markTutorialCompleted,
   recordBonusLevelWin,
   recordDailyChallengeWin,
   recordEndlessRunStart,
@@ -107,6 +110,7 @@ import {
   FurnitureSlotDef,
   GameMode,
   GameOutcome,
+  IntroMechanic,
   LevelObjectiveProgress,
   PersistedProgress,
   RoomSurfacePref,
@@ -130,6 +134,8 @@ import { LazyBoundary } from './components/LazyBoundary';
 import { PuzzleBoard, WaveStatsDelta } from './components/PuzzleBoard';
 import { TitleScreen } from './components/TitleScreen';
 import { VerticalStarMeter } from './components/VerticalStarMeter';
+import { MechanicTutorialOverlay } from './components/MechanicTutorialOverlay';
+import { MechanicGuideModal } from './components/MechanicGuideModal';
 
 const BeforeAfterModal = lazy(() =>
   import('./components/BeforeAfterModal').then((m) => ({ default: m.BeforeAfterModal }))
@@ -228,6 +234,28 @@ export default function App() {
   }, [activeChallengeSpec, currentLevel, endlessBoardDef, isChallengeSession, sessionMode]);
 
   const currentHouse = HOUSES[Math.max(0, Math.min(activeHouseIdx, HOUSES.length - 1))];
+  const [activeTutorialId, setActiveTutorialId] = useState<IntroMechanic | null>(null);
+  const [showMechanicGuide, setShowMechanicGuide] = useState(false);
+
+  // Trigger first-encounter tutorial once per mechanic in campaign play (persisted in localStorage)
+  useEffect(() => {
+    if (screen !== 'playing' || viewMode !== 'puzzle' || sessionMode !== 'normal') return;
+    const mech = getFirstEncounterMechanic(activeBoardDef);
+    if (!mech) return;
+    if (progress.completedTutorials.includes(mech)) return;
+    if (activeTutorialId === mech) return;
+    const timer = window.setTimeout(() => {
+      setActiveTutorialId(mech);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [screen, viewMode, sessionMode, activeBoardDef, progress.completedTutorials, activeTutorialId]);
+
+  const dismissTutorial = useCallback(() => {
+    if (!activeTutorialId) return;
+    const idToMark = activeTutorialId;
+    setActiveTutorialId(null);
+    setProgress((prev) => markTutorialCompleted(prev, idToMark));
+  }, [activeTutorialId]);
   const currentRoom = currentHouse.roomIds.includes(activeRoomId)
     ? getRoomById(activeRoomId)
     : getRoomById(currentHouse.roomIds[0]);
@@ -1014,7 +1042,11 @@ export default function App() {
         return;
       }
       if (e.key === 'Escape') {
-        if (photoMode) {
+        if (activeTutorialId) {
+          dismissTutorial();
+        } else if (showMechanicGuide) {
+          setShowMechanicGuide(false);
+        } else if (photoMode) {
           setPhotoMode(false);
         } else if (surfaceDrawerOpen) {
           setSurfaceDrawerOpen(false);
@@ -1045,6 +1077,9 @@ export default function App() {
   }, [
     screen,
     handleStartFromMenu,
+    activeTutorialId,
+    dismissTutorial,
+    showMechanicGuide,
     photoMode,
     surfaceDrawerOpen,
     hammerActive,
@@ -1756,6 +1791,16 @@ export default function App() {
                           )}
                         </>
                       )}
+                      <button
+                        type="button"
+                        data-testid="hud-guide-btn"
+                        aria-label={lang === 'tr' ? 'Mekanik Rehberi' : 'Mechanic Guide'}
+                        title={lang === 'tr' ? 'Mekanik Rehberi' : 'Mechanic Guide'}
+                        onClick={() => setShowMechanicGuide(true)}
+                        className="ml-0.5 w-5 h-5 rounded-full bg-[#EFE3CF] hover:bg-[#E4D1B4] border border-[#6E4A2C]/45 flex items-center justify-center text-[#5A3A1E] active:scale-95 shrink-0 cursor-pointer"
+                      >
+                        <BookOpen className="w-3 h-3" />
+                      </button>
                     </div>
 
                     {/* Warm Cream Bevelled HUD Card */}
@@ -3031,10 +3076,31 @@ export default function App() {
               setActiveModal({ type: 'none' });
               setScreen('title');
             }}
+            onOpenMechanicGuide={() => {
+              setActiveModal({ type: 'none' });
+              setShowMechanicGuide(true);
+            }}
             onResetProgress={handleResetProgress}
             onClose={() =>
               setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' })
             }
+          />
+        )}
+
+        {activeTutorialId && activeModal.type === 'none' && !showMechanicGuide && (
+          <MechanicTutorialOverlay
+            lang={lang}
+            mechanicId={activeTutorialId}
+            onDismiss={dismissTutorial}
+          />
+        )}
+
+        {showMechanicGuide && (
+          <MechanicGuideModal
+            lang={lang}
+            completedTutorials={progress.completedTutorials}
+            maxUnlockedLevel={progress.normal.maxUnlockedLevel}
+            onClose={() => setShowMechanicGuide(false)}
           />
         )}
       </main>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
+  BookOpen,
   Clock,
   Crown,
   Globe,
@@ -1092,6 +1093,7 @@ interface SettingsModalProps {
   onToggleMute: () => void;
   onToggleMusic: () => void;
   onGoMenu: () => void;
+  onOpenMechanicGuide?: () => void;
   onResetProgress: () => void;
   onClose: () => void;
 }
@@ -1107,6 +1109,7 @@ export function SettingsModal({
   onToggleMute,
   onToggleMusic,
   onGoMenu,
+  onOpenMechanicGuide,
   onResetProgress,
   onClose,
 }: SettingsModalProps) {
@@ -1233,6 +1236,21 @@ export function SettingsModal({
               {musicEnabled && !muted ? t.soundOn : t.soundOff}
             </span>
           </button>
+
+          {onOpenMechanicGuide && (
+            <button
+              type="button"
+              data-testid="settings-guide-btn"
+              onClick={onOpenMechanicGuide}
+              className="w-full h-12 px-3.5 rounded-2xl bg-[#EAF3EC] hover:bg-[#DCECE0] border-[1.5px] border-[#86B091] text-[#264D34] font-bold text-sm flex items-center justify-between mb-2.5 cursor-pointer transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <BookOpen className="w-4 h-4 text-[#37784E]" />
+                <span>{lang === 'tr' ? 'Mekanik Rehberi' : 'Mechanic Guide'}</span>
+              </span>
+              <ArrowRight className="w-4 h-4 text-[#37784E]" />
+            </button>
+          )}
 
           <button
             type="button"

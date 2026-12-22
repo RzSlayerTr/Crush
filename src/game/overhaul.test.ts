@@ -262,9 +262,9 @@ test('100-level campaign audit: Boss positions, board variety, zero collisions, 
   const archetypes = new Set(LEVELS.map((l) => l.archetype));
   assert.ok(archetypes.size >= 8, `Expected diverse archetypes, found ${archetypes.size}`);
 
-  // All 9 mechanic intros appear (including spreading Ivy at Lv 18)
+  // All 12 mechanic intros appear (crates, lines, bomb, chains, stones, special_combo, rainbow, boss_pulse, frost, ivy, delivery, conveyor)
   const intros = new Set(LEVELS.map((l) => l.introMechanic).filter(Boolean));
-  assert.equal(intros.size, 9);
+  assert.equal(intros.size, 12);
 
   // Zero out-of-bounds or colliding frost / collectibles / deliveryCols across all 100 levels
   for (const lvl of LEVELS) {
@@ -417,7 +417,7 @@ test('Daily, Weekly 5-Stage, Bonus Vaults & Milestones work deterministically wi
 
   // Migration upgrades v5 saves cleanly to v7 schema & defaults new fields
   const migrated = migrateProgress({ version: 5, language: 'en', blueprintTokens: 9 });
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, 8);
   assert.equal(migrated.dailyChallenge.streak, 0);
   assert.equal(migrated.weeklyChallenge.completedStages.length, 0);
   assert.equal(migrated.lifetimeStats.frostCleared, 0);

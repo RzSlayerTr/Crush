@@ -13,8 +13,8 @@ import {
 
 const STORAGE_KEY = 'tile_and_style_progress_v1';
 const LEGACY_STORAGE_KEYS = ['casamatch_progress_v1'];
-const CURRENT_SCHEMA_VERSION = 7;
-const TOTAL_LEVELS = 100;
+const CURRENT_SCHEMA_VERSION = 8;
+const TOTAL_LEVELS = 200;
 const TOTAL_HOUSES = 4;
 
 // Map legacy v1/v2 slot IDs to v3/v4/v5 multi-room slot IDs to preserve player furniture!
@@ -121,7 +121,20 @@ export function createDefaultProgress(): PersistedProgress {
     bonusBestScores: {},
     claimedMilestoneIds: [],
     unlockedAchievementIds: [],
+    completedTutorials: [],
     lifetimeStats: createDefaultLifetimeStats(),
+  };
+}
+
+/** Records a mechanic tutorial as completed so it never auto-interrupts again. */
+export function markTutorialCompleted(
+  progress: PersistedProgress,
+  tutorialId: string
+): PersistedProgress {
+  if (!tutorialId || progress.completedTutorials.includes(tutorialId)) return progress;
+  return {
+    ...progress,
+    completedTutorials: [...progress.completedTutorials, tutorialId],
   };
 }
 
@@ -527,7 +540,7 @@ function sanitizeModeProgress(raw: unknown): ModeProgressState {
 }
 
 /**
- * Safely migrates v1–v6 saves (including legacy CasaMatch saves) into v7 schema
+ * Safely migrates v1–v7 saves (including legacy CasaMatch saves) into v8 schema
  * with strictly isolated Normal and Time Attack progression states.
  */
 export function migrateProgress(raw: unknown): PersistedProgress {
@@ -542,7 +555,8 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     parsed.version !== 4 &&
     parsed.version !== 5 &&
     parsed.version !== 6 &&
-    parsed.version !== 7
+    parsed.version !== 7 &&
+    parsed.version !== 8
   ) {
     return defaults;
   }
@@ -769,6 +783,15 @@ export function migrateProgress(raw: unknown): PersistedProgress {
       : [],
     unlockedAchievementIds: Array.isArray(parsed.unlockedAchievementIds)
       ? parsed.unlockedAchievementIds.filter((s): s is string => typeof s === 'string')
+      : [],
+    completedTutorials: Array.isArray(parsed.completedTutorials)
+      ? Array.from(
+          new Set(
+            parsed.completedTutorials.filter(
+              (s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 48
+            )
+          )
+        )
       : [],
     lifetimeStats: (() => {
       const rawStats = parsed.lifetimeStats;

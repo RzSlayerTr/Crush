@@ -15,7 +15,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { GARDEN_MAP_BACKDROP, HOUSES, LEVELS, getHouseSlotIds } from '../game/catalog';
+import { GARDEN_MAP_BACKDROP, HOUSES, LEVELS, MAP_CHAPTERS, getHouseSlotIds } from '../game/catalog';
 import { getT } from '../game/i18n';
 import { GameMode, Language } from '../game/types';
 import { BottomNavBar } from './BottomNavBar';
@@ -41,9 +41,9 @@ interface LevelMapModalProps {
   onClose: () => void;
 }
 
-const STEP_SPACING = 88;
-const TOP_PADDING = 130;
-const BOTTOM_PADDING = 120;
+const STEP_SPACING = 72;
+const TOP_PADDING = 135;
+const BOTTOM_PADDING = 115;
 const SVG_WIDTH = 400;
 
 function getNodePos(index: number, total: number) {
@@ -114,17 +114,21 @@ export function LevelMapModal({
 
   const grouped = useMemo(
     () =>
-      HOUSES.map((house) => {
+      MAP_CHAPTERS.map((chapter) => {
         const levels = LEVELS.map((def, idx) => ({ def, idx })).filter(
-          (x) => x.def.houseId === house.id
+          (x) => x.def.id >= chapter.levelRange[0] && x.def.id <= chapter.levelRange[1]
         );
-        const houseStars = levels.reduce((acc, item) => acc + (levelStars[item.def.id] ?? 0), 0);
+        const chapterStars = levels.reduce((acc, item) => acc + (levelStars[item.def.id] ?? 0), 0);
         const firstIdx = levels[0]?.idx ?? 0;
+        const houseThumb = chapter.houseId
+          ? HOUSES.find((h) => h.id === chapter.houseId)?.thumbnail
+          : undefined;
         return {
-          house,
+          chapter,
+          houseThumb,
           firstIdx,
-          houseStars,
-          houseMaxStars: levels.length * 3,
+          chapterStars,
+          chapterMaxStars: levels.length * 3,
         };
       }),
     [levelStars]
@@ -254,19 +258,20 @@ export function LevelMapModal({
             </div>
 
             <div className="grid grid-cols-4 gap-1">
-              {grouped.map(({ house, firstIdx }) => (
+              {grouped.map(({ chapter, firstIdx }) => (
                 <button
-                  key={`jump-${house.id}`}
+                  key={`jump-${chapter.id}`}
                   type="button"
+                  data-testid={`map-jump-${chapter.levelRange[0]}`}
                   onClick={() => scrollToLevelIndex(firstIdx)}
-                  className="h-7 px-1 rounded-lg bg-[#FFFDF8] hover:bg-[#F5E8D5] border-[1.5px] border-[#5C3D24]/75 text-[10px] font-display font-extrabold text-[#432712] tabular-nums flex items-center justify-center gap-1 cursor-pointer shadow-[0_1.5px_0_rgba(76,48,25,0.2)]"
+                  className="h-6 px-1 rounded-lg bg-[#FFFDF8] hover:bg-[#F5E8D5] border-[1.5px] border-[#5C3D24]/70 text-[9.5px] font-display font-extrabold text-[#432712] tabular-nums flex items-center justify-center gap-1 cursor-pointer shadow-[0_1.5px_0_rgba(76,48,25,0.2)]"
                 >
                   <span
                     className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: house.accentColor }}
+                    style={{ backgroundColor: chapter.accentColor }}
                   />
                   <span>
-                    {house.levelRange[0]}–{house.levelRange[1]}
+                    {chapter.levelRange[0]}–{chapter.levelRange[1]}
                   </span>
                 </button>
               ))}
@@ -306,6 +311,8 @@ export function LevelMapModal({
                       transform: tileIdx % 2 === 1 ? 'scaleX(-1)' : undefined,
                       WebkitMaskImage: mask,
                       maskImage: mask,
+                      contentVisibility: 'auto',
+                      containIntrinsicSize: 'auto 800px',
                     }}
                   />
                 );
@@ -365,16 +372,29 @@ export function LevelMapModal({
               />
             </svg>
 
-            {/* Chapter / House Landmark Banners along the Garden Estate */}
-            {grouped.map(({ house, firstIdx, houseStars, houseMaxStars }) => {
+            {/* Grand Summit Banner at Level 200 */}
+            <div
+              className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
+              data-testid="map-summit-200"
+            >
+              <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#FFE6A3] to-[#E3A93A] border-[2px] border-[#784A12] shadow-[0_3px_0_rgba(92,58,14,0.38)] flex items-center gap-1.5 whitespace-nowrap">
+                <Crown className="w-3.5 h-3.5 text-[#66390A]" />
+                <span className="font-display text-[11px] font-black text-[#4A2906] tracking-wide">
+                  {lang === 'tr' ? `Zirve · Bölüm ${LEVELS.length}` : `Summit · Level ${LEVELS.length}`}
+                </span>
+              </div>
+            </div>
+
+            {/* Chapter Landmark Banners along the Garden Estate (1–200) */}
+            {grouped.map(({ chapter, houseThumb, firstIdx, chapterStars, chapterMaxStars }) => {
               const coord = nodeCoords[firstIdx];
               if (!coord) return null;
-              const bannerTop = Math.max(12, coord.y - 72);
+              const bannerTop = Math.max(48, coord.y - 64);
               const alignRight = coord.xPct < 52;
               return (
                 <div
-                  key={`landmark-${house.id}`}
-                  id={`chapter-${house.id}`}
+                  key={`landmark-${chapter.id}`}
+                  id={`chapter-${chapter.id}`}
                   className="absolute z-10 pointer-events-none"
                   style={{
                     top: `${bannerTop}px`,
@@ -382,22 +402,31 @@ export function LevelMapModal({
                     right: alignRight ? '12px' : 'auto',
                   }}
                 >
-                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-2xl bg-[#FFFDF8]/95 border-[2px] border-[#8A6848] shadow-[0_3px_0_rgba(68,51,37,0.3)] max-w-[185px]">
-                    <img
-                      src={house.thumbnail}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      className="w-8 h-8 rounded-xl object-cover border border-[#C9B7A0] shrink-0"
-                    />
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-2xl bg-[#FFFDF8]/95 border-[2px] border-[#8A6848] shadow-[0_3px_0_rgba(68,51,37,0.3)] max-w-[190px]">
+                    {houseThumb ? (
+                      <img
+                        src={houseThumb}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-8 h-8 rounded-xl object-cover border border-[#C9B7A0] shrink-0"
+                      />
+                    ) : (
+                      <div
+                        className="w-8 h-8 rounded-xl border border-[#5C3D24]/30 flex items-center justify-center shrink-0 text-white"
+                        style={{ backgroundColor: chapter.accentColor }}
+                      >
+                        <Crown className="w-4 h-4" />
+                      </div>
+                    )}
                     <div className="min-w-0">
-                      <div className="font-display text-[11px] font-extrabold text-[#3A2F26] truncate leading-tight">
-                        {house.name[lang]}
+                      <div className="font-display text-[10.5px] font-extrabold text-[#3A2F26] truncate leading-tight">
+                        {chapter.name[lang]}
                       </div>
                       <div className="text-[9px] font-bold text-[#8A6128] flex items-center gap-1 tabular-nums">
                         <Star className="w-2.5 h-2.5 fill-[#F0B429] text-[#8F5910]" />
-                        {houseStars}/{houseMaxStars} · {house.levelRange[0]}–{house.levelRange[1]}
+                        {chapterStars}/{chapterMaxStars} · {chapter.levelRange[0]}–{chapter.levelRange[1]}
                       </div>
                     </div>
                   </div>
@@ -405,7 +434,7 @@ export function LevelMapModal({
               );
             })}
 
-            {/* 100 Stepping-Stone Level Nodes */}
+            {/* Stepping-Stone Level Nodes (1–200) */}
             {LEVELS.map((def, idx) => {
               const coord = nodeCoords[idx];
               const unlocked = idx <= highestLevelUnlocked;
@@ -425,7 +454,7 @@ export function LevelMapModal({
                 >
                   {/* Active Pin + Play Pill */}
                   {isCurrent && unlocked && (
-                    <div className="mb-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#3D7A55] border-[1.5px] border-[#FFFDF8] text-[#FFFDF8] text-[9px] font-display font-extrabold shadow-md animate-bounce motion-reduce:animate-none whitespace-nowrap">
+                    <div className="mb-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#3D7A55] border-[1.5px] border-[#FFFDF8] text-[#FFFDF8] text-[9px] font-display font-extrabold shadow-md whitespace-nowrap">
                       <MapPin className="w-2.5 h-2.5 fill-current" />
                       <span>{t.play}</span>
                     </div>
