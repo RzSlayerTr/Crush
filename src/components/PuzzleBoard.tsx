@@ -51,7 +51,7 @@ import {
   StoneState,
   Tile,
 } from '../game/types';
-import { BlueprintCrateFrame, GemTile, StoneBlocker } from './GemTile';
+import { BlueprintCrateFrame, GemTile, GemTileDefs, StoneBlocker } from './GemTile';
 import {
   MOTION_CAPS,
   MOTION_DURATIONS,
@@ -1642,14 +1642,20 @@ export function PuzzleBoard({
     }
   };
 
-  const crateByCell = new Map<string, CrateState>();
-  for (const c of crates) {
-    if (!c.opened) crateByCell.set(cellKey(c.row, c.col), c);
-  }
-  const stoneByCell = new Map<string, StoneState>();
-  for (const s of stones) {
-    if (!s.cleared) stoneByCell.set(cellKey(s.row, s.col), s);
-  }
+  const crateByCell = useMemo(() => {
+    const map = new Map<string, CrateState>();
+    for (const c of crates) {
+      if (!c.opened) map.set(cellKey(c.row, c.col), c);
+    }
+    return map;
+  }, [crates]);
+  const stoneByCell = useMemo(() => {
+    const map = new Map<string, StoneState>();
+    for (const s of stones) {
+      if (!s.cleared) map.set(cellKey(s.row, s.col), s);
+    }
+    return map;
+  }, [stones]);
 
   const boardAspect = level.cols / level.rows;
 
@@ -1692,6 +1698,8 @@ export function PuzzleBoard({
           background: 'linear-gradient(160deg, #E7C69A 0%, #CEA06B 50%, #B17E4C 100%)',
         }}
       >
+        <GemTileDefs />
+
         {/* Subtle inner oak chamfer ring */}
         <span
           aria-hidden="true"

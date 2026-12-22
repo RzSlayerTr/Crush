@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { calculateStars } from '../game/matchEngine';
 import { MOTION_DURATIONS, MOTION_EASE, computeStarScaleX } from '../game/motion';
 
@@ -12,7 +12,7 @@ interface VerticalStarMeterProps {
  * Horizontal 1-2-3 Star Progress Meter in warm cream-and-gold aesthetic,
  * matching image_4644a3.jpg with crisp threshold stars and animated honey-gold fill.
  */
-export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalStarMeterProps) {
+export const VerticalStarMeter = memo(function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalStarMeterProps) {
   const maxScore = Math.max(1, thresholds[2]);
   const fillScaleX = computeStarScaleX(score, thresholds);
   const earned = calculateStars(score, thresholds);
@@ -116,4 +116,4 @@ export function VerticalStarMeter({ score, thresholds, onStarEarned }: VerticalS
       </div>
     </div>
   );
-}
+});

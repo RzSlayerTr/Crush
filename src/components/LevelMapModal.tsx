@@ -270,7 +270,7 @@ export function LevelMapModal({
         {/* Scrollable Isometric Garden Estate Canvas with Winding Cobblestone Path */}
         <div
           ref={scrollContainerRef}
-          className="relative flex-1 overflow-y-auto overflow-x-hidden select-none"
+          className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain select-none"
         >
           <div className="relative w-full mx-auto" style={{ height: `${totalHeight}px` }}>
             {/* Layered Illustrated Garden Terrain (feathered upright segments over lush meadow base) */}
@@ -291,6 +291,8 @@ export function LevelMapModal({
                     key={tileIdx}
                     src={GARDEN_MAP_BACKDROP}
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-[800px] object-cover object-center block -mt-6 first:mt-0"
                     style={{
@@ -377,6 +379,8 @@ export function LevelMapModal({
                     <img
                       src={house.thumbnail}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-8 h-8 rounded-xl object-cover border border-[#C9B7A0] shrink-0"
                     />
@@ -414,7 +418,7 @@ export function LevelMapModal({
                 >
                   {/* Active Pin + Play Pill */}
                   {isCurrent && unlocked && (
-                    <div className="mb-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#3D7A55] border-[1.5px] border-[#FFFDF8] text-[#FFFDF8] text-[9px] font-display font-extrabold shadow-md animate-bounce whitespace-nowrap">
+                    <div className="mb-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#3D7A55] border-[1.5px] border-[#FFFDF8] text-[#FFFDF8] text-[9px] font-display font-extrabold shadow-md animate-bounce motion-reduce:animate-none whitespace-nowrap">
                       <MapPin className="w-2.5 h-2.5 fill-current" />
                       <span>{t.play}</span>
                     </div>

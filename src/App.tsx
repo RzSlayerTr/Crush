@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -114,12 +114,9 @@ import {
   Tile,
   ViewMode,
 } from './game/types';
-import { BeforeAfterModal } from './components/BeforeAfterModal';
 import { BottomNavBar } from './components/BottomNavBar';
-import { ChallengeHubModal, ChallengeHubTab } from './components/ChallengeHubModal';
+import type { ChallengeHubTab } from './components/ChallengeHubModal';
 import { FurnitureArt } from './components/FurnitureArt';
-import { LevelMapModal } from './components/LevelMapModal';
-import { LoginCalendarModal } from './components/LoginCalendarModal';
 import {
   EndlessSummaryModal,
   HouseCompleteModal,
@@ -129,12 +126,32 @@ import {
   SettingsModal,
   ShopModal,
 } from './components/Modals';
+import { LazyBoundary } from './components/LazyBoundary';
 import { PuzzleBoard, WaveStatsDelta } from './components/PuzzleBoard';
-import { RoomScene } from './components/RoomScene';
-import { StyleDrawer } from './components/StyleDrawer';
-import { SurfaceDrawer } from './components/SurfaceDrawer';
 import { TitleScreen } from './components/TitleScreen';
 import { VerticalStarMeter } from './components/VerticalStarMeter';
+
+const BeforeAfterModal = lazy(() =>
+  import('./components/BeforeAfterModal').then((m) => ({ default: m.BeforeAfterModal }))
+);
+const ChallengeHubModal = lazy(() =>
+  import('./components/ChallengeHubModal').then((m) => ({ default: m.ChallengeHubModal }))
+);
+const LevelMapModal = lazy(() =>
+  import('./components/LevelMapModal').then((m) => ({ default: m.LevelMapModal }))
+);
+const LoginCalendarModal = lazy(() =>
+  import('./components/LoginCalendarModal').then((m) => ({ default: m.LoginCalendarModal }))
+);
+const RoomScene = lazy(() =>
+  import('./components/RoomScene').then((m) => ({ default: m.RoomScene }))
+);
+const StyleDrawer = lazy(() =>
+  import('./components/StyleDrawer').then((m) => ({ default: m.StyleDrawer }))
+);
+const SurfaceDrawer = lazy(() =>
+  import('./components/SurfaceDrawer').then((m) => ({ default: m.SurfaceDrawer }))
+);
 
 interface FlyingBlueprint {
   id: number;
@@ -791,7 +808,6 @@ export default function App() {
             rewardTokens: d.rewardTokens,
             rewardBooster: d.rewardBooster,
           });
-          saveProgress(nextP);
           return nextP;
         });
         return;
@@ -822,7 +838,6 @@ export default function App() {
             stageRewardTokens: st.rewardTokens,
             grandRewardTokens: WEEKLY_GRAND_REWARD_TOKENS,
           });
-          saveProgress(nextP);
           return nextP;
         });
         return;
@@ -839,7 +854,6 @@ export default function App() {
             rewardTokens: b.rewardTokens,
             rewardBooster: b.rewardBooster,
           });
-          saveProgress(nextP);
           return nextP;
         });
         return;
@@ -864,7 +878,6 @@ export default function App() {
           earnedStars,
           discoveredFurnitureIds: newIds,
         });
-        saveProgress(nextP);
         return nextP;
       });
     },
@@ -2465,20 +2478,22 @@ export default function App() {
                         </div>
 
                         <div className="flex-1 min-h-0 flex items-center justify-center">
-                          <RoomScene
-                            lang={lang}
-                            room={currentRoom}
-                            discoveredIds={discoveredSet}
-                            placedStyles={progress.placedStyles}
-                            selectedSlotId={selectedSlot?.id ?? null}
-                            recentlyPlacedId={recentlyPlacedId}
-                            surfacePref={progress.roomSurfaces[currentRoom.id]}
-                            onSelectSlot={(slot) => {
-                              gameAudio.playSelect();
-                              setSelectedSlot(slot);
-                            }}
-                            onLockedSlotClick={handleLockedSlotClick}
-                          />
+                          <LazyBoundary lang={lang} inline>
+                            <RoomScene
+                              lang={lang}
+                              room={currentRoom}
+                              discoveredIds={discoveredSet}
+                              placedStyles={progress.placedStyles}
+                              selectedSlotId={selectedSlot?.id ?? null}
+                              recentlyPlacedId={recentlyPlacedId}
+                              surfacePref={progress.roomSurfaces[currentRoom.id]}
+                              onSelectSlot={(slot) => {
+                                gameAudio.playSelect();
+                                setSelectedSlot(slot);
+                              }}
+                              onLockedSlotClick={handleLockedSlotClick}
+                            />
+                          </LazyBoundary>
                         </div>
 
                         <p className="text-center text-xs font-semibold text-[#75614F] shrink-0 pb-1">
@@ -2508,19 +2523,21 @@ export default function App() {
                       </button>
 
                       <div className="w-full flex-1 min-h-0 flex items-center justify-center">
-                        <RoomScene
-                          lang={lang}
-                          room={currentRoom}
-                          discoveredIds={discoveredSet}
-                          placedStyles={progress.placedStyles}
-                          selectedSlotId={null}
-                          recentlyPlacedId={null}
-                          surfacePref={progress.roomSurfaces[currentRoom.id]}
-                          photoMode
-                          idSuffix="photo"
-                          onSelectSlot={() => {}}
-                          onLockedSlotClick={() => {}}
-                        />
+                        <LazyBoundary lang={lang} inline>
+                          <RoomScene
+                            lang={lang}
+                            room={currentRoom}
+                            discoveredIds={discoveredSet}
+                            placedStyles={progress.placedStyles}
+                            selectedSlotId={null}
+                            recentlyPlacedId={null}
+                            surfacePref={progress.roomSurfaces[currentRoom.id]}
+                            photoMode
+                            idSuffix="photo"
+                            onSelectSlot={() => {}}
+                            onLockedSlotClick={() => {}}
+                          />
+                        </LazyBoundary>
                       </div>
 
                       <div className="mt-2 px-4 py-1.5 rounded-full bg-[#FFFDF8]/88 border border-[#C9B396] shadow-xs text-center">
@@ -2539,15 +2556,17 @@ export default function App() {
                 </div>
               )}
 
-              <StyleDrawer
-                lang={lang}
-                slot={selectedSlot}
-                currentStyleIndex={
-                  selectedSlot ? progress.placedStyles[selectedSlot.id] : undefined
-                }
-                onChooseStyle={handleChooseStyle}
-                onClose={() => setSelectedSlot(null)}
-              />
+              {selectedSlot && (
+                <LazyBoundary lang={lang} onClose={() => setSelectedSlot(null)}>
+                  <StyleDrawer
+                    lang={lang}
+                    slot={selectedSlot}
+                    currentStyleIndex={progress.placedStyles[selectedSlot.id]}
+                    onChooseStyle={handleChooseStyle}
+                    onClose={() => setSelectedSlot(null)}
+                  />
+                </LazyBoundary>
+              )}
 
             </section>
 
@@ -2649,19 +2668,21 @@ export default function App() {
             )}
 
             {surfaceDrawerOpen && viewMode === 'home' && !photoMode && (
-              <SurfaceDrawer
-                lang={lang}
-                room={currentRoom}
-                pref={progress.roomSurfaces[currentRoom.id] ?? { wallStyle: 0, floorStyle: 0 }}
-                totalStars={totalCampaignStars}
-                completedHousesCount={completedHousesCount}
-                onChangeSurface={handleSurfaceChange}
-                onLockedSurface={(req) => {
-                  gameAudio.playInvalid();
-                  showToast(formatStr(t.surfaceLockedToast, { req }));
-                }}
-                onClose={() => setSurfaceDrawerOpen(false)}
-              />
+              <LazyBoundary lang={lang} onClose={() => setSurfaceDrawerOpen(false)}>
+                <SurfaceDrawer
+                  lang={lang}
+                  room={currentRoom}
+                  pref={progress.roomSurfaces[currentRoom.id] ?? { wallStyle: 0, floorStyle: 0 }}
+                  totalStars={totalCampaignStars}
+                  completedHousesCount={completedHousesCount}
+                  onChangeSurface={handleSurfaceChange}
+                  onLockedSurface={(req) => {
+                    gameAudio.playInvalid();
+                    showToast(formatStr(t.surfaceLockedToast, { req }));
+                  }}
+                  onClose={() => setSurfaceDrawerOpen(false)}
+                />
+              </LazyBoundary>
             )}
 
             {/* Flying Blueprint Discovery Overlay */}
@@ -2694,55 +2715,58 @@ export default function App() {
 
         {/* Strict Single-Active Modal State Machine */}
         {activeModal.type === 'map' && (
-          <LevelMapModal
-            lang={lang}
-            gameMode={gameMode}
-            highestLevelUnlocked={Math.max(0, activeModeProgress.maxUnlockedLevel - 1)}
-            currentLevelIndex={Math.max(0, activeModeProgress.currentLevel - 1)}
-            completedLevelIds={activeModeProgress.completedLevels}
-            levelStars={activeModeProgress.stars}
-            levelBestScores={activeModeProgress.bestScores}
-            placedStyles={progress.placedStyles}
-            blueprintTokens={progress.blueprintTokens}
-            unclaimedChallengesCount={unclaimedChallengesCount}
-            onOpenChallenges={() => setActiveModal({ type: 'challenges', initialTab: 'daily' })}
-            onChangeGameMode={handleChangeGameMode}
-            onSelectLevel={(idx) => openLevelBrief(idx, 'map')}
-            onGoMenu={() => {
-              setActiveModal({ type: 'none' });
-              setScreen('title');
-            }}
-            onOpenHome={() => {
-              setActiveModal({ type: 'none' });
-              setScreen('playing');
-              setViewMode('home');
-            }}
-            onOpenShop={() => setActiveModal({ type: 'shop', returnTo: 'map' })}
-            onOpenSettings={() => setActiveModal({ type: 'settings', returnTo: 'map' })}
-            onClose={() => {
-              if (viewMode === 'puzzle' && outcomeRef.current === 'won') {
-                setActiveModal({ type: 'win' });
-                return;
-              }
-              if (viewMode === 'puzzle' && outcomeRef.current === 'lost') {
-                setActiveModal({ type: 'lost' });
-                return;
-              }
-              setActiveModal({ type: 'none' });
-            }}
-          />
+          <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+            <LevelMapModal
+              lang={lang}
+              gameMode={gameMode}
+              highestLevelUnlocked={Math.max(0, activeModeProgress.maxUnlockedLevel - 1)}
+              currentLevelIndex={Math.max(0, activeModeProgress.currentLevel - 1)}
+              completedLevelIds={activeModeProgress.completedLevels}
+              levelStars={activeModeProgress.stars}
+              levelBestScores={activeModeProgress.bestScores}
+              placedStyles={progress.placedStyles}
+              blueprintTokens={progress.blueprintTokens}
+              unclaimedChallengesCount={unclaimedChallengesCount}
+              onOpenChallenges={() => setActiveModal({ type: 'challenges', initialTab: 'daily' })}
+              onChangeGameMode={handleChangeGameMode}
+              onSelectLevel={(idx) => openLevelBrief(idx, 'map')}
+              onGoMenu={() => {
+                setActiveModal({ type: 'none' });
+                setScreen('title');
+              }}
+              onOpenHome={() => {
+                setActiveModal({ type: 'none' });
+                setScreen('playing');
+                setViewMode('home');
+              }}
+              onOpenShop={() => setActiveModal({ type: 'shop', returnTo: 'map' })}
+              onOpenSettings={() => setActiveModal({ type: 'settings', returnTo: 'map' })}
+              onClose={() => {
+                if (viewMode === 'puzzle' && outcomeRef.current === 'won') {
+                  setActiveModal({ type: 'win' });
+                  return;
+                }
+                if (viewMode === 'puzzle' && outcomeRef.current === 'lost') {
+                  setActiveModal({ type: 'lost' });
+                  return;
+                }
+                setActiveModal({ type: 'none' });
+              }}
+            />
+          </LazyBoundary>
         )}
 
         {activeModal.type === 'challenges' && (
-          <ChallengeHubModal
-            lang={lang}
-            progress={progress}
-            initialTab={activeModal.initialTab}
-            onStartDaily={(daily) => launchChallengeLevel({ kind: 'daily', daily })}
-            onStartWeeklyStage={(stage) => launchChallengeLevel({ kind: 'weekly', stage })}
-            onStartBonusLevel={(bonus) => launchChallengeLevel({ kind: 'bonus', bonus })}
-            onClaimMilestone={handleClaimMilestone}
-            onClose={() => {
+          <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+            <ChallengeHubModal
+              lang={lang}
+              progress={progress}
+              initialTab={activeModal.initialTab}
+              onStartDaily={(daily) => launchChallengeLevel({ kind: 'daily', daily })}
+              onStartWeeklyStage={(stage) => launchChallengeLevel({ kind: 'weekly', stage })}
+              onStartBonusLevel={(bonus) => launchChallengeLevel({ kind: 'bonus', bonus })}
+              onClaimMilestone={handleClaimMilestone}
+              onClose={() => {
               if (viewMode === 'puzzle' && outcomeRef.current === 'won') {
                 setActiveModal({ type: 'win' });
                 return;
@@ -2754,6 +2778,7 @@ export default function App() {
               setActiveModal({ type: 'none' });
             }}
           />
+          </LazyBoundary>
         )}
 
         {activeModal.type === 'brief' && briefLevelDef && (
@@ -2910,35 +2935,39 @@ export default function App() {
         )}
 
         {activeModal.type === 'loginCalendar' && (
-          <LoginCalendarModal
-            lang={lang}
-            calendar={progress.loginCalendar}
-            todayKey={todayDateKey}
-            yesterdayKey={yesterdayDateKey}
-            onClaim={handleClaimLoginReward}
-            onClose={() => setActiveModal({ type: 'none' })}
-          />
+          <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+            <LoginCalendarModal
+              lang={lang}
+              calendar={progress.loginCalendar}
+              todayKey={todayDateKey}
+              yesterdayKey={yesterdayDateKey}
+              onClaim={handleClaimLoginReward}
+              onClose={() => setActiveModal({ type: 'none' })}
+            />
+          </LazyBoundary>
         )}
 
         {activeModal.type === 'beforeAfter' && (() => {
           const modalRoom = getRoomById(activeModal.roomId);
           return (
-            <BeforeAfterModal
-              lang={lang}
-              room={modalRoom}
-              discoveredIds={discoveredSet}
-              placedStyles={progress.placedStyles}
-              surfacePref={progress.roomSurfaces[modalRoom.id]}
-              titleOverride={activeModal.titleOverride}
-              onOpenPhotoMode={() => {
-                setActiveModal({ type: 'none' });
-                setActiveRoomId(modalRoom.id);
-                setViewMode('home');
-                setScreen('playing');
-                setPhotoMode(true);
-              }}
-              onClose={() => setActiveModal({ type: 'none' })}
-            />
+            <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+              <BeforeAfterModal
+                lang={lang}
+                room={modalRoom}
+                discoveredIds={discoveredSet}
+                placedStyles={progress.placedStyles}
+                surfacePref={progress.roomSurfaces[modalRoom.id]}
+                titleOverride={activeModal.titleOverride}
+                onOpenPhotoMode={() => {
+                  setActiveModal({ type: 'none' });
+                  setActiveRoomId(modalRoom.id);
+                  setViewMode('home');
+                  setScreen('playing');
+                  setPhotoMode(true);
+                }}
+                onClose={() => setActiveModal({ type: 'none' })}
+              />
+            </LazyBoundary>
           );
         })()}
 

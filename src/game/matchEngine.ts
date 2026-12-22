@@ -179,12 +179,25 @@ export function findMatches(
     if (ra !== rb) parent[ra] = rb;
   };
 
-  for (let i = 0; i < runs.length; i++) {
-    const setI = new Set(runs[i].cells.map((p) => cellKey(p.row, p.col)));
-    for (let j = i + 1; j < runs.length; j++) {
-      if (runs[i].color !== runs[j].color) continue;
-      if (runs[j].cells.some((p) => setI.has(cellKey(p.row, p.col)))) {
-        union(i, j);
+  if (runs.length > 1) {
+    for (let i = 0; i < runs.length; i++) {
+      const cellsI = runs[i].cells;
+      const colorI = runs[i].color;
+      for (let j = i + 1; j < runs.length; j++) {
+        if (colorI !== runs[j].color) continue;
+        const cellsJ = runs[j].cells;
+        let overlaps = false;
+        for (let a = 0; a < cellsI.length && !overlaps; a++) {
+          const ci = cellsI[a];
+          for (let b = 0; b < cellsJ.length; b++) {
+            const cj = cellsJ[b];
+            if (ci.row === cj.row && ci.col === cj.col) {
+              overlaps = true;
+              break;
+            }
+          }
+        }
+        if (overlaps) union(i, j);
       }
     }
   }
@@ -628,6 +641,63 @@ export function applyGravityAndRefill(
   return next;
 }
 
+function matchableColorAt(
+  grid: (Tile | null)[][],
+  r: number,
+  c: number,
+  a: CellCoord,
+  tileA: Tile | null,
+  b: CellCoord,
+  tileB: Tile | null
+): Tile['color'] | null {
+  const tile =
+    r === a.row && c === a.col
+      ? tileB
+      : r === b.row && c === b.col
+        ? tileA
+        : grid[r][c];
+  if (!tile || tile.special === 'rainbow' || tile.isCollectible) return null;
+  return tile.color;
+}
+
+function createsMatchAtVirtual(
+  grid: (Tile | null)[][],
+  rows: number,
+  cols: number,
+  center: CellCoord,
+  a: CellCoord,
+  tileA: Tile | null,
+  b: CellCoord,
+  tileB: Tile | null
+): boolean {
+  const targetColor = matchableColorAt(grid, center.row, center.col, a, tileA, b, tileB);
+  if (!targetColor) return false;
+
+  // Horizontal run count
+  let hCount = 1;
+  for (let c = center.col - 1; c >= 0; c--) {
+    if (matchableColorAt(grid, center.row, c, a, tileA, b, tileB) === targetColor) hCount++;
+    else break;
+  }
+  for (let c = center.col + 1; c < cols; c++) {
+    if (matchableColorAt(grid, center.row, c, a, tileA, b, tileB) === targetColor) hCount++;
+    else break;
+  }
+  if (hCount >= 3) return true;
+
+  // Vertical run count
+  let vCount = 1;
+  for (let r = center.row - 1; r >= 0; r--) {
+    if (matchableColorAt(grid, r, center.col, a, tileA, b, tileB) === targetColor) vCount++;
+    else break;
+  }
+  for (let r = center.row + 1; r < rows; r++) {
+    if (matchableColorAt(grid, r, center.col, a, tileA, b, tileB) === targetColor) vCount++;
+    else break;
+  }
+  return vCount >= 3;
+}
+
 export function findValidMove(
   grid: (Tile | null)[][],
   blockedSet: Set<string> = new Set()
@@ -639,12 +709,12 @@ export function findValidMove(
     if (!canSwapCells(grid, blockedSet, a, b)) return false;
     if (getSpecialSwapBlast(grid, a, b) !== null) return true;
 
-    const copy = cloneGrid(grid);
-    const tA = copy[a.row][a.col];
-    const tB = copy[b.row][b.col];
-    copy[a.row][a.col] = tB;
-    copy[b.row][b.col] = tA;
-    return findMatches(copy).length > 0;
+    const tileA = grid[a.row][a.col];
+    const tileB = grid[b.row][b.col];
+    return (
+      createsMatchAtVirtual(grid, rows, cols, a, a, tileA, b, tileB) ||
+      createsMatchAtVirtual(grid, rows, cols, b, a, tileA, b, tileB)
+    );
   };
 
   for (let r = 0; r < rows; r++) {

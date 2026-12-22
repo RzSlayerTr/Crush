@@ -429,11 +429,21 @@
   0%,
   100% {
     transform: translate3d(-50%, -50%, 0) scale(1);
-    box-shadow: 0 0 0 0 rgba(71, 148, 105, 0.52);
   }
   65% {
     transform: translate3d(-50%, -50%, 0) scale(1.04);
-    box-shadow: 0 0 0 11px rgba(71, 148, 105, 0);
+  }
+}
+
+@keyframes hotspotRing {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.6;
+  }
+  70%,
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
   }
 }
 
@@ -586,11 +596,11 @@
   0%,
   100% {
     transform: scale(1);
-    filter: brightness(1);
+    opacity: 1;
   }
   50% {
     transform: scale(1.06);
-    filter: brightness(1.08);
+    opacity: 0.9;
   }
 }
 
@@ -697,7 +707,18 @@
 }
 
 .anim-hotspot-pulse {
+  transform: translate3d(-50%, -50%, 0);
   animation: hotspotPulse 1.85s ease-out infinite;
+}
+
+.anim-hotspot-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 3px solid rgba(71, 148, 105, 0.58);
+  pointer-events: none;
+  animation: hotspotRing 1.85s ease-out infinite;
 }
 
 .anim-furniture-pop {
@@ -900,6 +921,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .anim-hotspot-pulse,
+  .anim-hotspot-pulse::after,
   .anim-urgent,
   .anim-hint-glow,
   .anim-rainbow-spin,
@@ -915,6 +937,7 @@
     animation: none;
   }
 
+  .anim-fly-blueprint,
   .anim-tile-pop,
   .anim-tile-spawn,
   .anim-invalid-shake,

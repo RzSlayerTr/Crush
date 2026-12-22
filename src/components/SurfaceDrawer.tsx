@@ -34,14 +34,14 @@ export function SurfaceDrawer({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex flex-col justify-end bg-[#2F231A]/32 backdrop-blur-[2px] anim-backdrop-in"
+      className="absolute inset-0 z-50 flex flex-col justify-end bg-[#2F231A]/42 anim-backdrop-in"
       onClick={onClose}
     >
       <div
         role="dialog"
         data-testid="surface-drawer"
         aria-label={t.surfacesTitle}
-        className="relative w-full max-h-[82dvh] overflow-y-auto rounded-t-[28px] bg-[#FCF8F1]/97 backdrop-blur-xl pt-3 safe-drawer-pad shadow-[0_-12px_36px_rgba(48,34,24,0.22)] border-t-2 border-[#D8C9B5] anim-drawer-up"
+        className="relative w-full max-h-[82dvh] overflow-y-auto overscroll-y-contain rounded-t-[28px] bg-[#FCF8F1]/98 pt-3 safe-drawer-pad shadow-[0_-12px_36px_rgba(48,34,24,0.22)] border-t-2 border-[#D8C9B5] anim-drawer-up"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#C9B9A4]" />

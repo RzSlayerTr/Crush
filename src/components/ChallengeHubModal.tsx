@@ -266,7 +266,7 @@ export function ChallengeHubModal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3.5 space-y-3">
           {tab === 'daily' && (
             <div className="space-y-3">
               <div className="rounded-2xl bg-[#F5EFE4] border-[2px] border-[#DED1BE] p-3.5">

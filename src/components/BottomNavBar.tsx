@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { MOTION_DURATIONS, MOTION_EASE } from '../game/motion';
 
 export interface BottomNavItem {
@@ -65,7 +65,7 @@ function NavBadge({
  * Unified Scandinavian/botanical bottom navigation dock matching TitleScreen's warm-cream
  * surface, espresso/oak border (#5c3d24), gliding sage active indicator, and safe-area padding.
  */
-export function BottomNavBar({ ariaLabel, items }: BottomNavBarProps) {
+export const BottomNavBar = memo(function BottomNavBar({ ariaLabel, items }: BottomNavBarProps) {
   const activeIndex = items.findIndex((item) => Boolean(item.active));
   const cellWidthPct = items.length > 0 ? 100 / items.length : 20;
 
@@ -145,4 +145,4 @@ export function BottomNavBar({ ariaLabel, items }: BottomNavBarProps) {
       </div>
     </nav>
   );
-}
+});

@@ -791,23 +791,30 @@ export function migrateProgress(raw: unknown): PersistedProgress {
   };
 }
 
+let lastSavedJson: string | null = null;
+
 export function loadProgress(): PersistedProgress {
   if (typeof window === 'undefined') return createDefaultProgress();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return migrateProgress(JSON.parse(raw));
+      const migrated = migrateProgress(JSON.parse(raw));
+      lastSavedJson = JSON.stringify({ ...migrated, version: CURRENT_SCHEMA_VERSION });
+      return migrated;
     }
     for (const legacyKey of LEGACY_STORAGE_KEYS) {
       const legacyRaw = window.localStorage.getItem(legacyKey);
       if (legacyRaw) {
         const migrated = migrateProgress(JSON.parse(legacyRaw));
+        lastSavedJson = null;
         saveProgress(migrated);
         return migrated;
       }
     }
+    lastSavedJson = null;
     return createDefaultProgress();
   } catch {
+    lastSavedJson = null;
     return createDefaultProgress();
   }
 }
@@ -815,16 +822,17 @@ export function loadProgress(): PersistedProgress {
 export function saveProgress(progress: PersistedProgress): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...progress, version: CURRENT_SCHEMA_VERSION })
-    );
+    const serialized = JSON.stringify({ ...progress, version: CURRENT_SCHEMA_VERSION });
+    if (serialized === lastSavedJson) return;
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    lastSavedJson = serialized;
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export function clearProgress(preserveLanguage?: 'tr' | 'en'): PersistedProgress {
+  lastSavedJson = null;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(STORAGE_KEY);

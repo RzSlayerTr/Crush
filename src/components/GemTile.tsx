@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ElementType, GemColor, SpecialType } from '../game/types';
 
 interface GemTileProps {
@@ -11,6 +12,91 @@ interface GemTileProps {
 }
 
 /**
+ * Shared SVG gradient definitions rendered once per board to avoid duplicating
+ * 10+ <linearGradient>/<radialGradient> nodes and DOM IDs inside every tile.
+ * Kept mounted with zero box dimensions (never display:none) so WebKit/Safari
+ * resolves url(#...) references reliably.
+ */
+export const GemTileDefs = memo(function GemTileDefs() {
+  return (
+    <svg
+      width="0"
+      height="0"
+      aria-hidden="true"
+      focusable="false"
+      className="pointer-events-none absolute w-0 h-0 overflow-hidden"
+    >
+      <defs>
+        <radialGradient id="cozySparkleOrb" cx="42%" cy="36%" r="60%">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="48%" stopColor="#FFF0B8" />
+          <stop offset="86%" stopColor="#F4C762" />
+          <stop offset="100%" stopColor="#D69B36" />
+        </radialGradient>
+
+        {/* Rich Terracotta Coral Armchair */}
+        <linearGradient id="cozyChairBack" x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stopColor="#F48F7E" />
+          <stop offset="52%" stopColor="#DF5E4C" />
+          <stop offset="100%" stopColor="#B93F30" />
+        </linearGradient>
+        <linearGradient id="cozyChairSeat" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#F9A395" />
+          <stop offset="100%" stopColor="#D75D4D" />
+        </linearGradient>
+
+        {/* Crisp Sky-Cerulean Tufted Cushion */}
+        <radialGradient id="cozyPillowGrad" cx="38%" cy="30%" r="68%">
+          <stop offset="0%" stopColor="#DFF0FC" />
+          <stop offset="48%" stopColor="#8EC2E8" />
+          <stop offset="100%" stopColor="#5896C6" />
+        </radialGradient>
+
+        {/* Botanical Sage Potted Plant */}
+        <linearGradient id="cozyPotGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#EDCFA7" />
+          <stop offset="55%" stopColor="#D0A473" />
+          <stop offset="100%" stopColor="#AD7E4D" />
+        </linearGradient>
+        <linearGradient id="cozyLeafLight" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#A6DC86" />
+          <stop offset="100%" stopColor="#53983E" />
+        </linearGradient>
+        <linearGradient id="cozyLeafDeep" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#82C468" />
+          <stop offset="100%" stopColor="#3B792B" />
+        </linearGradient>
+
+        {/* Warm Honey-Gold Table Lamp */}
+        <linearGradient id="cozyLampShade" x1="0.2" y1="0" x2="0.9" y2="1">
+          <stop offset="0%" stopColor="#FFF0AF" />
+          <stop offset="52%" stopColor="#F1C250" />
+          <stop offset="100%" stopColor="#CF9424" />
+        </linearGradient>
+        <linearGradient id="cozyLampBase" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ECCB8E" />
+          <stop offset="100%" stopColor="#AD7930" />
+        </linearGradient>
+
+        {/* Steaming Lavender Ceramic Coffee Mug */}
+        <linearGradient id="cozyCupGrad" x1="0.2" y1="0" x2="0.9" y2="1">
+          <stop offset="0%" stopColor="#F0E1FA" />
+          <stop offset="52%" stopColor="#C9A2E3" />
+          <stop offset="100%" stopColor="#9C6EC0" />
+        </linearGradient>
+
+        {/* Frosted Berry-Plum Candle Jar (6-color boards) */}
+        <linearGradient id="cozyCandleGrad" x1="0.2" y1="0" x2="0.9" y2="1">
+          <stop offset="0%" stopColor="#E6B9F5" />
+          <stop offset="58%" stopColor="#B46ED2" />
+          <stop offset="100%" stopColor="#843EA3" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+});
+
+/**
  * 3D-lite cozy Scandinavian interior-design Match-3 pieces:
  * - ruby: Coral-terracotta cozy armchair
  * - sapphire: Pastel sky-blue tufted throw cushion
@@ -20,7 +106,7 @@ interface GemTileProps {
  * - amethyst: Frosted plum-gold scented candle jar (for 6-color boards)
  * - isCollectible: Golden Blueprint Scroll delivery token
  */
-export function GemTile({
+export const GemTile = memo(function GemTile({
   color,
   special = 'none',
   selected = false,
@@ -130,18 +216,12 @@ export function GemTile({
           selected ? 'scale-112 ring-2 ring-[#E8B243]' : ''
         } ${hinted ? 'anim-hint-glow' : ''}`}
         style={{
-          filter: 'drop-shadow(0 2px 4px rgba(186, 134, 48, 0.36))',
+          boxShadow: selected
+            ? '0 0 0 2px #E8B243, 0 2px 6px rgba(186, 134, 48, 0.36)'
+            : '0 2px 4px rgba(186, 134, 48, 0.24)',
         }}
       >
         <svg viewBox="0 0 48 48" className="w-[94%] h-[94%]" aria-hidden="true">
-          <defs>
-            <radialGradient id="cozySparkleOrb" cx="42%" cy="36%" r="60%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="48%" stopColor="#FFF0B8" />
-              <stop offset="86%" stopColor="#F4C762" />
-              <stop offset="100%" stopColor="#D69B36" />
-            </radialGradient>
-          </defs>
           <circle
             cx="24"
             cy="24"
@@ -178,10 +258,7 @@ export function GemTile({
           : 'linear-gradient(165deg, rgba(255,253,249,0.78) 0%, rgba(244,232,213,0.48) 100%)',
         boxShadow: selected
           ? '0 0 0 2px #E5A732, 0 0 12px rgba(235,172,54,0.72), inset 0 1.5px 0 rgba(255,255,255,0.95)'
-          : 'inset 0 1.5px 0 rgba(255,255,255,0.92), inset 0 -1.5px 0 rgba(145,112,78,0.16), 0 1.5px 2.5px rgba(82,56,30,0.14)',
-        filter: selected
-          ? 'drop-shadow(0 0 7px rgba(236, 176, 68, 0.78)) drop-shadow(0 3px 3px rgba(78,52,26,0.28))'
-          : 'drop-shadow(0 2px 2px rgba(78, 52, 26, 0.22))',
+          : 'inset 0 1.5px 0 rgba(255,255,255,0.92), inset 0 -1.5px 0 rgba(145,112,78,0.18), 0 2px 3px rgba(78,52,26,0.22)',
       }}
     >
       {(special === 'line_h' || special === 'line_v') && (
@@ -199,65 +276,6 @@ export function GemTile({
       )}
 
       <svg viewBox="0 0 48 48" className="w-[89%] h-[89%] relative z-10" aria-hidden="true">
-        <defs>
-          {/* Rich Terracotta Coral Armchair */}
-          <linearGradient id="cozyChairBack" x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0%" stopColor="#F48F7E" />
-            <stop offset="52%" stopColor="#DF5E4C" />
-            <stop offset="100%" stopColor="#B93F30" />
-          </linearGradient>
-          <linearGradient id="cozyChairSeat" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#F9A395" />
-            <stop offset="100%" stopColor="#D75D4D" />
-          </linearGradient>
-
-          {/* Crisp Sky-Cerulean Tufted Cushion */}
-          <radialGradient id="cozyPillowGrad" cx="38%" cy="30%" r="68%">
-            <stop offset="0%" stopColor="#DFF0FC" />
-            <stop offset="48%" stopColor="#8EC2E8" />
-            <stop offset="100%" stopColor="#5896C6" />
-          </radialGradient>
-
-          {/* Botanical Sage Potted Plant */}
-          <linearGradient id="cozyPotGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#EDCFA7" />
-            <stop offset="55%" stopColor="#D0A473" />
-            <stop offset="100%" stopColor="#AD7E4D" />
-          </linearGradient>
-          <linearGradient id="cozyLeafLight" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#A6DC86" />
-            <stop offset="100%" stopColor="#53983E" />
-          </linearGradient>
-          <linearGradient id="cozyLeafDeep" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#82C468" />
-            <stop offset="100%" stopColor="#3B792B" />
-          </linearGradient>
-
-          {/* Warm Honey-Gold Table Lamp */}
-          <linearGradient id="cozyLampShade" x1="0.2" y1="0" x2="0.9" y2="1">
-            <stop offset="0%" stopColor="#FFF0AF" />
-            <stop offset="52%" stopColor="#F1C250" />
-            <stop offset="100%" stopColor="#CF9424" />
-          </linearGradient>
-          <linearGradient id="cozyLampBase" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#ECCB8E" />
-            <stop offset="100%" stopColor="#AD7930" />
-          </linearGradient>
-
-          {/* Steaming Lavender Ceramic Coffee Mug */}
-          <linearGradient id="cozyCupGrad" x1="0.2" y1="0" x2="0.9" y2="1">
-            <stop offset="0%" stopColor="#F0E1FA" />
-            <stop offset="52%" stopColor="#C9A2E3" />
-            <stop offset="100%" stopColor="#9C6EC0" />
-          </linearGradient>
-
-          {/* Frosted Berry-Plum Candle Jar (6-color boards) */}
-          <linearGradient id="cozyCandleGrad" x1="0.2" y1="0" x2="0.9" y2="1">
-            <stop offset="0%" stopColor="#E6B9F5" />
-            <stop offset="58%" stopColor="#B46ED2" />
-            <stop offset="100%" stopColor="#843EA3" />
-          </linearGradient>
-        </defs>
 
         {color === 'ruby' && (
           /* CORAL ARMCHAIR */
@@ -669,29 +687,39 @@ export function GemTile({
       {/* Directional Line Blaster Overlays */}
       {special === 'line_h' && (
         <div className="absolute inset-0 z-20 flex items-center justify-between px-0.5 pointer-events-none">
-          <svg
-            viewBox="0 0 12 20"
-            className="w-3 h-4 text-[#FFF7D6] drop-shadow-[0_1px_2px_rgba(92,58,18,0.85)]"
-          >
+          <svg viewBox="0 0 12 20" className="w-3 h-4 text-[#FFF7D6]">
+            <path
+              d="M9 2L2 10L9 18"
+              fill="none"
+              stroke="rgba(92,58,18,0.78)"
+              strokeWidth="5.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <path
               d="M9 2L2 10L9 18"
               fill="none"
               stroke="currentColor"
-              strokeWidth="3.2"
+              strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           </svg>
           <span className="absolute inset-x-0 h-[3.5px] bg-[#FFE88C]/90 rounded-full shadow-[0_0_8px_rgba(235,175,55,0.9)]" />
-          <svg
-            viewBox="0 0 12 20"
-            className="w-3 h-4 text-[#FFF7D6] drop-shadow-[0_1px_2px_rgba(92,58,18,0.85)]"
-          >
+          <svg viewBox="0 0 12 20" className="w-3 h-4 text-[#FFF7D6]">
+            <path
+              d="M3 2L10 10L3 18"
+              fill="none"
+              stroke="rgba(92,58,18,0.78)"
+              strokeWidth="5.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <path
               d="M3 2L10 10L3 18"
               fill="none"
               stroke="currentColor"
-              strokeWidth="3.2"
+              strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -701,29 +729,39 @@ export function GemTile({
 
       {special === 'line_v' && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-between py-0.5 pointer-events-none">
-          <svg
-            viewBox="0 0 20 12"
-            className="w-4 h-3 text-[#FFF7D6] drop-shadow-[0_1px_2px_rgba(92,58,18,0.85)]"
-          >
+          <svg viewBox="0 0 20 12" className="w-4 h-3 text-[#FFF7D6]">
+            <path
+              d="M2 9L10 2L18 9"
+              fill="none"
+              stroke="rgba(92,58,18,0.78)"
+              strokeWidth="5.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <path
               d="M2 9L10 2L18 9"
               fill="none"
               stroke="currentColor"
-              strokeWidth="3.2"
+              strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           </svg>
           <span className="absolute inset-y-0 w-[3.5px] bg-[#FFE88C]/90 rounded-full shadow-[0_0_8px_rgba(235,175,55,0.9)]" />
-          <svg
-            viewBox="0 0 20 12"
-            className="w-4 h-3 text-[#FFF7D6] drop-shadow-[0_1px_2px_rgba(92,58,18,0.85)]"
-          >
+          <svg viewBox="0 0 20 12" className="w-4 h-3 text-[#FFF7D6]">
+            <path
+              d="M2 3L10 10L18 3"
+              fill="none"
+              stroke="rgba(92,58,18,0.78)"
+              strokeWidth="5.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <path
               d="M2 3L10 10L18 3"
               fill="none"
               stroke="currentColor"
-              strokeWidth="3.2"
+              strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -734,7 +772,7 @@ export function GemTile({
       {/* 3x3 Decor Bomb Corner Spark & Burst Emblem */}
       {special === 'bomb' && (
         <div className="absolute inset-0 z-20 pointer-events-none flex items-end justify-end p-[2px]">
-          <svg viewBox="0 0 24 24" className="w-[46%] h-[46%] drop-shadow-[0_1px_2px_rgba(88,28,12,0.65)]">
+          <svg viewBox="0 0 24 24" className="w-[46%] h-[46%]">
             <circle cx="12" cy="13.5" r="7.5" fill="#4E2B19" stroke="#FFD678" strokeWidth="1.6" />
             <path d="M12 6 L14 3.5 M14 3.5 L16.5 2.5" stroke="#8C4F28" strokeWidth="1.8" strokeLinecap="round" />
             <circle cx="17.2" cy="2.6" r="2.2" fill="#FFD147" stroke="#D1512A" strokeWidth="0.9" />
@@ -815,7 +853,7 @@ export function GemTile({
       )}
     </div>
   );
-}
+});
 
 /**
  * Compact crisp SVG icon kept exported for HUD/modal summaries.
@@ -861,7 +899,7 @@ export function ElementMiniIcon({
 /**
  * Warm oak slatted wooden furniture crate with mini armchair emblem, matching image_4644a3.jpg.
  */
-export function BlueprintCrateFrame({
+export const BlueprintCrateFrame = memo(function BlueprintCrateFrame({
   hp,
   maxHp,
   isReplayToken = false,
@@ -1022,12 +1060,12 @@ export function BlueprintCrateFrame({
       </svg>
     </div>
   );
-}
+});
 
 /**
  * Warm carved travertine stone blocker fitting the cream-and-wood aesthetic.
  */
-export function StoneBlocker({ hp, maxHp }: { hp: number; maxHp: number }) {
+export const StoneBlocker = memo(function StoneBlocker({ hp, maxHp }: { hp: number; maxHp: number }) {
   return (
     <div
       className="relative w-[94%] h-[94%] rounded-[9px] border-[1.8px] border-[#7E7060] flex items-center justify-center overflow-hidden"
@@ -1074,4 +1112,4 @@ export function StoneBlocker({ hp, maxHp }: { hp: number; maxHp: number }) {
       </span>
     </div>
   );
-}
+});

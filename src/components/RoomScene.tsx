@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import { Lock, Plus, Sparkles } from 'lucide-react';
 import { getFurnitureById } from '../game/catalog';
 import { formatStr, getT } from '../game/i18n';
@@ -37,7 +38,7 @@ interface RoomSceneProps {
  * Architectural isometric room renderer backed by strict coordinate/anchor math (isoLayout.ts).
  * Zero floating, clipping, or depth-inversion bugs across all 12 rooms.
  */
-export function RoomScene({
+export const RoomScene = memo(function RoomScene({
   lang,
   room,
   discoveredIds,
@@ -54,11 +55,15 @@ export function RoomScene({
   const t = getT(lang);
   const svgKey = idSuffix ? `${room.id}-${idSuffix}` : room.id;
   const surfaces = resolveRoomSurfaces(room, isBeforePreview ? undefined : surfacePref);
-  const items = room.slotIds
-    .map((id) => getFurnitureById(id))
-    .filter((s): s is FurnitureSlotDef => Boolean(s))
-    .map((slot) => ({ slot, placement: computeSlotPlacement(slot) }))
-    .sort((a, b) => a.placement.zIndex - b.placement.zIndex);
+  const items = useMemo(
+    () =>
+      room.slotIds
+        .map((id) => getFurnitureById(id))
+        .filter((s): s is FurnitureSlotDef => Boolean(s))
+        .map((slot) => ({ slot, placement: computeSlotPlacement(slot) }))
+        .sort((a, b) => a.placement.zIndex - b.placement.zIndex),
+    [room.slotIds]
+  );
 
   const { floorTop: T, floorRight: R, floorBottom: B, floorLeft: L, wallHeight: H } = ROOM_VIEWBOX;
 
@@ -1118,4 +1123,4 @@ export function RoomScene({
       </div>
     </div>
   );
-}
+});

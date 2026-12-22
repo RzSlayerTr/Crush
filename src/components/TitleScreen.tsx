@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   Clock,
   Gift,
@@ -62,7 +62,7 @@ const SPARKLES = [
  * warm cream & walnut beveled pills, glossy 3D Tile & Style logo, dynamic room card,
  * mode toggle, emerald Play CTA, and Harita / Evim / Dükkan bar.
  */
-export function TitleScreen({
+export const TitleScreen = memo(function TitleScreen({
   lang,
   gameMode,
   hasProgress,
@@ -106,6 +106,8 @@ export function TitleScreen({
       <img
         src={HERO_BACKDROP_IMAGE}
         alt=""
+        decoding="async"
+        fetchPriority="high"
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none anim-hero-breathe"
       />
@@ -515,4 +517,4 @@ export function TitleScreen({
       </div>
     </div>
   );
-}
+});
