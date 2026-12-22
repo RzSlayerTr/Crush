@@ -160,7 +160,10 @@ export const TitleScreen = memo(function TitleScreen({
               className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-[26px] h-[26px] sm:w-[30px] sm:h-[30px] fill-[#FFD147] text-[#9A5D12] stroke-[2]"
               style={{ filter: 'drop-shadow(0 2px 2px rgba(96,54,10,0.4))' }}
             />
-            <span className="font-display text-[11.5px] sm:text-[13px] font-black text-[#4B2B14] tabular-nums whitespace-nowrap">
+            <span
+              data-testid="title-total-stars"
+              className="font-display text-[11.5px] sm:text-[13px] font-black text-[#4B2B14] tabular-nums whitespace-nowrap"
+            >
               {totalStars}/{maxStars}
             </span>
           </div>

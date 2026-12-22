@@ -84,10 +84,13 @@ import {
   validateTutorialAgainstBoard,
 } from './game/mechanics';
 import {
+  MAX_MODE_STARS,
   StarMilestoneDef,
+  countModeEarnedStars,
   countTotalCampaignStars,
   evaluateNewlyUnlockedAchievements,
   getClaimableMilestones,
+  getLevelEarnedStars,
 } from './game/progression';
 import {
   claimMilestoneReward,
@@ -428,15 +431,23 @@ export default function App() {
     };
     const onVisibilityChange = () => {
       gameAudio.handleVisibilityChange(document.hidden);
+      if (document.hidden) {
+        saveProgress(progressRef.current);
+      }
+    };
+    const onPageHide = () => {
+      saveProgress(progressRef.current);
     };
     window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
     window.addEventListener('keydown', onFirstGesture, { once: true });
+    window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     const timers = pendingTimersRef.current;
     return () => {
       window.removeEventListener('pointerdown', onFirstGesture);
       window.removeEventListener('keydown', onFirstGesture);
+      window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (timeBannerTimerRef.current !== null) window.clearTimeout(timeBannerTimerRef.current);
@@ -769,7 +780,10 @@ export default function App() {
     const res = claimDailyLoginReward(progressRef.current, todayDateKey, yesterdayDateKey);
     if (!res.claimed) return;
     gameAudio.playMilestoneClaim();
-    setProgress(res.progress);
+    setProgress((prev) => {
+      const next = claimDailyLoginReward(prev, todayDateKey, yesterdayDateKey);
+      return next.claimed ? next.progress : prev;
+    });
     const tokenPart = res.reward.tokens > 0 ? `+${res.reward.tokens} ${t.tokens}` : '';
     const boosterPart = res.reward.booster
       ? res.reward.booster === 'extraMoves'
@@ -837,12 +851,17 @@ export default function App() {
       const lvlDef = currentLevelRef.current;
       const spec = activeChallengeSpecRef.current;
 
+      const rawScore = Number.isFinite(scoreAtFinish) ? scoreAtFinish : 0;
       const bonusPoints =
         activeSession === 'time_attack'
-          ? Math.max(0, finalTimeLeft) * 60
-          : Math.max(0, finalMoves) * 120;
-      const finalLevelScore = scoreAtFinish + bonusPoints;
-      const earnedStars = Math.max(1, calculateStars(finalLevelScore, boardDef.starThresholds));
+          ? Math.max(0, Number.isFinite(finalTimeLeft) ? finalTimeLeft : 0) * 60
+          : Math.max(0, Number.isFinite(finalMoves) ? finalMoves : 0) * 120;
+      const finalLevelScore = Math.max(0, Math.round(rawScore + bonusPoints));
+      const computedStars = calculateStars(finalLevelScore, boardDef.starThresholds);
+      const earnedStars = Math.max(
+        1,
+        Math.min(3, Number.isFinite(computedStars) ? computedStars : 1)
+      );
       levelScoreRef.current = finalLevelScore;
       setLevelScore(finalLevelScore);
       setOutcome('won');
@@ -932,6 +951,7 @@ export default function App() {
           earnedStars,
           discoveredFurnitureIds: newIds,
         });
+        saveProgress(nextP);
         return nextP;
       });
     },
@@ -1128,10 +1148,10 @@ export default function App() {
   );
 
   const totalStarsEarned = useMemo(
-    () => Object.values(activeModeProgress.stars).reduce((a, b) => a + b, 0),
+    () => countModeEarnedStars(activeModeProgress.stars),
     [activeModeProgress.stars]
   );
-  const maxTotalStars = LEVELS.length * 3;
+  const maxTotalStars = MAX_MODE_STARS;
 
   const currentRoomFurnishedCount = useMemo(
     () => currentRoom.slotIds.filter((id) => progress.placedStyles[id] !== undefined).length,
@@ -1418,7 +1438,11 @@ export default function App() {
       });
       showToast(t.extraTimeAdded);
     } else {
-      setMovesLeft((m) => m + 5);
+      setMovesLeft((m) => {
+        const next = m + 5;
+        movesLeftRef.current = next;
+        return next;
+      });
       showToast(t.extraMovesAdded);
     }
     setBonusFlash(true);
@@ -2466,8 +2490,14 @@ export default function App() {
                         setCrates(nextCrates);
                       }}
                       onStonesChange={setStones}
-                      onFrostChange={setFrostGrid}
-                      onIvyChange={setIvyGrid}
+                      onFrostChange={(nextFrost) => {
+                        frostGridRef.current = nextFrost;
+                        setFrostGrid(nextFrost);
+                      }}
+                      onIvyChange={(nextIvy) => {
+                        ivyGridRef.current = nextIvy;
+                        setIvyGrid(nextIvy);
+                      }}
                       onIvySpread={() => showToast(t.ivySpreadToast)}
                       onWaveStats={handleWaveStats}
                       onMoveUsed={() =>
@@ -3040,7 +3070,7 @@ export default function App() {
             gameMode={gameMode}
             level={briefLevelDef}
             bestScore={activeModeProgress.bestScores[briefLevelDef.id] ?? 0}
-            earnedStars={activeModeProgress.stars[briefLevelDef.id] ?? 0}
+            earnedStars={getLevelEarnedStars(activeModeProgress.stars, briefLevelDef.id)}
             isReplay={activeModeProgress.completedLevels.includes(briefLevelDef.id)}
             boosters={progress.boosters}
             onChangeGameMode={handleChangeGameMode}

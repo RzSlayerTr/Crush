@@ -151,7 +151,13 @@ test('all 12 mechanic tutorials map cleanly and persist across v7->v8 save migra
 
   const lv200Save = {
     ...reloaded,
-    normal: { ...reloaded.normal, currentLevel: 200, maxUnlockedLevel: 200, completedLevels: [200] },
+    normal: {
+      currentLevel: 200,
+      maxUnlockedLevel: 200,
+      completedLevels: [200],
+      bestScores: {},
+      stars: { 200: 3 },
+    },
   };
   const lv200Reloaded = migrateProgress(lv200Save);
   assert.equal(lv200Reloaded.version, 8);

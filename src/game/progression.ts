@@ -1,5 +1,9 @@
+import { LEVELS } from './catalog';
 import { BoosterKey } from './economy';
 import { PersistedProgress } from './types';
+
+export const MAX_STARS_PER_LEVEL = 3;
+export const MAX_MODE_STARS = LEVELS.length * MAX_STARS_PER_LEVEL;
 
 export interface StarMilestoneDef {
   id: string;
@@ -92,14 +96,62 @@ export const STAR_MILESTONES: StarMilestoneDef[] = [
   },
 ];
 
+export function getLevelEarnedStars(
+  levelStars: Record<number, number> | undefined | null,
+  levelId: number
+): number {
+  if (!levelStars || !Number.isInteger(levelId) || levelId < 1 || levelId > LEVELS.length) {
+    return 0;
+  }
+  const raw = levelStars[levelId];
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.min(MAX_STARS_PER_LEVEL, Math.round(raw)));
+}
+
+export function countModeEarnedStars(
+  levelStars: Record<number, number> | undefined | null
+): number {
+  if (!levelStars) return 0;
+  let total = 0;
+  for (let i = 0; i < LEVELS.length; i++) {
+    total += getLevelEarnedStars(levelStars, LEVELS[i].id);
+  }
+  return Math.max(0, Math.min(MAX_MODE_STARS, total));
+}
+
+export function countChapterEarnedStars(
+  levelStars: Record<number, number> | undefined | null,
+  startLevelId: number,
+  endLevelId: number
+): number {
+  if (!levelStars) return 0;
+  let total = 0;
+  for (let i = 0; i < LEVELS.length; i++) {
+    const id = LEVELS[i].id;
+    if (id >= startLevelId && id <= endLevelId) {
+      total += getLevelEarnedStars(levelStars, id);
+    }
+  }
+  return total;
+}
+
 export function countTotalCampaignStars(progress: PersistedProgress): number {
-  const normalStars = Object.values(progress.normal.stars).reduce((s, n) => s + n, 0);
-  const taStars = Object.values(progress.timeAttack.stars).reduce((s, n) => s + n, 0);
-  return normalStars + taStars;
+  return (
+    countModeEarnedStars(progress.normal.stars) +
+    countModeEarnedStars(progress.timeAttack.stars)
+  );
 }
 
 export function countThreeStarLevels(progress: PersistedProgress): number {
-  return Object.values(progress.normal.stars).filter((s) => s >= 3).length;
+  let count = 0;
+  for (let i = 0; i < LEVELS.length; i++) {
+    if (getLevelEarnedStars(progress.normal.stars, LEVELS[i].id) >= 3) {
+      count++;
+    }
+  }
+  return count;
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [

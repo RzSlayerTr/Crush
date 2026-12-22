@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { GARDEN_MAP_BACKDROP, HOUSES, LEVELS, MAP_CHAPTERS, getHouseSlotIds } from '../game/catalog';
 import { getT } from '../game/i18n';
+import {
+  MAX_MODE_STARS,
+  countChapterEarnedStars,
+  countModeEarnedStars,
+  getLevelEarnedStars,
+} from '../game/progression';
 import { GameMode, Language } from '../game/types';
 import { BottomNavBar } from './BottomNavBar';
 
@@ -84,8 +90,8 @@ export function LevelMapModal({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const completedSet = useMemo(() => new Set(completedLevelIds), [completedLevelIds]);
 
-  const totalStarsEarned = Object.values(levelStars).reduce((a, b) => a + b, 0);
-  const maxStars = LEVELS.length * 3;
+  const totalStarsEarned = useMemo(() => countModeEarnedStars(levelStars), [levelStars]);
+  const maxStars = MAX_MODE_STARS;
 
   // Overall garden/houses completion percentage
   const allHouseSlots = useMemo(() => HOUSES.flatMap((h) => getHouseSlotIds(h.id)), []);
@@ -118,7 +124,11 @@ export function LevelMapModal({
         const levels = LEVELS.map((def, idx) => ({ def, idx })).filter(
           (x) => x.def.id >= chapter.levelRange[0] && x.def.id <= chapter.levelRange[1]
         );
-        const chapterStars = levels.reduce((acc, item) => acc + (levelStars[item.def.id] ?? 0), 0);
+        const chapterStars = countChapterEarnedStars(
+          levelStars,
+          chapter.levelRange[0],
+          chapter.levelRange[1]
+        );
         const firstIdx = levels[0]?.idx ?? 0;
         const houseThumb = chapter.houseId
           ? HOUSES.find((h) => h.id === chapter.houseId)?.thumbnail
@@ -176,7 +186,10 @@ export function LevelMapModal({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="ts-hud-pill inline-flex items-center gap-1 px-2.5 h-8 rounded-full shrink-0">
                 <Star className="w-3.5 h-3.5 fill-[#F3B32A] text-[#8E5910]" />
-                <span className="font-display text-xs font-extrabold text-[#432712] tabular-nums">
+                <span
+                  data-testid="map-total-stars"
+                  className="font-display text-xs font-extrabold text-[#432712] tabular-nums"
+                >
                   {totalStarsEarned}/{maxStars}
                 </span>
               </div>
@@ -440,7 +453,7 @@ export function LevelMapModal({
               const unlocked = idx <= highestLevelUnlocked;
               const completed = completedSet.has(def.id);
               const isCurrent = idx === currentLevelIndex;
-              const stars = levelStars[def.id] ?? 0;
+              const stars = getLevelEarnedStars(levelStars, def.id);
               const best = levelBestScores[def.id] ?? 0;
 
               return (
@@ -464,6 +477,9 @@ export function LevelMapModal({
                     type="button"
                     disabled={!unlocked}
                     data-testid={`map-level-${def.id}`}
+                    data-stars={stars}
+                    data-completed={completed ? 'true' : 'false'}
+                    data-unlocked={unlocked ? 'true' : 'false'}
                     aria-label={`${t.lvl} ${def.id}${def.isBoss ? ` (${t.bossStageBadge})` : def.isMiniBoss ? ` (${t.miniBossBadge})` : ''}`}
                     title={`${t.lvl} ${def.id}${def.archetype ? ` · ${t.archetypes[def.archetype]}` : ''}${best > 0 ? ` · ${t.best}: ${best}` : ''}`}
                     onClick={() => onSelectLevel(idx)}
