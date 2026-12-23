@@ -374,6 +374,8 @@ export interface PersistedProgress {
   boosters: BoosterInventory;
   muted: boolean;
   musicEnabled: boolean;
+  musicVolume: number;
+  sfxVolume: number;
   endlessBestScore: number;
   endlessRunCount: number;
   endlessBestCombo: number;

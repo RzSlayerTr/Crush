@@ -14,6 +14,7 @@ import {
 } from './types';
 
 const STORAGE_KEY = 'tile_and_style_progress_v1';
+const CORRUPT_BACKUP_KEY = 'tile_and_style_progress_corrupt_backup';
 const LEGACY_STORAGE_KEYS = ['casamatch_progress_v1'];
 const CURRENT_SCHEMA_VERSION = 8;
 const TOTAL_LEVELS = LEVELS.length;
@@ -48,6 +49,41 @@ interface LegacyProgressShape extends Partial<PersistedProgress> {
   levelBestScores?: Record<number, number>;
   timeAttackClears?: number[];
   timeAttackBestScores?: Record<number, number>;
+}
+
+export function clampAudioVolume(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(100, Math.round(value)));
+  }
+  return Math.max(0, Math.min(100, Math.round(fallback)));
+}
+
+export function resolveMigratedAudioSettings(parsed: {
+  muted?: unknown;
+  musicEnabled?: unknown;
+  musicVolume?: unknown;
+  sfxVolume?: unknown;
+}): {
+  musicVolume: number;
+  sfxVolume: number;
+  muted: boolean;
+  musicEnabled: boolean;
+} {
+  const legacyMuted = Boolean(parsed.muted);
+  const legacyMusicEnabled = typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true;
+
+  const fallbackSfx = legacyMuted ? 0 : 100;
+  const fallbackMusic = legacyMuted || !legacyMusicEnabled ? 0 : 100;
+
+  const sfxVolume = clampAudioVolume(parsed.sfxVolume, fallbackSfx);
+  const musicVolume = clampAudioVolume(parsed.musicVolume, fallbackMusic);
+
+  return {
+    musicVolume,
+    sfxVolume,
+    muted: sfxVolume === 0 && musicVolume === 0,
+    musicEnabled: musicVolume > 0,
+  };
 }
 
 export function createDefaultModeProgress(): ModeProgressState {
@@ -113,6 +149,8 @@ export function createDefaultProgress(): PersistedProgress {
     boosters: { ...INITIAL_BOOSTERS },
     muted: false,
     musicEnabled: true,
+    musicVolume: 100,
+    sfxVolume: 100,
     endlessBestScore: 0,
     endlessRunCount: 0,
     endlessBestCombo: 0,
@@ -630,11 +668,12 @@ export function migrateProgress(raw: unknown): PersistedProgress {
     typeof rawVersion === 'string' && rawVersion.trim() !== ''
       ? Number(rawVersion)
       : rawVersion;
+  const hasValidNumericVersion =
+    typeof parsedVersion === 'number' &&
+    Number.isInteger(parsedVersion) &&
+    parsedVersion >= 1;
   const hasKnownShape =
-    (typeof parsedVersion === 'number' &&
-      Number.isInteger(parsedVersion) &&
-      parsedVersion >= 1 &&
-      parsedVersion <= CURRENT_SCHEMA_VERSION) ||
+    hasValidNumericVersion ||
     (parsedVersion === undefined &&
       Boolean(
         parsed.normal ||
@@ -778,8 +817,7 @@ export function migrateProgress(raw: unknown): PersistedProgress {
         ? Math.max(0, Math.round(parsed.blueprintTokens))
         : 0,
     boosters,
-    muted: Boolean(parsed.muted),
-    musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
+    ...resolveMigratedAudioSettings(parsed),
     endlessBestScore:
       typeof parsed.endlessBestScore === 'number' && Number.isFinite(parsed.endlessBestScore)
         ? Math.max(0, Math.round(parsed.endlessBestScore))
@@ -890,12 +928,39 @@ export function migrateProgress(raw: unknown): PersistedProgress {
 
 let lastSavedJson: string | null = null;
 
+function readStoredSchemaVersion(rawJson: string | null): number | null {
+  if (!rawJson) return null;
+  try {
+    const parsed = JSON.parse(rawJson) as { version?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const rawVersion = parsed.version;
+    const num =
+      typeof rawVersion === 'string' && rawVersion.trim() !== ''
+        ? Number(rawVersion)
+        : rawVersion;
+    if (typeof num === 'number' && Number.isInteger(num) && num >= 1) {
+      return num;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function loadProgress(): PersistedProgress {
   if (typeof window === 'undefined') return createDefaultProgress();
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const migrated = migrateProgress(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      const diskVersion = readStoredSchemaVersion(raw);
+      const migrated = migrateProgress(parsed);
+      if (diskVersion !== null && diskVersion >= CURRENT_SCHEMA_VERSION) {
+        // Already at current or newer schema: preserve disk verbatim without overwriting
+        lastSavedJson = raw;
+        return migrated;
+      }
       lastSavedJson = null;
       saveProgress(migrated);
       return migrated;
@@ -912,6 +977,15 @@ export function loadProgress(): PersistedProgress {
     lastSavedJson = null;
     return createDefaultProgress();
   } catch {
+    if (raw) {
+      try {
+        if (!window.localStorage.getItem(CORRUPT_BACKUP_KEY)) {
+          window.localStorage.setItem(CORRUPT_BACKUP_KEY, raw);
+        }
+      } catch {
+        // Ignore backup quota errors
+      }
+    }
     lastSavedJson = null;
     return createDefaultProgress();
   }
@@ -920,6 +994,12 @@ export function loadProgress(): PersistedProgress {
 export function saveProgress(progress: PersistedProgress): void {
   if (typeof window === 'undefined') return;
   try {
+    const existingRaw = window.localStorage.getItem(STORAGE_KEY);
+    const existingVersion = readStoredSchemaVersion(existingRaw);
+    if (existingVersion !== null && existingVersion > CURRENT_SCHEMA_VERSION) {
+      // Never allow an older client build to downgrade or overwrite a newer schema on disk
+      return;
+    }
     const serialized = JSON.stringify({ ...progress, version: CURRENT_SCHEMA_VERSION });
     if (serialized === lastSavedJson) return;
     window.localStorage.setItem(STORAGE_KEY, serialized);
@@ -934,6 +1014,7 @@ export function clearProgress(preserveLanguage?: 'tr' | 'en'): PersistedProgress
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(CORRUPT_BACKUP_KEY);
       for (const legacyKey of LEGACY_STORAGE_KEYS) {
         window.localStorage.removeItem(legacyKey);
       }

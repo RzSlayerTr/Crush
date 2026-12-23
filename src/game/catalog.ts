@@ -21,7 +21,6 @@ export { MAP_CHAPTERS };
 
 export const HERO_BACKDROP_IMAGE = '/src/assets/images/hero_living_studio_1797720131865.jpg';
 export const GARDEN_MAP_BACKDROP = '/src/assets/images/garden_map_estate_bg_1797717545412.jpg';
-export const BOARD_BACKDROP_IMAGE = '/src/assets/images/board_sunlit_backdrop_1797717545448.jpg';
 
 export const ALL_GEM_COLORS: GemColor[] = [
   'ruby',

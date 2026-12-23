@@ -17,6 +17,7 @@ import {
 import { HERO_BACKDROP_IMAGE } from '../game/catalog';
 import { formatStr, getT } from '../game/i18n';
 import { GameMode, Language } from '../game/types';
+import { resolveAssetUrl } from './assetUrls';
 import { TileAndStyleLogo } from './TitleArtwork';
 
 interface TitleScreenProps {
@@ -104,7 +105,7 @@ export const TitleScreen = memo(function TitleScreen({
     >
       {/* Full-bleed illustrated sunlit Scandinavian living room */}
       <img
-        src={HERO_BACKDROP_IMAGE}
+        src={resolveAssetUrl(HERO_BACKDROP_IMAGE)}
         alt=""
         decoding="async"
         fetchPriority="high"

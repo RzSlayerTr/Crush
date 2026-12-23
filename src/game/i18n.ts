@@ -73,6 +73,11 @@ export interface Translations {
   music: string;
   soundOn: string;
   soundOff: string;
+  mutedLabel: string;
+  muteChannel: string;
+  unmuteChannel: string;
+  buildLabel: string;
+  builtAtLabel: string;
   language: string;
   mainMenu: string;
   resetProgress: string;
@@ -319,10 +324,15 @@ const EN: Translations = {
   nextHouse: 'Next House',
   admireHouse: 'Stay Here',
   continueDesigning: 'Keep Designing',
-  soundEffects: 'Sound',
+  soundEffects: 'Sound Effects',
   music: 'Music',
   soundOn: 'ON',
   soundOff: 'OFF',
+  mutedLabel: 'Muted',
+  muteChannel: 'Mute {name}',
+  unmuteChannel: 'Unmute {name}',
+  buildLabel: 'Build',
+  builtAtLabel: 'Built',
   language: 'Language',
   mainMenu: 'Home Screen',
   resetProgress: 'Reset Progress',
@@ -584,10 +594,15 @@ const TR: Translations = {
   nextHouse: 'Sonraki Ev',
   admireHouse: 'Burada Kal',
   continueDesigning: 'Tasarıma Devam',
-  soundEffects: 'Sesler',
+  soundEffects: 'Ses Efektleri',
   music: 'Müzik',
   soundOn: 'Açık',
   soundOff: 'Kapalı',
+  mutedLabel: 'Sessiz',
+  muteChannel: '{name} sesini kapat',
+  unmuteChannel: '{name} sesini aç',
+  buildLabel: 'Sürüm',
+  builtAtLabel: 'Derleme',
   language: 'Dil',
   mainMenu: 'Ana Ekran',
   resetProgress: 'İlerlemeyi Sıfırla',

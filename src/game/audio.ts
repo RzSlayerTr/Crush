@@ -4,9 +4,31 @@
  * Zero external audio assets — unlocks gracefully on first user gesture.
  */
 
-interface AmbientChord {
+export interface AmbientChord {
   padFreqs: number[];
   melodyNotes: Array<{ offset: number; freq: number; duration: number }>;
+}
+
+export const MUSIC_MAX_GAIN = 0.055;
+export const SFX_MAX_GAIN = 1.0;
+const MAX_ACTIVE_SFX_VOICES = 32;
+const SAME_TONE_DEDUP_SECONDS = 0.018;
+
+/** Clamps a volume percentage strictly to an integer in [0, 100]. */
+export function clampPercentVolume(value: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+/**
+ * Maps a 0-100 UI percentage to linear Web Audio GainNode gain using a smooth
+ * perceptual curve. Returns exact 0 when percentage is 0.
+ */
+export function volumeToGain(volumePercent: number, maxGain = 1): number {
+  const clamped = clampPercentVolume(volumePercent);
+  if (clamped <= 0 || maxGain <= 0) return 0;
+  const normalized = clamped / 100;
+  return Math.pow(normalized, 1.7) * maxGain;
 }
 
 // Cozy warm F-major / D-minor acoustic progression (4 bars x 4.4s = 17.6s seamless loop)
@@ -50,49 +72,137 @@ const AMBIENT_LOOP: AmbientChord[] = [
   },
 ];
 
+interface MusicVoiceRef {
+  osc: OscillatorNode;
+  gain: GainNode;
+}
+
+interface MusicSession {
+  id: number;
+  filter: BiquadFilterNode;
+  sessionGain: GainNode;
+  voices: Set<MusicVoiceRef>;
+  cleanupTimer: number | null;
+}
+
+interface SfxVoiceRef {
+  osc: OscillatorNode;
+  gain: GainNode;
+  startTime: number;
+}
+
 class GameAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
   private musicEnabled = true;
+  private musicVolume = 100;
+  private sfxVolume = 100;
   private unlocked = false;
+
   private musicMasterGain: GainNode | null = null;
-  private musicFilter: BiquadFilterNode | null = null;
+  private sfxMasterGain: GainNode | null = null;
+  private activeMusicSession: MusicSession | null = null;
+  private musicSessionSeq = 0;
   private musicTimer: number | null = null;
   private musicRunning = false;
   private chordIndex = 0;
   private pausedByVisibility = false;
 
+  private activeSfxVoices = new Set<SfxVoiceRef>();
+  private recentToneTimes = new Map<string, number>();
+
+  public setMusicVolume(volume: number): void {
+    const next = clampPercentVolume(volume);
+    if (this.musicVolume === next && this.musicEnabled === (next > 0)) {
+      return;
+    }
+    this.musicVolume = next;
+    this.musicEnabled = next > 0;
+    this.applyMusicGainSmooth(0.025);
+    this.syncMusicState();
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public setSfxVolume(volume: number): void {
+    const next = clampPercentVolume(volume);
+    if (this.sfxVolume === next) return;
+    this.sfxVolume = next;
+    this.applySfxGainSmooth(0.02);
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
   public setMuted(muted: boolean): void {
-    this.muted = muted;
+    this.muted = Boolean(muted);
+    this.applyMusicGainSmooth(0.025);
+    this.applySfxGainSmooth(0.02);
     this.syncMusicState();
   }
 
   public isMuted(): boolean {
-    return this.muted;
+    return this.muted || (this.musicVolume === 0 && this.sfxVolume === 0);
   }
 
   public setMusicEnabled(enabled: boolean): void {
-    this.musicEnabled = enabled;
+    this.musicEnabled = Boolean(enabled);
+    if (!enabled && this.musicVolume > 0) {
+      this.musicVolume = 0;
+    } else if (enabled && this.musicVolume === 0) {
+      this.musicVolume = 100;
+    }
+    this.applyMusicGainSmooth(0.025);
     this.syncMusicState();
   }
 
   public isMusicEnabled(): boolean {
-    return this.musicEnabled;
+    return !this.muted && this.musicEnabled && this.musicVolume > 0;
+  }
+
+  public isUnlocked(): boolean {
+    return this.unlocked && this.ctx !== null && this.ctx.state === 'running';
+  }
+
+  public getContextState(): AudioContextState | 'uninitialized' | 'interrupted' {
+    return this.ctx ? (this.ctx.state as AudioContextState | 'interrupted') : 'uninitialized';
   }
 
   /**
-   * Unlocks Web Audio on first user interaction and starts the cozy ambient loop
-   * if sound & music are enabled.
+   * Attempts to unlock Web Audio on a user gesture.
+   * Only marks unlocked once AudioContext actually enters 'running' so failed
+   * or iOS-interrupted attempts can cleanly retry on the next gesture.
    */
   public unlock(): void {
-    this.unlocked = true;
     const ctx = this.getOrCreateContext();
-    if (ctx && ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {
-        // Ignore browser autoplay rejection until next gesture
-      });
+    if (!ctx) return;
+
+    if (ctx.state === 'running') {
+      this.unlocked = true;
+      this.applyMusicGainSmooth(0.02);
+      this.applySfxGainSmooth(0.02);
+      this.syncMusicState();
+      return;
     }
-    this.syncMusicState();
+
+    if (this.isContextRecoverable(ctx)) {
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.ctx && this.ctx.state === 'running') {
+            this.unlocked = true;
+            this.applyMusicGainSmooth(0.02);
+            this.applySfxGainSmooth(0.02);
+            this.syncMusicState();
+          }
+        })
+        .catch(() => {
+          this.unlocked = false;
+        });
+    }
   }
 
   /**
@@ -104,57 +214,96 @@ class GameAudio {
       this.stopMusicLoop(true);
       if (this.ctx && this.ctx.state === 'running') {
         void this.ctx.suspend().catch(() => {
-          // Ignore
+          // Ignore suspend failure
         });
       }
+      return;
+    }
+
+    const shouldHaveAudio = this.getEffectiveMusicVolume() > 0 || this.getEffectiveSfxVolume() > 0;
+    if (this.ctx && this.isContextRecoverable(this.ctx) && shouldHaveAudio) {
+      void this.ctx
+        .resume()
+        .then(() => {
+          if (this.ctx && this.ctx.state === 'running') {
+            this.unlocked = true;
+            this.applyMusicGainSmooth(0.025);
+            this.applySfxGainSmooth(0.02);
+            this.syncMusicState();
+          }
+        })
+        .catch(() => {
+          // Some mobile browsers require a fresh gesture after backgrounding
+          this.unlocked = false;
+        });
     } else {
-      if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
-        void this.ctx.resume().catch(() => {
-          // Ignore
-        });
-      }
       this.syncMusicState();
     }
   }
 
   public startMusic(): void {
-    if (
-      this.musicRunning ||
-      !this.unlocked ||
-      this.muted ||
-      !this.musicEnabled ||
-      this.pausedByVisibility
-    ) {
+    const effectiveMusicVol = this.getEffectiveMusicVolume();
+    if (this.musicRunning || effectiveMusicVol <= 0 || this.pausedByVisibility) {
       return;
     }
+
     const ctx = this.getOrCreateContext();
     if (!ctx) return;
 
-    if (!this.musicMasterGain || !this.musicFilter) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1050, ctx.currentTime);
-      filter.Q.setValueAtTime(0.6, ctx.currentTime);
+    if (ctx.state !== 'running') {
+      if (this.isContextRecoverable(ctx)) {
+        void ctx
+          .resume()
+          .then(() => {
+            if (this.ctx && this.ctx.state === 'running') {
+              this.unlocked = true;
+              this.startMusic();
+            }
+          })
+          .catch(() => {
+            this.unlocked = false;
+          });
+      }
+      return;
+    }
 
-      const master = ctx.createGain();
-      master.gain.setValueAtTime(0.0001, ctx.currentTime);
+    this.unlocked = true;
+    const masterGain = this.ensureMusicMasterGain(ctx);
 
-      filter.connect(master);
-      master.connect(ctx.destination);
-      this.musicFilter = filter;
-      this.musicMasterGain = master;
+    // Replace any lingering session cleanly so bars can never stack on rapid ON/OFF
+    if (this.activeMusicSession) {
+      this.fadeOutAndDisposeSession(this.activeMusicSession, true);
+      this.activeMusicSession = null;
     }
 
     const now = ctx.currentTime;
-    this.musicMasterGain.gain.cancelScheduledValues(now);
-    this.musicMasterGain.gain.setValueAtTime(
-      Math.max(0.0001, this.musicMasterGain.gain.value),
-      now
-    );
-    this.musicMasterGain.gain.linearRampToValueAtTime(0.055, now + 0.9);
+    const targetMaster = volumeToGain(effectiveMusicVol, MUSIC_MAX_GAIN);
+    this.smoothGainTo(masterGain, targetMaster, now, 0.025);
 
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1050, now);
+    filter.Q.setValueAtTime(0.6, now);
+
+    const sessionGain = ctx.createGain();
+    sessionGain.gain.setValueAtTime(0.0001, now);
+    sessionGain.gain.linearRampToValueAtTime(1.0, now + 0.65);
+
+    filter.connect(sessionGain);
+    sessionGain.connect(masterGain);
+
+    const sessionId = ++this.musicSessionSeq;
+    const session: MusicSession = {
+      id: sessionId,
+      filter,
+      sessionGain,
+      voices: new Set<MusicVoiceRef>(),
+      cleanupTimer: null,
+    };
+
+    this.activeMusicSession = session;
     this.musicRunning = true;
-    this.scheduleNextBar(now + 0.08);
+    this.scheduleNextBar(session, now + 0.06);
   }
 
   public stopMusic(): void {
@@ -163,19 +312,130 @@ class GameAudio {
 
   public dispose(): void {
     this.stopMusicLoop(true);
+
+    for (const voice of Array.from(this.activeSfxVoices)) {
+      try {
+        voice.osc.onended = null;
+        voice.osc.stop();
+      } catch {
+        // Ignore already-stopped oscillator
+      }
+      try {
+        voice.osc.disconnect();
+        voice.gain.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+    }
+    this.activeSfxVoices.clear();
+    this.recentToneTimes.clear();
+
+    if (this.sfxMasterGain) {
+      try {
+        this.sfxMasterGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.sfxMasterGain = null;
+    }
+    if (this.musicMasterGain) {
+      try {
+        this.musicMasterGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.musicMasterGain = null;
+    }
+
     if (this.ctx) {
       const ctxToClose = this.ctx;
       this.ctx = null;
-      this.musicMasterGain = null;
-      this.musicFilter = null;
+      this.unlocked = false;
       void ctxToClose.close().catch(() => {
         // Ignore close errors
       });
     }
   }
 
+  private getEffectiveMusicVolume(): number {
+    if (this.muted || !this.musicEnabled) return 0;
+    return this.musicVolume;
+  }
+
+  private getEffectiveSfxVolume(): number {
+    if (this.muted) return 0;
+    return this.sfxVolume;
+  }
+
+  private isContextRecoverable(ctx: AudioContext): boolean {
+    const state = ctx.state as string;
+    return state === 'suspended' || state === 'interrupted';
+  }
+
+  private ensureMusicMasterGain(ctx: AudioContext): GainNode {
+    if (!this.musicMasterGain) {
+      const master = ctx.createGain();
+      const target = volumeToGain(this.getEffectiveMusicVolume(), MUSIC_MAX_GAIN);
+      master.gain.setValueAtTime(target, ctx.currentTime);
+      master.connect(ctx.destination);
+      this.musicMasterGain = master;
+    }
+    return this.musicMasterGain;
+  }
+
+  private ensureSfxMasterGain(ctx: AudioContext): GainNode {
+    if (!this.sfxMasterGain) {
+      const master = ctx.createGain();
+      const target = volumeToGain(this.getEffectiveSfxVolume(), SFX_MAX_GAIN);
+      master.gain.setValueAtTime(target, ctx.currentTime);
+      master.connect(ctx.destination);
+      this.sfxMasterGain = master;
+    }
+    return this.sfxMasterGain;
+  }
+
+  private smoothGainTo(
+    gainNode: GainNode,
+    targetGain: number,
+    now: number,
+    timeConstant: number
+  ): void {
+    const param = gainNode.gain;
+    const cancelHold = (param as unknown as { cancelAndHoldAtTime?: (t: number) => void })
+      .cancelAndHoldAtTime;
+    if (typeof cancelHold === 'function') {
+      try {
+        cancelHold.call(param, now);
+      } catch {
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(param.value, now);
+      }
+    } else {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+    }
+    param.setTargetAtTime(Math.max(0, targetGain), now, timeConstant);
+  }
+
+  private applyMusicGainSmooth(timeConstant: number): void {
+    if (!this.ctx || !this.musicMasterGain) return;
+    const target = volumeToGain(this.getEffectiveMusicVolume(), MUSIC_MAX_GAIN);
+    this.smoothGainTo(this.musicMasterGain, target, this.ctx.currentTime, timeConstant);
+  }
+
+  private applySfxGainSmooth(timeConstant: number): void {
+    if (!this.ctx) return;
+    const master = this.ensureSfxMasterGain(this.ctx);
+    const target = volumeToGain(this.getEffectiveSfxVolume(), SFX_MAX_GAIN);
+    this.smoothGainTo(master, target, this.ctx.currentTime, timeConstant);
+  }
+
   private syncMusicState(): void {
-    if (this.muted || !this.musicEnabled || this.pausedByVisibility || !this.unlocked) {
+    if (
+      this.getEffectiveMusicVolume() <= 0 ||
+      this.pausedByVisibility ||
+      !this.unlocked
+    ) {
       this.stopMusicLoop(false);
     } else {
       this.startMusic();
@@ -184,28 +444,84 @@ class GameAudio {
 
   private stopMusicLoop(immediate: boolean): void {
     this.musicRunning = false;
+    this.musicSessionSeq += 1;
+
     if (this.musicTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.musicTimer);
       this.musicTimer = null;
     }
-    if (this.ctx && this.musicMasterGain) {
-      const now = this.ctx.currentTime;
-      this.musicMasterGain.gain.cancelScheduledValues(now);
-      this.musicMasterGain.gain.setValueAtTime(
-        Math.max(0.0001, this.musicMasterGain.gain.value),
-        now
-      );
-      this.musicMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + (immediate ? 0.05 : 0.45));
+
+    if (this.activeMusicSession) {
+      const session = this.activeMusicSession;
+      this.activeMusicSession = null;
+      this.fadeOutAndDisposeSession(session, immediate);
     }
   }
 
-  private scheduleNextBar(startTime: number): void {
+  private fadeOutAndDisposeSession(session: MusicSession, immediate: boolean): void {
+    if (session.cleanupTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(session.cleanupTimer);
+      session.cleanupTimer = null;
+    }
+
+    const fadeSec = immediate ? 0.035 : 0.16;
+    const ctx = this.ctx;
+    if (ctx) {
+      const now = ctx.currentTime;
+      const stopAt = now + fadeSec + 0.015;
+      try {
+        session.sessionGain.gain.cancelScheduledValues(now);
+        session.sessionGain.gain.setValueAtTime(
+          Math.max(0.0001, session.sessionGain.gain.value),
+          now
+        );
+        session.sessionGain.gain.linearRampToValueAtTime(0, now + fadeSec);
+      } catch {
+        // Ignore ramp errors on closed contexts
+      }
+
+      for (const voice of Array.from(session.voices)) {
+        try {
+          voice.osc.stop(stopAt);
+        } catch {
+          // Ignore if oscillator has not started or already stopped
+        }
+      }
+    }
+
+    const disconnectSession = () => {
+      for (const voice of Array.from(session.voices)) {
+        try {
+          voice.osc.onended = null;
+          voice.osc.disconnect();
+          voice.gain.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      session.voices.clear();
+      try {
+        session.filter.disconnect();
+        session.sessionGain.disconnect();
+      } catch {
+        // Ignore
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      session.cleanupTimer = window.setTimeout(disconnectSession, Math.ceil((fadeSec + 0.08) * 1000));
+    } else {
+      disconnectSession();
+    }
+  }
+
+  private scheduleNextBar(session: MusicSession, startTime: number): void {
     if (
       !this.musicRunning ||
       !this.ctx ||
-      !this.musicFilter ||
-      this.muted ||
-      !this.musicEnabled ||
+      this.activeMusicSession !== session ||
+      this.musicSessionSeq !== session.id ||
+      this.getEffectiveMusicVolume() <= 0 ||
       typeof window === 'undefined'
     ) {
       return;
@@ -213,23 +529,48 @@ class GameAudio {
 
     const chord = AMBIENT_LOOP[this.chordIndex % AMBIENT_LOOP.length];
     this.chordIndex = (this.chordIndex + 1) % AMBIENT_LOOP.length;
-    this.playAmbientBar(this.ctx, this.musicFilter, chord, startTime);
+    this.playAmbientBar(this.ctx, session, chord, startTime);
 
     const nextBarTime = startTime + BAR_SECONDS;
-    const msUntilSchedule = Math.max(250, Math.round((nextBarTime - this.ctx.currentTime - 0.18) * 1000));
+    const msUntilSchedule = Math.max(
+      250,
+      Math.round((nextBarTime - this.ctx.currentTime - 0.18) * 1000)
+    );
     this.musicTimer = window.setTimeout(() => {
-      if (!this.musicRunning || !this.ctx) return;
+      if (
+        !this.musicRunning ||
+        !this.ctx ||
+        this.activeMusicSession !== session ||
+        this.musicSessionSeq !== session.id
+      ) {
+        return;
+      }
       const targetStart = Math.max(this.ctx.currentTime + 0.04, nextBarTime);
-      this.scheduleNextBar(targetStart);
+      this.scheduleNextBar(session, targetStart);
     }, msUntilSchedule);
+  }
+
+  private registerMusicVoice(session: MusicSession, osc: OscillatorNode, gain: GainNode): void {
+    const ref: MusicVoiceRef = { osc, gain };
+    session.voices.add(ref);
+    osc.onended = () => {
+      session.voices.delete(ref);
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore
+      }
+    };
   }
 
   private playAmbientBar(
     ctx: AudioContext,
-    dest: AudioNode,
+    session: MusicSession,
     chord: AmbientChord,
     startTime: number
   ): void {
+    const dest = session.filter;
     // Warm overlapping pad with smooth attack and release (zero clicks/pops)
     chord.padFreqs.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
@@ -251,6 +592,7 @@ class GameAudio {
 
       osc.connect(voiceGain);
       voiceGain.connect(dest);
+      this.registerMusicVoice(session, osc, voiceGain);
       osc.start(startTime);
       osc.stop(fadeOutEnd + 0.05);
     });
@@ -269,8 +611,22 @@ class GameAudio {
 
       osc.connect(gain);
       gain.connect(dest);
+      this.registerMusicVoice(session, osc, gain);
       osc.start(nStart);
       osc.stop(nStart + note.duration + 0.05);
+    }
+  }
+
+  private handleContextStateChange(): void {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'running') {
+      this.unlocked = true;
+      this.applyMusicGainSmooth(0.02);
+      this.applySfxGainSmooth(0.02);
+      this.syncMusicState();
+    } else if (this.isContextRecoverable(this.ctx)) {
+      this.unlocked = false;
+      this.stopMusicLoop(true);
     }
   }
 
@@ -283,6 +639,11 @@ class GameAudio {
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
+        if (typeof this.ctx.addEventListener === 'function') {
+          this.ctx.addEventListener('statechange', () => {
+            this.handleContextStateChange();
+          });
+        }
       }
       return this.ctx;
     } catch {
@@ -290,14 +651,29 @@ class GameAudio {
     }
   }
 
-  private ensureContext(): AudioContext | null {
-    if (this.muted || this.pausedByVisibility || typeof window === 'undefined') return null;
+  private ensureSfxContext(): AudioContext | null {
+    if (
+      this.getEffectiveSfxVolume() <= 0 ||
+      this.pausedByVisibility ||
+      typeof window === 'undefined'
+    ) {
+      return null;
+    }
     const ctx = this.getOrCreateContext();
     if (!ctx) return null;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {
-        // Ignore
-      });
+    if (this.isContextRecoverable(ctx)) {
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.ctx && this.ctx.state === 'running') {
+            this.unlocked = true;
+            this.applySfxGainSmooth(0.02);
+            this.syncMusicState();
+          }
+        })
+        .catch(() => {
+          this.unlocked = false;
+        });
     }
     return ctx;
   }
@@ -310,9 +686,41 @@ class GameAudio {
     delay = 0,
     endFreq?: number
   ): void {
-    const ctx = this.ensureContext();
+    const ctx = this.ensureSfxContext();
     if (!ctx) return;
+
     const now = ctx.currentTime + delay;
+
+    // Micro-deduplicate identical phase-locked tones fired in the exact same cascade frame
+    const dedupKey = `${Math.round(freq)}:${type}:${Math.round(delay * 1000)}`;
+    const lastFired = this.recentToneTimes.get(dedupKey);
+    if (lastFired !== undefined && now - lastFired < SAME_TONE_DEDUP_SECONDS) {
+      return;
+    }
+    this.recentToneTimes.set(dedupKey, now);
+    if (this.recentToneTimes.size > 64) {
+      for (const [k, t] of this.recentToneTimes) {
+        if (ctx.currentTime - t > 0.25) {
+          this.recentToneTimes.delete(k);
+        }
+      }
+    }
+
+    // Cap extreme polyphony spikes while keeping normal 1-4 voice sounds at full strength
+    if (this.activeSfxVoices.size >= MAX_ACTIVE_SFX_VOICES) {
+      return;
+    }
+    let concurrentNearCount = 0;
+    for (const v of this.activeSfxVoices) {
+      if (Math.abs(v.startTime - now) < 0.04) {
+        concurrentNearCount += 1;
+      }
+    }
+    const cascadeScale =
+      concurrentNearCount > 4 ? 1 / Math.sqrt(1 + (concurrentNearCount - 4) * 0.45) : 1;
+    const adjustedVolume = Math.max(0.001, volume * cascadeScale);
+
+    const sfxMaster = this.ensureSfxMasterGain(ctx);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
@@ -321,10 +729,23 @@ class GameAudio {
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
     }
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.linearRampToValueAtTime(adjustedVolume, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sfxMaster);
+
+    const voiceRef: SfxVoiceRef = { osc, gain, startTime: now };
+    this.activeSfxVoices.add(voiceRef);
+    osc.onended = () => {
+      this.activeSfxVoices.delete(voiceRef);
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+    };
+
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }

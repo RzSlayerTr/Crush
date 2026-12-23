@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit && eslint .",
     "lint:fix": "eslint . --fix",
+    "verify": "npm run typecheck && eslint . && tsx --test src/game/*.test.ts && npm run build",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

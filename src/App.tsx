@@ -94,6 +94,7 @@ import {
 } from './game/progression';
 import {
   claimMilestoneReward,
+  clampAudioVolume,
   clearProgress,
   getModeProgress,
   loadProgress,
@@ -139,6 +140,7 @@ import {
   SettingsModal,
   ShopModal,
 } from './components/Modals';
+import { resolveAssetUrl } from './components/assetUrls';
 import { LazyBoundary } from './components/LazyBoundary';
 import { PuzzleBoard, TutorialBoardEvent, WaveStatsDelta } from './components/PuzzleBoard';
 import { TitleScreen } from './components/TitleScreen';
@@ -415,19 +417,31 @@ export default function App() {
   const homeBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const timeBannerTimerRef = useRef<number | null>(null);
+  const lastAudioVolumesRef = useRef<{ music: number; sfx: number }>({
+    music: progress.musicVolume > 0 ? progress.musicVolume : 100,
+    sfx: progress.sfxVolume > 0 ? progress.sfxVolume : 100,
+  });
 
   useEffect(() => {
-    gameAudio.setMuted(progress.muted);
-  }, [progress.muted]);
+    if (progress.musicVolume > 0) {
+      lastAudioVolumesRef.current.music = progress.musicVolume;
+    }
+    gameAudio.setMusicVolume(progress.musicVolume);
+  }, [progress.musicVolume]);
 
   useEffect(() => {
-    gameAudio.setMusicEnabled(progress.musicEnabled);
-  }, [progress.musicEnabled]);
+    if (progress.sfxVolume > 0) {
+      lastAudioVolumesRef.current.sfx = progress.sfxVolume;
+    }
+    gameAudio.setSfxVolume(progress.sfxVolume);
+  }, [progress.sfxVolume]);
 
-  // Unlock WebAudio & cozy ambient loop on first gesture; pause cleanly when tab is hidden
+  // Unlock WebAudio & cozy ambient loop on valid user interaction; recover after backgrounding/interruptions
   useEffect(() => {
-    const onFirstGesture = () => {
-      gameAudio.unlock();
+    const onGestureUnlock = () => {
+      if (!gameAudio.isUnlocked()) {
+        gameAudio.unlock();
+      }
     };
     const onVisibilityChange = () => {
       gameAudio.handleVisibilityChange(document.hidden);
@@ -435,18 +449,28 @@ export default function App() {
         saveProgress(progressRef.current);
       }
     };
+    const onPageShow = () => {
+      gameAudio.handleVisibilityChange(false);
+    };
     const onPageHide = () => {
+      gameAudio.handleVisibilityChange(true);
       saveProgress(progressRef.current);
     };
-    window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-    window.addEventListener('keydown', onFirstGesture, { once: true });
+    window.addEventListener('pointerdown', onGestureUnlock, { passive: true });
+    window.addEventListener('touchend', onGestureUnlock, { passive: true });
+    window.addEventListener('click', onGestureUnlock, { passive: true });
+    window.addEventListener('keydown', onGestureUnlock, { passive: true });
+    window.addEventListener('pageshow', onPageShow);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     const timers = pendingTimersRef.current;
     return () => {
-      window.removeEventListener('pointerdown', onFirstGesture);
-      window.removeEventListener('keydown', onFirstGesture);
+      window.removeEventListener('pointerdown', onGestureUnlock);
+      window.removeEventListener('touchend', onGestureUnlock);
+      window.removeEventListener('click', onGestureUnlock);
+      window.removeEventListener('keydown', onGestureUnlock);
+      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -487,7 +511,10 @@ export default function App() {
     } else {
       document.body.dataset.state = 'playing';
     }
-  }, [screen, activeModal.type]);
+    const isSessionActive =
+      screen === 'playing' && outcome === 'playing' && (viewMode === 'puzzle' || turnsTaken > 0);
+    document.body.dataset.sessionActive = isSessionActive ? '1' : '0';
+  }, [screen, activeModal.type, outcome, viewMode, turnsTaken]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -1084,7 +1111,29 @@ export default function App() {
         return;
       }
       if (e.key.toLowerCase() === 'm') {
-        setProgress((prev) => ({ ...prev, muted: !prev.muted }));
+        setProgress((prev) => {
+          const anyAudioOn = prev.musicVolume > 0 || prev.sfxVolume > 0;
+          if (anyAudioOn) {
+            if (prev.musicVolume > 0) lastAudioVolumesRef.current.music = prev.musicVolume;
+            if (prev.sfxVolume > 0) lastAudioVolumesRef.current.sfx = prev.sfxVolume;
+            return {
+              ...prev,
+              musicVolume: 0,
+              sfxVolume: 0,
+              muted: true,
+              musicEnabled: false,
+            };
+          }
+          const restoredMusic = lastAudioVolumesRef.current.music || 100;
+          const restoredSfx = lastAudioVolumesRef.current.sfx || 100;
+          return {
+            ...prev,
+            musicVolume: restoredMusic,
+            sfxVolume: restoredSfx,
+            muted: false,
+            musicEnabled: restoredMusic > 0,
+          };
+        });
         return;
       }
       if (e.key === 'Escape') {
@@ -2686,7 +2735,7 @@ export default function App() {
                                   }`}
                                 >
                                   <img
-                                    src={house.thumbnail}
+                                    src={resolveAssetUrl(house.thumbnail)}
                                     alt=""
                                     referrerPolicy="no-referrer"
                                     className={`absolute inset-0 w-full h-full object-cover ${
@@ -2761,7 +2810,13 @@ export default function App() {
                         </div>
 
                         <div className="flex-1 min-h-0 flex items-center justify-center">
-                          <LazyBoundary lang={lang} inline>
+                          <LazyBoundary
+                            lang={lang}
+                            inline
+                            isGameplayActive={
+                              screen === 'playing' && outcome === 'playing' && turnsTaken > 0
+                            }
+                          >
                             <RoomScene
                               lang={lang}
                               room={currentRoom}
@@ -2806,7 +2861,13 @@ export default function App() {
                       </button>
 
                       <div className="w-full flex-1 min-h-0 flex items-center justify-center">
-                        <LazyBoundary lang={lang} inline>
+                        <LazyBoundary
+                          lang={lang}
+                          inline
+                          isGameplayActive={
+                            screen === 'playing' && outcome === 'playing' && turnsTaken > 0
+                          }
+                        >
                           <RoomScene
                             lang={lang}
                             room={currentRoom}
@@ -2840,7 +2901,13 @@ export default function App() {
               )}
 
               {selectedSlot && (
-                <LazyBoundary lang={lang} onClose={() => setSelectedSlot(null)}>
+                <LazyBoundary
+                  lang={lang}
+                  isGameplayActive={
+                    screen === 'playing' && outcome === 'playing' && turnsTaken > 0
+                  }
+                  onClose={() => setSelectedSlot(null)}
+                >
                   <StyleDrawer
                     lang={lang}
                     slot={selectedSlot}
@@ -2951,7 +3018,13 @@ export default function App() {
             )}
 
             {surfaceDrawerOpen && viewMode === 'home' && !photoMode && (
-              <LazyBoundary lang={lang} onClose={() => setSurfaceDrawerOpen(false)}>
+              <LazyBoundary
+                lang={lang}
+                isGameplayActive={
+                  screen === 'playing' && outcome === 'playing' && turnsTaken > 0
+                }
+                onClose={() => setSurfaceDrawerOpen(false)}
+              >
                 <SurfaceDrawer
                   lang={lang}
                   room={currentRoom}
@@ -2998,7 +3071,13 @@ export default function App() {
 
         {/* Strict Single-Active Modal State Machine */}
         {activeModal.type === 'map' && (
-          <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+          <LazyBoundary
+            lang={lang}
+            isGameplayActive={
+              screen === 'playing' && outcome === 'playing' && (viewMode === 'puzzle' || turnsTaken > 0)
+            }
+            onClose={() => setActiveModal({ type: 'none' })}
+          >
             <LevelMapModal
               lang={lang}
               gameMode={gameMode}
@@ -3040,7 +3119,13 @@ export default function App() {
         )}
 
         {activeModal.type === 'challenges' && (
-          <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+          <LazyBoundary
+            lang={lang}
+            isGameplayActive={
+              screen === 'playing' && outcome === 'playing' && (viewMode === 'puzzle' || turnsTaken > 0)
+            }
+            onClose={() => setActiveModal({ type: 'none' })}
+          >
             <ChallengeHubModal
               lang={lang}
               progress={progress}
@@ -3218,7 +3303,13 @@ export default function App() {
         )}
 
         {activeModal.type === 'loginCalendar' && (
-          <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+          <LazyBoundary
+            lang={lang}
+            isGameplayActive={
+              screen === 'playing' && outcome === 'playing' && (viewMode === 'puzzle' || turnsTaken > 0)
+            }
+            onClose={() => setActiveModal({ type: 'none' })}
+          >
             <LoginCalendarModal
               lang={lang}
               calendar={progress.loginCalendar}
@@ -3233,7 +3324,13 @@ export default function App() {
         {activeModal.type === 'beforeAfter' && (() => {
           const modalRoom = getRoomById(activeModal.roomId);
           return (
-            <LazyBoundary lang={lang} onClose={() => setActiveModal({ type: 'none' })}>
+            <LazyBoundary
+              lang={lang}
+              isGameplayActive={
+                screen === 'playing' && outcome === 'playing' && (viewMode === 'puzzle' || turnsTaken > 0)
+              }
+              onClose={() => setActiveModal({ type: 'none' })}
+            >
               <BeforeAfterModal
                 lang={lang}
                 room={modalRoom}
@@ -3300,15 +3397,32 @@ export default function App() {
         {activeModal.type === 'settings' && (
           <SettingsModal
             lang={lang}
-            muted={progress.muted}
-            musicEnabled={progress.musicEnabled}
+            musicVolume={progress.musicVolume}
+            sfxVolume={progress.sfxVolume}
             highScore={isEndlessMode ? progress.endlessBestScore : progress.highScore}
             levelNumber={screen === 'title' ? activeModeProgress.currentLevel : currentLevel.id}
             blueprintTokens={progress.blueprintTokens}
             onToggleLanguage={toggleLanguage}
-            onToggleMute={() => setProgress((prev) => ({ ...prev, muted: !prev.muted }))}
-            onToggleMusic={() =>
-              setProgress((prev) => ({ ...prev, musicEnabled: !prev.musicEnabled }))
+            onChangeSfxVolume={(volume) =>
+              setProgress((prev) => {
+                const nextSfx = clampAudioVolume(volume, prev.sfxVolume);
+                return {
+                  ...prev,
+                  sfxVolume: nextSfx,
+                  muted: nextSfx === 0 && prev.musicVolume === 0,
+                };
+              })
+            }
+            onChangeMusicVolume={(volume) =>
+              setProgress((prev) => {
+                const nextMusic = clampAudioVolume(volume, prev.musicVolume);
+                return {
+                  ...prev,
+                  musicVolume: nextMusic,
+                  musicEnabled: nextMusic > 0,
+                  muted: nextMusic === 0 && prev.sfxVolume === 0,
+                };
+              })
             }
             onGoMenu={() => {
               setActiveModal({ type: 'none' });

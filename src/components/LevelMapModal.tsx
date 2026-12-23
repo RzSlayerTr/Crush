@@ -24,6 +24,7 @@ import {
   getLevelEarnedStars,
 } from '../game/progression';
 import { GameMode, Language } from '../game/types';
+import { resolveAssetUrl } from './assetUrls';
 import { BottomNavBar } from './BottomNavBar';
 
 interface LevelMapModalProps {
@@ -314,7 +315,7 @@ export function LevelMapModal({
                 return (
                   <img
                     key={tileIdx}
-                    src={GARDEN_MAP_BACKDROP}
+                    src={resolveAssetUrl(GARDEN_MAP_BACKDROP)}
                     alt=""
                     loading="lazy"
                     decoding="async"

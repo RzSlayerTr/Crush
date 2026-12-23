@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -35,6 +35,8 @@ import {
 import { GEM_META, getFurnitureById, getLevelTitle, getRoomById } from '../game/catalog';
 import { BOOSTER_CONFIG, BOOSTER_SHOP_ORDER, isBoosterUnlocked } from '../game/economy';
 import { formatStr, getT } from '../game/i18n';
+import { gameAudio } from '../game/audio';
+import { BUILD_ID, BUILD_TIMESTAMP, formatBuildTimestamp } from '../game/buildInfo';
 import { getBossSignature } from '../game/bossMechanics';
 import { getTimeAttackDuration } from '../game/matchEngine';
 import {
@@ -1084,14 +1086,14 @@ export function HouseCompleteModal({
 
 interface SettingsModalProps {
   lang: Language;
-  muted: boolean;
-  musicEnabled: boolean;
+  musicVolume: number;
+  sfxVolume: number;
   highScore: number;
   levelNumber: number;
   blueprintTokens: number;
   onToggleLanguage: () => void;
-  onToggleMute: () => void;
-  onToggleMusic: () => void;
+  onChangeSfxVolume: (volume: number) => void;
+  onChangeMusicVolume: (volume: number) => void;
   onGoMenu: () => void;
   onOpenMechanicGuide?: () => void;
   onResetProgress: () => void;
@@ -1100,14 +1102,14 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   lang,
-  muted,
-  musicEnabled,
+  musicVolume,
+  sfxVolume,
   highScore,
   levelNumber,
   blueprintTokens,
   onToggleLanguage,
-  onToggleMute,
-  onToggleMusic,
+  onChangeSfxVolume,
+  onChangeMusicVolume,
   onGoMenu,
   onOpenMechanicGuide,
   onResetProgress,
@@ -1115,6 +1117,19 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const t = getT(lang);
   const [confirmReset, setConfirmReset] = useState(false);
+  const lastSfxRef = useRef(sfxVolume > 0 ? sfxVolume : 100);
+  const lastMusicRef = useRef(musicVolume > 0 ? musicVolume : 100);
+
+  useEffect(() => {
+    if (sfxVolume > 0) lastSfxRef.current = sfxVolume;
+  }, [sfxVolume]);
+
+  useEffect(() => {
+    if (musicVolume > 0) lastMusicRef.current = musicVolume;
+  }, [musicVolume]);
+
+  const sfxMuted = sfxVolume <= 0;
+  const musicMuted = musicVolume <= 0;
 
   return (
     <div
@@ -1189,53 +1204,201 @@ export function SettingsModal({
             </span>
           </button>
 
-          <button
-            type="button"
-            data-testid="settings-sound-btn"
-            onClick={onToggleMute}
-            className="w-full h-12 px-3.5 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-2 cursor-pointer transition-colors"
+          <div
+            className={`w-full px-3.5 pt-2.5 pb-2 rounded-2xl border-[1.5px] mb-2 transition-colors ${
+              sfxMuted
+                ? 'bg-[#EFE8DC] border-[#D0C0AA]'
+                : 'bg-[#F5EFE4] border-[#D6C6B0]'
+            }`}
           >
-            <span className="flex items-center gap-2.5">
-              {muted ? (
-                <VolumeX className="w-4 h-4 text-[#B94D3B]" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-[#3D7A55]" />
-              )}
-              <span>{t.soundEffects}</span>
-            </span>
-            <span
-              className={`px-2.5 py-1 rounded-full font-display text-[11px] font-black border ${
-                muted
-                  ? 'bg-[#EAE0D2] border-[#C6B49D] text-[#6B5642]'
-                  : 'bg-[#3D7A55] border-[#265239] text-[#FFFDF8]'
-              }`}
-            >
-              {muted ? t.soundOff : t.soundOn}
-            </span>
-          </button>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <button
+                type="button"
+                data-testid="settings-sound-btn"
+                aria-pressed={sfxMuted}
+                aria-label={formatStr(sfxMuted ? t.unmuteChannel : t.muteChannel, {
+                  name: t.soundEffects,
+                })}
+                onClick={() => {
+                  if (sfxMuted) {
+                    const restored = lastSfxRef.current > 0 ? lastSfxRef.current : 100;
+                    gameAudio.setSfxVolume(restored);
+                    onChangeSfxVolume(restored);
+                    gameAudio.playUiToggle();
+                  } else {
+                    lastSfxRef.current = sfxVolume;
+                    gameAudio.setSfxVolume(0);
+                    onChangeSfxVolume(0);
+                  }
+                }}
+                className="flex items-center gap-2 text-[#3A2F26] font-bold text-sm cursor-pointer rounded-lg py-0.5 pr-1 hover:opacity-85 transition-opacity"
+              >
+                <span
+                  className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                    sfxMuted
+                      ? 'bg-[#EAE0D2] border-[#C6B49D] text-[#B94D3B]'
+                      : 'bg-[#EAF3EC] border-[#9EC5A8] text-[#3D7A55]'
+                  }`}
+                >
+                  {sfxMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </span>
+                <span>{t.soundEffects}</span>
+              </button>
 
-          <button
-            type="button"
-            data-testid="settings-music-btn"
-            onClick={onToggleMusic}
-            className="w-full h-12 px-3.5 rounded-2xl bg-[#F5EFE4] hover:bg-[#EBE0CE] border-[1.5px] border-[#D6C6B0] text-[#3A2F26] font-bold text-sm flex items-center justify-between mb-3.5 cursor-pointer transition-colors"
+              <div className="flex items-center gap-1.5 shrink-0">
+                {sfxMuted && (
+                  <span
+                    data-testid="settings-sfx-muted-badge"
+                    className="px-2 py-0.5 rounded-full bg-[#F7E3DF] border border-[#DDA49A] font-display text-[10px] font-extrabold text-[#A34232]"
+                  >
+                    {t.mutedLabel}
+                  </span>
+                )}
+                <span
+                  data-testid="settings-sfx-value"
+                  className={`min-w-[44px] text-center px-2 py-0.5 rounded-full font-display text-[11px] font-black border tabular-nums ${
+                    sfxMuted
+                      ? 'bg-[#EAE0D2] border-[#C6B49D] text-[#6B5642]'
+                      : 'bg-[#3D7A55] border-[#265239] text-[#FFFDF8]'
+                  }`}
+                >
+                  {sfxVolume}%
+                </span>
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={sfxVolume}
+              data-testid="settings-sfx-slider"
+              aria-label={t.soundEffects}
+              aria-valuetext={`${sfxVolume}%`}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                gameAudio.setSfxVolume(next);
+                onChangeSfxVolume(next);
+              }}
+              onPointerUp={() => {
+                if (sfxVolume > 0) gameAudio.playUiToggle();
+              }}
+              onKeyUp={(e) => {
+                if (
+                  sfxVolume > 0 &&
+                  (e.key === 'ArrowLeft' ||
+                    e.key === 'ArrowRight' ||
+                    e.key === 'ArrowUp' ||
+                    e.key === 'ArrowDown')
+                ) {
+                  gameAudio.playUiToggle();
+                }
+              }}
+              style={
+                {
+                  '--slider-pct': `${sfxVolume}%`,
+                  '--slider-fill': sfxMuted ? '#B8A895' : '#3D7A55',
+                  '--slider-thumb-border': sfxMuted ? '#9A8874' : '#265239',
+                } as CSSProperties
+              }
+              className="ts-audio-slider"
+            />
+          </div>
+
+          <div
+            className={`w-full px-3.5 pt-2.5 pb-2 rounded-2xl border-[1.5px] mb-3.5 transition-colors ${
+              musicMuted
+                ? 'bg-[#EFE8DC] border-[#D0C0AA]'
+                : 'bg-[#F5EFE4] border-[#D6C6B0]'
+            }`}
           >
-            <span className="flex items-center gap-2.5">
-              <Music
-                className={`w-4 h-4 ${musicEnabled && !muted ? 'text-[#3D7A55]' : 'text-[#8C7966]'}`}
-              />
-              <span>{t.music}</span>
-            </span>
-            <span
-              className={`px-2.5 py-1 rounded-full font-display text-[11px] font-black border ${
-                musicEnabled && !muted
-                  ? 'bg-[#3D7A55] border-[#265239] text-[#FFFDF8]'
-                  : 'bg-[#EAE0D2] border-[#C6B49D] text-[#6B5642]'
-              }`}
-            >
-              {musicEnabled && !muted ? t.soundOn : t.soundOff}
-            </span>
-          </button>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <button
+                type="button"
+                data-testid="settings-music-btn"
+                aria-pressed={musicMuted}
+                aria-label={formatStr(musicMuted ? t.unmuteChannel : t.muteChannel, {
+                  name: t.music,
+                })}
+                onClick={() => {
+                  if (musicMuted) {
+                    const restored = lastMusicRef.current > 0 ? lastMusicRef.current : 100;
+                    gameAudio.setMusicVolume(restored);
+                    onChangeMusicVolume(restored);
+                  } else {
+                    lastMusicRef.current = musicVolume;
+                    gameAudio.setMusicVolume(0);
+                    onChangeMusicVolume(0);
+                  }
+                  if (sfxVolume > 0) gameAudio.playUiToggle();
+                }}
+                className="flex items-center gap-2 text-[#3A2F26] font-bold text-sm cursor-pointer rounded-lg py-0.5 pr-1 hover:opacity-85 transition-opacity"
+              >
+                <span
+                  className={`relative w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                    musicMuted
+                      ? 'bg-[#EAE0D2] border-[#C6B49D] text-[#B94D3B]'
+                      : 'bg-[#EAF3EC] border-[#9EC5A8] text-[#3D7A55]'
+                  }`}
+                >
+                  <Music className="w-4 h-4" />
+                  {musicMuted && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute w-4.5 h-[2px] bg-[#B94D3B] rotate-45 rounded-full"
+                    />
+                  )}
+                </span>
+                <span>{t.music}</span>
+              </button>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {musicMuted && (
+                  <span
+                    data-testid="settings-music-muted-badge"
+                    className="px-2 py-0.5 rounded-full bg-[#F7E3DF] border border-[#DDA49A] font-display text-[10px] font-extrabold text-[#A34232]"
+                  >
+                    {t.mutedLabel}
+                  </span>
+                )}
+                <span
+                  data-testid="settings-music-value"
+                  className={`min-w-[44px] text-center px-2 py-0.5 rounded-full font-display text-[11px] font-black border tabular-nums ${
+                    musicMuted
+                      ? 'bg-[#EAE0D2] border-[#C6B49D] text-[#6B5642]'
+                      : 'bg-[#3D7A55] border-[#265239] text-[#FFFDF8]'
+                  }`}
+                >
+                  {musicVolume}%
+                </span>
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={musicVolume}
+              data-testid="settings-music-slider"
+              aria-label={t.music}
+              aria-valuetext={`${musicVolume}%`}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                gameAudio.setMusicVolume(next);
+                onChangeMusicVolume(next);
+              }}
+              style={
+                {
+                  '--slider-pct': `${musicVolume}%`,
+                  '--slider-fill': musicMuted ? '#B8A895' : '#3D7A55',
+                  '--slider-thumb-border': musicMuted ? '#9A8874' : '#265239',
+                } as CSSProperties
+              }
+              className="ts-audio-slider"
+            />
+          </div>
 
           {onOpenMechanicGuide && (
             <button
@@ -1295,6 +1458,24 @@ export function SettingsModal({
               </div>
             </div>
           )}
+
+          <div
+            data-testid="settings-build-info"
+            className="mt-3 pt-2.5 border-t border-[#E6D9C7] text-center text-[10.5px] leading-snug text-[#8C7966] font-medium tabular-nums select-all"
+          >
+            <div>
+              <span className="font-bold">{t.buildLabel}:</span>{' '}
+              <span data-testid="settings-build-id">{BUILD_ID}</span>
+            </div>
+            {BUILD_TIMESTAMP && (
+              <div>
+                <span className="font-bold">{t.builtAtLabel}:</span>{' '}
+                <span data-testid="settings-build-time">
+                  {formatBuildTimestamp(BUILD_TIMESTAMP, lang)}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
