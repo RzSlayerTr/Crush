@@ -356,6 +356,15 @@ export interface LifetimeStats {
   specialCombos: number;
 }
 
+export interface EndlessStats {
+  highestPhase: number;
+  totalObstaclesCleared: number;
+  totalChallengesCompleted: number;
+  totalSpecialsCreated: number;
+  totalSpecialCombos: number;
+  longestRunMoves: number;
+}
+
 export interface PersistedProgress {
   version: number;
   language: Language;
@@ -379,6 +388,7 @@ export interface PersistedProgress {
   endlessBestScore: number;
   endlessRunCount: number;
   endlessBestCombo: number;
+  endlessStats: EndlessStats;
   dailyChallenge: DailyChallengeState;
   weeklyChallenge: WeeklyChallengeState;
   loginCalendar: LoginCalendarState;

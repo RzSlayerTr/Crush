@@ -17,6 +17,7 @@ import {
   Paintbrush,
   Play,
   Plus,
+  RefreshCw,
   ScrollText,
   Settings,
   Shield,
@@ -69,7 +70,6 @@ import {
   createInitialGrid,
   createInitialIvy,
   createInitialStones,
-  getEndlessTier,
   getObjectiveCurrentValue,
   getTimeAttackDuration,
 } from './game/matchEngine';
@@ -109,12 +109,26 @@ import {
   saveProgress,
   unlockAchievements,
   updateEndlessRecord,
+  updateEndlessStats,
   updateRoomSurface,
 } from './game/storage';
+import {
+  EndlessChallenge,
+  EndlessObstacleType,
+  advanceEndlessChallenge,
+  applyEndlessObstacleWave,
+  calculateEndlessBonusPoints,
+  countEndlessObstacles,
+  generateEndlessChallenge,
+  getEarnedEndlessBadges,
+  getEndlessPhaseConfig,
+  getEndlessPhaseInfo,
+} from './game/endlessMode';
 import {
   ActiveSessionMode,
   AppScreen,
   BoosterInventory,
+  ConveyorDef,
   CrateState,
   ElementType,
   FurnitureSlotDef,
@@ -228,7 +242,20 @@ export default function App() {
   const [activeHouseIdx, setActiveHouseIdx] = useState<number>(initialProgress.currentHouseIndex);
   const [activeRoomId, setActiveRoomId] = useState<string>(initialProgress.currentRoomId);
 
-  const endlessBoardDef = useMemo(() => createEndlessBoardDef(), []);
+  const baseEndlessBoardDef = useMemo(() => createEndlessBoardDef(), []);
+  const [endlessConveyors, setEndlessConveyors] = useState<ConveyorDef[]>([]);
+  const [endlessNumColors, setEndlessNumColors] = useState<number>(baseEndlessBoardDef.numColors);
+  const endlessBoardDef = useMemo(
+    () =>
+      endlessConveyors.length === 0 && endlessNumColors === baseEndlessBoardDef.numColors
+        ? baseEndlessBoardDef
+        : {
+            ...baseEndlessBoardDef,
+            numColors: endlessNumColors,
+            conveyors: endlessConveyors,
+          },
+    [baseEndlessBoardDef, endlessConveyors, endlessNumColors]
+  );
   const currentLevel = getLevelByIndex(activeLevelIdx);
   const [sessionMode, setSessionMode] = useState<ActiveSessionMode>(initialProgress.preferredMode);
   const [activeChallengeSpec, setActiveChallengeSpec] = useState<ChallengeSpec | null>(null);
@@ -322,6 +349,21 @@ export default function App() {
   const [streak, setStreak] = useState<number>(0);
   const [endlessRunBestCombo, setEndlessRunBestCombo] = useState<number>(0);
   const [endlessIsNewRecord, setEndlessIsNewRecord] = useState<boolean>(false);
+  const [endlessIsNewPhaseRecord, setEndlessIsNewPhaseRecord] = useState<boolean>(false);
+  const [endlessIsNewComboRecord, setEndlessIsNewComboRecord] = useState<boolean>(false);
+  const [endlessChallenge, setEndlessChallenge] = useState<EndlessChallenge | null>(() =>
+    initialProgress.preferredMode === 'endless'
+      ? generateEndlessChallenge({
+          phaseConfig: getEndlessPhaseConfig(1),
+          obstacles: { frost: 0, crate: 0, chain: 0, stone: 0, ivy: 0, total: 0, distinctTypes: 0 },
+        })
+      : null
+  );
+  const [endlessRunObstacles, setEndlessRunObstacles] = useState<number>(0);
+  const [endlessRunChallenges, setEndlessRunChallenges] = useState<number>(0);
+  const [endlessRunSpecials, setEndlessRunSpecials] = useState<number>(0);
+  const [endlessRunSpecialCombos, setEndlessRunSpecialCombos] = useState<number>(0);
+  const [endlessRunMoves, setEndlessRunMoves] = useState<number>(0);
   const [chargedElements, setChargedElements] = useState<ElementType[]>([]);
   const [tokensThisLevel, setTokensThisLevel] = useState<number>(0);
   const [discoveredThisLevel, setDiscoveredThisLevel] = useState<string[]>([]);
@@ -332,6 +374,8 @@ export default function App() {
   const secondsLeftRef = useRef(secondsLeft);
   const movesLeftRef = useRef(movesLeft);
   const cratesRef = useRef<CrateState[]>(crates);
+  const gridRef = useRef<(Tile | null)[][]>(grid);
+  const stonesRef = useRef<StoneState[]>(stones);
   const activeBoardDefRef = useRef(activeBoardDef);
   const currentLevelRef = useRef(currentLevel);
   const activeChallengeSpecRef = useRef<ChallengeSpec | null>(activeChallengeSpec);
@@ -346,8 +390,17 @@ export default function App() {
   const ivyGridRef = useRef<number[][]>(ivyGrid);
   const objectiveProgressRef = useRef<LevelObjectiveProgress>(objectiveProgress);
   const endlessRunStartBestRef = useRef<number>(initialProgress.endlessBestScore);
+  const endlessRunStartPhaseRef = useRef<number>(initialProgress.endlessStats?.highestPhase ?? 1);
+  const endlessRunStartComboRef = useRef<number>(initialProgress.endlessBestCombo);
   const endlessRecordCueShownRef = useRef<boolean>(false);
+  const endlessComboCueShownRef = useRef<boolean>(false);
   const endlessRunBestComboRef = useRef<number>(0);
+  const endlessPhaseRef = useRef<number>(1);
+  const endlessMovesSettledRef = useRef<number>(0);
+  const endlessLastWaveTurnRef = useRef<number>(0);
+  const endlessChallengeRef = useRef<EndlessChallenge | null>(endlessChallenge);
+  const endlessConveyorsRef = useRef<ConveyorDef[]>(endlessConveyors);
+  const endlessPendingScoreBonusRef = useRef<number>(0);
   const pendingTimersRef = useRef<Set<number>>(new Set());
   useEffect(() => {
     outcomeRef.current = outcome;
@@ -361,6 +414,18 @@ export default function App() {
   useEffect(() => {
     cratesRef.current = crates;
   }, [crates]);
+  useEffect(() => {
+    gridRef.current = grid;
+  }, [grid]);
+  useEffect(() => {
+    stonesRef.current = stones;
+  }, [stones]);
+  useEffect(() => {
+    endlessConveyorsRef.current = endlessConveyors;
+  }, [endlessConveyors]);
+  useEffect(() => {
+    endlessChallengeRef.current = endlessChallenge;
+  }, [endlessChallenge]);
   useEffect(() => {
     activeBoardDefRef.current = activeBoardDef;
   }, [activeBoardDef]);
@@ -593,17 +658,45 @@ export default function App() {
 
   const launchEndlessRun = useCallback(() => {
     const startBest = progressRef.current.endlessBestScore;
+    const startPhase = progressRef.current.endlessStats?.highestPhase ?? 1;
+    const startCombo = progressRef.current.endlessBestCombo;
     const emptyObj = createEmptyObjectiveProgress();
-    const emptyFrost = createInitialFrost(endlessBoardDef);
-    const emptyIvy = createInitialIvy(endlessBoardDef);
+    const emptyFrost = createInitialFrost(baseEndlessBoardDef);
+    const emptyIvy = createInitialIvy(baseEndlessBoardDef);
+    const freshGrid = createInitialGrid(baseEndlessBoardDef);
+    const firstChallenge = generateEndlessChallenge({
+      phaseConfig: getEndlessPhaseConfig(1),
+      obstacles: { frost: 0, crate: 0, chain: 0, stone: 0, ivy: 0, total: 0, distinctTypes: 0 },
+    });
     endlessRunStartBestRef.current = startBest;
+    endlessRunStartPhaseRef.current = startPhase;
+    endlessRunStartComboRef.current = startCombo;
     endlessRecordCueShownRef.current = false;
+    endlessComboCueShownRef.current = false;
     endlessRunBestComboRef.current = 0;
+    endlessPhaseRef.current = 1;
+    endlessMovesSettledRef.current = 0;
+    endlessLastWaveTurnRef.current = 0;
+    endlessChallengeRef.current = firstChallenge;
+    endlessConveyorsRef.current = [];
+    endlessPendingScoreBonusRef.current = 0;
     objectiveProgressRef.current = emptyObj;
     frostGridRef.current = emptyFrost;
     ivyGridRef.current = emptyIvy;
+    gridRef.current = freshGrid;
+    stonesRef.current = [];
+    setEndlessConveyors([]);
+    setEndlessNumColors(baseEndlessBoardDef.numColors);
     setEndlessRunBestCombo(0);
     setEndlessIsNewRecord(false);
+    setEndlessIsNewPhaseRecord(false);
+    setEndlessIsNewComboRecord(false);
+    setEndlessChallenge(firstChallenge);
+    setEndlessRunObstacles(0);
+    setEndlessRunChallenges(0);
+    setEndlessRunSpecials(0);
+    setEndlessRunSpecialCombos(0);
+    setEndlessRunMoves(0);
     activeChallengeSpecRef.current = null;
     setActiveChallengeSpec(null);
     setChallengeTokensEarned(0);
@@ -616,7 +709,7 @@ export default function App() {
       return next;
     });
     setBoardBusy(false);
-    setGrid(createInitialGrid(endlessBoardDef));
+    setGrid(freshGrid);
     cratesRef.current = [];
     setCrates([]);
     setStones([]);
@@ -645,7 +738,7 @@ export default function App() {
     sessionModeRef.current = 'endless';
     setSessionMode('endless');
     setProgress((prev) => recordEndlessRunStart({ ...prev, preferredMode: 'endless' }));
-  }, [endlessBoardDef, resetTutorialState]);
+  }, [baseEndlessBoardDef, resetTutorialState]);
 
   const launchLevel = useCallback(
     (idx: number, modeOverride?: GameMode) => {
@@ -1230,44 +1323,205 @@ export default function App() {
     }) &&
     (sessionMode === 'time_attack' ? secondsLeft > 0 : movesLeft > 0);
 
-  const handleWaveStats = useCallback((delta: WaveStatsDelta) => {
-    const prevObj = objectiveProgressRef.current;
-    const nextColorCounts = { ...prevObj.colorCounts };
-    if (delta.colorCounts) {
-      for (const [k, v] of Object.entries(delta.colorCounts)) {
-        const ck = k as keyof typeof nextColorCounts;
-        nextColorCounts[ck] = (nextColorCounts[ck] ?? 0) + (v ?? 0);
+  const getEndlessObstacleLabel = useCallback(
+    (type: EndlessObstacleType): string => {
+      switch (type) {
+        case 'frost':
+          return t.endlessObsFrost;
+        case 'crate':
+          return t.endlessObsCrate;
+        case 'chain':
+          return t.endlessObsChain;
+        case 'stone':
+          return t.endlessObsStone;
+        case 'ivy':
+          return t.endlessObsIvy;
+        case 'conveyor':
+          return t.endlessObsConveyor;
       }
-    }
-    const nextObj: LevelObjectiveProgress = {
-      score: levelScoreRef.current,
-      cratesOpened: prevObj.cratesOpened + (delta.cratesOpened ?? 0),
-      frostCleared: prevObj.frostCleared + (delta.frostCleared ?? 0),
-      ivyCleared: prevObj.ivyCleared + (delta.ivyCleared ?? 0),
-      stonesCleared: prevObj.stonesCleared + (delta.stonesCleared ?? 0),
-      chainsBroken: prevObj.chainsBroken + (delta.chainsBroken ?? 0),
-      delivered: prevObj.delivered + (delta.deliveriesCompleted ?? 0),
-      specialsCreated: prevObj.specialsCreated + (delta.specialsCreated ?? 0),
-      colorCounts: nextColorCounts,
-    };
-    objectiveProgressRef.current = nextObj;
-    setObjectiveProgress(nextObj);
+    },
+    [
+      t.endlessObsChain,
+      t.endlessObsConveyor,
+      t.endlessObsCrate,
+      t.endlessObsFrost,
+      t.endlessObsIvy,
+      t.endlessObsStone,
+    ]
+  );
 
-    setProgress((prev) =>
-      recordLifetimeDelta(prev, {
-        matchesMade: delta.matchesMade,
-        bombsTriggered: delta.bombsTriggered,
-        rainbowsTriggered: delta.rainbowsTriggered,
-        specialCombos: delta.specialCombos,
-        frostCleared: delta.frostCleared,
-        ivyCleared: delta.ivyCleared,
-        deliveriesCompleted: delta.deliveriesCompleted,
-        stonesCleared: delta.stonesCleared,
-        chainsBroken: delta.chainsBroken,
-        cratesOpened: delta.cratesOpened,
-      })
-    );
+  const applyEndlessBonusAndRecord = useCallback(
+    (bonusPoints: number) => {
+      if (bonusPoints <= 0) return;
+      const nextRunScore = levelScoreRef.current + bonusPoints;
+      levelScoreRef.current = nextRunScore;
+      setLevelScore(nextRunScore);
+      const beatPrior = nextRunScore > 0 && nextRunScore > progressRef.current.endlessBestScore;
+      if (beatPrior) {
+        setEndlessIsNewRecord(true);
+        if (!endlessRecordCueShownRef.current && endlessRunStartBestRef.current > 0) {
+          endlessRecordCueShownRef.current = true;
+          showToast(`★ ${t.endlessNewRecord}`);
+        }
+      }
+      setProgress((prev) =>
+        updateEndlessRecord(prev, nextRunScore, endlessRunBestComboRef.current)
+      );
+    },
+    [showToast, t.endlessNewRecord]
+  );
+
+  const handleCycleEndlessChallenge = useCallback(() => {
+    if (sessionModeRef.current !== 'endless') return;
+    gameAudio.playUiToggle();
+    const phaseCfg = getEndlessPhaseInfo(levelScoreRef.current);
+    const obsCounts = countEndlessObstacles({
+      grid: gridRef.current,
+      crates: cratesRef.current,
+      stones: stonesRef.current,
+      frostGrid: frostGridRef.current,
+      ivyGrid: ivyGridRef.current,
+      conveyors: endlessConveyorsRef.current,
+    });
+    const nextChal = generateEndlessChallenge({
+      phaseConfig: phaseCfg,
+      obstacles: obsCounts,
+      excludeKind: endlessChallengeRef.current?.kind,
+    });
+    endlessChallengeRef.current = nextChal;
+    setEndlessChallenge(nextChal);
   }, []);
+
+  const handleWaveStats = useCallback(
+    (delta: WaveStatsDelta) => {
+      const prevObj = objectiveProgressRef.current;
+      const nextColorCounts = { ...prevObj.colorCounts };
+      if (delta.colorCounts) {
+        for (const [k, v] of Object.entries(delta.colorCounts)) {
+          const ck = k as keyof typeof nextColorCounts;
+          nextColorCounts[ck] = (nextColorCounts[ck] ?? 0) + (v ?? 0);
+        }
+      }
+      const nextObj: LevelObjectiveProgress = {
+        score: levelScoreRef.current,
+        cratesOpened: prevObj.cratesOpened + (delta.cratesOpened ?? 0),
+        frostCleared: prevObj.frostCleared + (delta.frostCleared ?? 0),
+        ivyCleared: prevObj.ivyCleared + (delta.ivyCleared ?? 0),
+        stonesCleared: prevObj.stonesCleared + (delta.stonesCleared ?? 0),
+        chainsBroken: prevObj.chainsBroken + (delta.chainsBroken ?? 0),
+        delivered: prevObj.delivered + (delta.deliveriesCompleted ?? 0),
+        specialsCreated: prevObj.specialsCreated + (delta.specialsCreated ?? 0),
+        colorCounts: nextColorCounts,
+      };
+      objectiveProgressRef.current = nextObj;
+      setObjectiveProgress(nextObj);
+
+      const isEndless = sessionModeRef.current === 'endless';
+      const obstaclesClearedWave =
+        (delta.frostCleared ?? 0) +
+        (delta.cratesOpened ?? 0) +
+        (delta.chainsBroken ?? 0) +
+        (delta.stonesCleared ?? 0) +
+        (delta.ivyCleared ?? 0);
+
+      let extraChallengeCompleted = 0;
+      if (isEndless) {
+        const phaseCfg = getEndlessPhaseInfo(levelScoreRef.current);
+        const endlessBonus = calculateEndlessBonusPoints({
+          phaseConfig: phaseCfg,
+          specialsCreated: delta.specialsCreated,
+          specialCombos: delta.specialCombos,
+          frostCleared: delta.frostCleared,
+          chainsBroken: delta.chainsBroken,
+          ivyCleared: delta.ivyCleared,
+        });
+        const pendingScoreDelta = endlessPendingScoreBonusRef.current;
+        endlessPendingScoreBonusRef.current = 0;
+
+        if (endlessBonus > 0) {
+          applyEndlessBonusAndRecord(endlessBonus);
+        }
+
+        const chalStep = advanceEndlessChallenge(endlessChallengeRef.current, {
+          tilesCleared: delta.tilesCleared,
+          specialsCreated: delta.specialsCreated,
+          maxComboDepth: delta.comboDepth,
+          comboSteps: (delta.comboDepth ?? 0) >= 2 ? 1 : 0,
+          specialCombos: delta.specialCombos,
+          scoreEarned: pendingScoreDelta + endlessBonus,
+          frostCleared: delta.frostCleared,
+          cratesOpened: delta.cratesOpened,
+          chainsBroken: delta.chainsBroken,
+          stonesCleared: delta.stonesCleared,
+          ivyCleared: delta.ivyCleared,
+        });
+        if (chalStep.justCompleted && chalStep.rewardBonus > 0) {
+          extraChallengeCompleted = 1;
+          setEndlessRunChallenges((n) => n + 1);
+          applyEndlessBonusAndRecord(chalStep.rewardBonus);
+          showToast(
+            `★ ${formatStr(t.endlessChallengeDoneToast, {
+              pts: chalStep.rewardBonus.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US'),
+            })}`
+          );
+          const obsCounts = countEndlessObstacles({
+            grid: gridRef.current,
+            crates: cratesRef.current,
+            stones: stonesRef.current,
+            frostGrid: frostGridRef.current,
+            ivyGrid: ivyGridRef.current,
+            conveyors: endlessConveyorsRef.current,
+          });
+          const nextChal = generateEndlessChallenge({
+            phaseConfig: getEndlessPhaseInfo(levelScoreRef.current),
+            obstacles: obsCounts,
+            excludeKind: endlessChallengeRef.current?.kind,
+          });
+          endlessChallengeRef.current = nextChal;
+          setEndlessChallenge(nextChal);
+        } else if (chalStep.next !== endlessChallengeRef.current) {
+          endlessChallengeRef.current = chalStep.next;
+          setEndlessChallenge(chalStep.next);
+        }
+
+        if (obstaclesClearedWave > 0) {
+          setEndlessRunObstacles((n) => n + obstaclesClearedWave);
+        }
+        if ((delta.specialsCreated ?? 0) > 0) {
+          setEndlessRunSpecials((n) => n + (delta.specialsCreated ?? 0));
+        }
+        if ((delta.specialCombos ?? 0) > 0) {
+          setEndlessRunSpecialCombos((n) => n + (delta.specialCombos ?? 0));
+        }
+      }
+
+      setProgress((prev) => {
+        let next = recordLifetimeDelta(prev, {
+          matchesMade: delta.matchesMade,
+          bombsTriggered: delta.bombsTriggered,
+          rainbowsTriggered: delta.rainbowsTriggered,
+          specialCombos: delta.specialCombos,
+          frostCleared: delta.frostCleared,
+          ivyCleared: delta.ivyCleared,
+          deliveriesCompleted: delta.deliveriesCompleted,
+          stonesCleared: delta.stonesCleared,
+          chainsBroken: delta.chainsBroken,
+          cratesOpened: delta.cratesOpened,
+        });
+        if (isEndless) {
+          next = updateEndlessStats(next, {
+            phase: endlessPhaseRef.current,
+            obstaclesClearedDelta: obstaclesClearedWave,
+            challengesCompletedDelta: extraChallengeCompleted,
+            specialsCreatedDelta: delta.specialsCreated,
+            specialCombosDelta: delta.specialCombos,
+          });
+        }
+        return next;
+      });
+    },
+    [applyEndlessBonusAndRecord, lang, showToast, t.endlessChallengeDoneToast]
+  );
 
   const handleFurnitureDiscovered = useCallback(
     (furnitureId: string, isReplayToken: boolean, originRect: DOMRect) => {
@@ -1337,6 +1591,7 @@ export default function App() {
       setLevelScore(nextRunScore);
 
       if (sessionModeRef.current === 'endless') {
+        endlessPendingScoreBonusRef.current += points;
         const beatPrior =
           nextRunScore > 0 && nextRunScore > progressRef.current.endlessBestScore;
         if (beatPrior) {
@@ -1362,17 +1617,27 @@ export default function App() {
     [showToast, t.endlessNewRecord]
   );
 
-  const handleStreakChange = useCallback((hadMatch: boolean) => {
-    setStreak((prev) => {
-      const next = hadMatch ? prev + 1 : 0;
-      if (sessionModeRef.current === 'endless' && next > endlessRunBestComboRef.current) {
-        endlessRunBestComboRef.current = next;
-        setEndlessRunBestCombo(next);
-        setProgress((p) => updateEndlessRecord(p, levelScoreRef.current, next));
-      }
-      return next;
-    });
-  }, []);
+  const handleStreakChange = useCallback(
+    (hadMatch: boolean) => {
+      setStreak((prev) => {
+        const next = hadMatch ? prev + 1 : 0;
+        if (sessionModeRef.current === 'endless' && next > endlessRunBestComboRef.current) {
+          endlessRunBestComboRef.current = next;
+          setEndlessRunBestCombo(next);
+          if (next > endlessRunStartComboRef.current && endlessRunStartComboRef.current > 0) {
+            setEndlessIsNewComboRecord(true);
+            if (!endlessComboCueShownRef.current) {
+              endlessComboCueShownRef.current = true;
+              showToast(`🔥 ${t.endlessNewComboRecord} (${next}×)`);
+            }
+          }
+          setProgress((p) => updateEndlessRecord(p, levelScoreRef.current, next));
+        }
+        return next;
+      });
+    },
+    [showToast, t.endlessNewComboRecord]
+  );
 
   const handleFusionChestBurst = useCallback(() => {
     if (sessionModeRef.current === 'endless' || fusionTokenEarnedRef.current) {
@@ -1408,6 +1673,85 @@ export default function App() {
       const activeSession = sessionModeRef.current;
       if (activeSession === 'endless') {
         checkEndlessOutcome();
+        const turnsNow = endlessMovesSettledRef.current + 1;
+        endlessMovesSettledRef.current = turnsNow;
+        setEndlessRunMoves(turnsNow);
+
+        const nextPhaseCfg = getEndlessPhaseInfo(levelScoreRef.current);
+        const prevPhase = endlessPhaseRef.current;
+        const enteredNewPhase = nextPhaseCfg.phase > prevPhase;
+        const waveDue =
+          nextPhaseCfg.waveEveryTurns > 0 &&
+          turnsNow - endlessLastWaveTurnRef.current >= nextPhaseCfg.waveEveryTurns;
+
+        if (enteredNewPhase || waveDue) {
+          const snapshotBefore = {
+            grid: gridRef.current,
+            crates: cratesRef.current,
+            stones: stonesRef.current,
+            frostGrid: frostGridRef.current,
+            ivyGrid: ivyGridRef.current,
+            conveyors: endlessConveyorsRef.current,
+          };
+          const waveRes = applyEndlessObstacleWave({
+            snapshot: snapshotBefore,
+            phaseConfig: nextPhaseCfg,
+            forcedTypes: enteredNewPhase ? nextPhaseCfg.newlyIntroducedObstacles : undefined,
+          });
+          if (waveRes.spawned.length > 0 || waveRes.conveyorsChanged) {
+            endlessLastWaveTurnRef.current = turnsNow;
+            if (waveRes.snapshot.grid !== snapshotBefore.grid) {
+              gridRef.current = waveRes.snapshot.grid;
+              setGrid(waveRes.snapshot.grid);
+            }
+            if (waveRes.snapshot.crates !== snapshotBefore.crates) {
+              cratesRef.current = waveRes.snapshot.crates;
+              setCrates(waveRes.snapshot.crates);
+            }
+            if (waveRes.snapshot.stones !== snapshotBefore.stones) {
+              stonesRef.current = waveRes.snapshot.stones;
+              setStones(waveRes.snapshot.stones);
+            }
+            if (waveRes.snapshot.frostGrid !== snapshotBefore.frostGrid) {
+              frostGridRef.current = waveRes.snapshot.frostGrid;
+              setFrostGrid(waveRes.snapshot.frostGrid);
+            }
+            if (waveRes.snapshot.ivyGrid !== snapshotBefore.ivyGrid) {
+              ivyGridRef.current = waveRes.snapshot.ivyGrid;
+              setIvyGrid(waveRes.snapshot.ivyGrid);
+            }
+            if (waveRes.conveyorsChanged) {
+              endlessConveyorsRef.current = waveRes.snapshot.conveyors;
+              setEndlessConveyors(waveRes.snapshot.conveyors);
+            }
+          }
+          if (enteredNewPhase) {
+            endlessPhaseRef.current = nextPhaseCfg.phase;
+            setEndlessNumColors(nextPhaseCfg.numColors);
+            if (nextPhaseCfg.phase > endlessRunStartPhaseRef.current) {
+              setEndlessIsNewPhaseRecord(true);
+            }
+            const firstNewObs = nextPhaseCfg.newlyIntroducedObstacles[0];
+            const phaseMsg = formatStr(t.endlessPhaseUpToast, {
+              n: nextPhaseCfg.phase,
+              name: t[nextPhaseCfg.labelKey],
+            });
+            showToast(
+              firstNewObs
+                ? `${phaseMsg} · ${formatStr(t.endlessNewObstacleToast, {
+                    name: getEndlessObstacleLabel(firstNewObs),
+                  })}`
+                : phaseMsg
+            );
+          }
+        }
+
+        setProgress((prev) =>
+          updateEndlessStats(prev, {
+            phase: endlessPhaseRef.current,
+            runMoves: turnsNow,
+          })
+        );
         return;
       }
       const liveScore = levelScoreRef.current;
@@ -1436,7 +1780,14 @@ export default function App() {
         gameAudio.playOutOfMoves();
       }
     },
-    [activeBoardDef.objectives, activeBoardDef.starThresholds, finalizeWin]
+    [
+      activeBoardDef.objectives,
+      activeBoardDef.starThresholds,
+      finalizeWin,
+      getEndlessObstacleLabel,
+      showToast,
+      t,
+    ]
   );
 
   // Boosters
@@ -1682,10 +2033,29 @@ export default function App() {
     setActiveChallengeSpec(null);
     setChallengeTokensEarned(0);
     endlessRunStartBestRef.current = 0;
+    endlessRunStartPhaseRef.current = 1;
+    endlessRunStartComboRef.current = 0;
     endlessRecordCueShownRef.current = false;
+    endlessComboCueShownRef.current = false;
     endlessRunBestComboRef.current = 0;
+    endlessPhaseRef.current = 1;
+    endlessMovesSettledRef.current = 0;
+    endlessLastWaveTurnRef.current = 0;
+    endlessChallengeRef.current = null;
+    endlessConveyorsRef.current = [];
+    endlessPendingScoreBonusRef.current = 0;
+    setEndlessConveyors([]);
+    setEndlessNumColors(baseEndlessBoardDef.numColors);
     setEndlessRunBestCombo(0);
     setEndlessIsNewRecord(false);
+    setEndlessIsNewPhaseRecord(false);
+    setEndlessIsNewComboRecord(false);
+    setEndlessChallenge(null);
+    setEndlessRunObstacles(0);
+    setEndlessRunChallenges(0);
+    setEndlessRunSpecials(0);
+    setEndlessRunSpecialCombos(0);
+    setEndlessRunMoves(0);
     setProgress(fresh);
     setActiveHouseIdx(0);
     setActiveRoomId(HOUSES[0].roomIds[0]);
@@ -1731,7 +2101,7 @@ export default function App() {
     setActiveModal({ type: 'none' });
     setViewMode('puzzle');
     showToast(t.progressReset);
-  }, [lang, resetTutorialState, showToast, t.progressReset]);
+  }, [baseEndlessBoardDef.numColors, lang, resetTutorialState, showToast, t.progressReset]);
 
   // Strict board-validated tutorial trigger for first-encounter campaign mechanics
   useEffect(() => {
@@ -1907,7 +2277,45 @@ export default function App() {
   const isTimeMode = sessionMode === 'time_attack';
   const isEndlessMode = sessionMode === 'endless';
   const counterUrgent = !isEndlessMode && (isTimeMode ? secondsLeft <= 15 : movesLeft <= 4);
-  const endlessTier = useMemo(() => getEndlessTier(levelScore), [levelScore]);
+  const endlessPhaseInfo = useMemo(() => getEndlessPhaseInfo(levelScore), [levelScore]);
+  const endlessObstacleCounts = useMemo(
+    () =>
+      isEndlessMode
+        ? countEndlessObstacles({
+            grid,
+            crates,
+            stones,
+            frostGrid,
+            ivyGrid,
+            conveyors: endlessConveyors,
+          })
+        : null,
+    [isEndlessMode, grid, crates, stones, frostGrid, ivyGrid, endlessConveyors]
+  );
+  const endlessEarnedBadgeLabels = useMemo(
+    () => getEarnedEndlessBadges(progress).map((b) => t[b.titleKey]),
+    [progress, t]
+  );
+  const endlessChallengeLabel = useMemo(() => {
+    if (!endlessChallenge) return '';
+    const n = endlessChallenge.target.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US');
+    switch (endlessChallenge.kind) {
+      case 'clear_tiles':
+        return formatStr(t.endlessChalClearTiles, { n });
+      case 'create_specials':
+        return formatStr(t.endlessChalCreateSpecials, { n });
+      case 'trigger_combo':
+        return formatStr(t.endlessChalTriggerCombo, { n });
+      case 'special_combo':
+        return formatStr(t.endlessChalSpecialCombo, { n });
+      case 'score_burst':
+        return formatStr(t.endlessChalScoreBurst, { n });
+      case 'clear_obstacles':
+        return formatStr(t.endlessChalClearObstacles, { n });
+      case 'clear_obstacle_mix':
+        return formatStr(t.endlessChalClearObstacleMix, { n });
+    }
+  }, [endlessChallenge, lang, t]);
 
   const unclaimedChallengesCount = useMemo(() => {
     const claimableMilestones = getClaimableMilestones(progress).length;
@@ -2067,77 +2475,158 @@ export default function App() {
 
                     {/* Warm Cream Bevelled HUD Card */}
                     {isEndlessMode ? (
-                      <div className="ts-hud-card relative w-full rounded-[22px] sm:rounded-[24px] px-[clamp(10px,3vw,14px)] pt-[clamp(16px,2.2dvh,18px)] pb-[clamp(9px,1.3dvh,11px)] flex items-center gap-[clamp(8px,2.2vw,12px)] overflow-hidden">
-                        {/* Left: Live Score + Calm Milestone Tier Bar */}
-                        <div className="w-[clamp(108px,31vw,132px)] shrink-0 flex flex-col">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#37784E]">
-                            {t.score}
-                          </div>
-                          <div
-                            data-testid="puzzle-score"
-                            className="font-display text-[21px] font-black text-[#432712] leading-tight tabular-nums"
-                          >
-                            {levelScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
-                          </div>
-                          <div className="mt-1 h-2 w-full rounded-full bg-[#DCE9DF] border border-[#6E9E7F] overflow-hidden">
+                      <div className="w-full flex flex-col gap-1.5">
+                        <div className="ts-hud-card relative w-full rounded-[22px] sm:rounded-[24px] px-[clamp(10px,3vw,14px)] pt-[clamp(15px,2.1dvh,17px)] pb-[clamp(8px,1.2dvh,10px)] flex items-center gap-[clamp(8px,2.2vw,12px)] overflow-hidden">
+                          {/* Left: Live Score + Real Phase Progress Bar */}
+                          <div className="w-[clamp(108px,31vw,132px)] shrink-0 flex flex-col">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#37784E]">
+                                {t.score}
+                              </span>
+                              <span
+                                data-testid="endless-phase-badge"
+                                className="text-[9.5px] font-black text-[#2A5E3E] tabular-nums"
+                              >
+                                {formatStr(t.endlessPhaseLabel, { n: endlessPhaseInfo.phase })}
+                              </span>
+                            </div>
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#559F6B] to-[#37784E] transition-all duration-300"
-                              style={{ width: `${endlessTier.progressPct}%` }}
-                            />
+                              data-testid="puzzle-score"
+                              className="font-display text-[20px] font-black text-[#432712] leading-tight tabular-nums"
+                            >
+                              {levelScore.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                            </div>
+                            <div className="mt-1 h-2 w-full rounded-full bg-[#DCE9DF] border border-[#6E9E7F] overflow-hidden">
+                              <div
+                                data-testid="endless-phase-bar"
+                                className="h-full rounded-full bg-gradient-to-r from-[#559F6B] to-[#37784E] transition-all duration-300"
+                                style={{ width: `${endlessPhaseInfo.progressPct}%` }}
+                              />
+                            </div>
                           </div>
+
+                          <span
+                            aria-hidden="true"
+                            className="w-[1.5px] self-stretch my-1 bg-[#B6906C]/55 shrink-0 rounded-full"
+                          />
+
+                          {/* Center: Best Score, Phase Title, Multiplier & Active Obstacles */}
+                          <div className="flex-1 min-w-0 flex flex-col justify-center">
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8C5B18]">
+                              {t.endlessBest}
+                            </div>
+                            <div
+                              data-testid="endless-best-score"
+                              className="font-display text-[17px] font-black text-[#8A5410] leading-tight tabular-nums truncate"
+                            >
+                              {progress.endlessBestScore.toLocaleString(
+                                lang === 'tr' ? 'tr-TR' : 'en-US'
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                              <span className="text-[10px] font-bold text-[#6C4F37] truncate">
+                                {t[endlessPhaseInfo.labelKey]}
+                              </span>
+                              {streak >= 2 && (
+                                <span
+                                  data-testid="streak-badge"
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE69D] to-[#F0BA45] border border-[#8F5A12] text-[9px] font-display font-black text-[#4E2C04] tabular-nums"
+                                >
+                                  <Flame className="w-2.5 h-2.5 fill-[#D96B27] text-[#7A340B]" />
+                                  {streakMultiplier}×
+                                </span>
+                              )}
+                              {endlessPhaseInfo.scoreBonusMultiplier > 1 && (
+                                <span className="px-1 py-0.5 rounded bg-[#E6F2EA] border border-[#8CB59B] text-[8.5px] font-black text-[#265638] tabular-nums">
+                                  ×{endlessPhaseInfo.scoreBonusMultiplier.toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Right: Finish & View Summary Button */}
+                          <button
+                            type="button"
+                            data-testid="endless-finish-btn"
+                            onClick={() => {
+                              gameAudio.playUiToggle();
+                              setHammerActive(false);
+                              setPaintbrushActive(false);
+                              setActiveModal({ type: 'endlessSummary' });
+                            }}
+                            className="h-[52px] px-3 rounded-2xl bg-gradient-to-b from-[#EAF3EC] to-[#D4E6D9] hover:brightness-98 border-[2px] border-[#37784E] shadow-[0_3px_0_#245235,inset_0_1.5px_0_rgba(255,255,255,0.85)] flex flex-col items-center justify-center shrink-0 cursor-pointer active:translate-y-[1px]"
+                          >
+                            <InfinityIcon className="w-4 h-4 text-[#245235] stroke-[2.5]" />
+                            <span className="font-display text-[11px] font-black text-[#245235] leading-tight mt-0.5">
+                              {t.endlessFinishBtn}
+                            </span>
+                          </button>
                         </div>
 
-                        <span
-                          aria-hidden="true"
-                          className="w-[1.5px] self-stretch my-1 bg-[#B6906C]/55 shrink-0 rounded-full"
-                        />
-
-                        {/* Center: Best Score, Calm Rank & Optional Combo Badge */}
-                        <div className="flex-1 min-w-0 flex flex-col justify-center">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8C5B18]">
-                            {t.endlessBest}
-                          </div>
+                        {/* Compact Live Challenge & Active Obstacles Strip */}
+                        {endlessChallenge && (
                           <div
-                            data-testid="endless-best-score"
-                            className="font-display text-[17px] font-black text-[#8A5410] leading-tight tabular-nums truncate"
+                            data-testid="endless-challenge-card"
+                            className="w-full rounded-2xl bg-[#FFFDF8]/92 border-[1.6px] border-[#C9B090] px-2.5 py-1.5 flex items-center gap-2 shadow-[0_2px_0_rgba(92,61,36,0.12)]"
                           >
-                            {progress.endlessBestScore.toLocaleString(
-                              lang === 'tr' ? 'tr-TR' : 'en-US'
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                            <span className="text-[10.5px] font-bold text-[#6C4F37] truncate">
-                              {t[endlessTier.labelKey]}
-                            </span>
-                            {streak >= 2 && (
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2 text-[10.5px] leading-tight">
+                                <span className="font-display font-extrabold text-[#432712] truncate">
+                                  {endlessChallengeLabel}
+                                </span>
+                                <span
+                                  data-testid="endless-challenge-progress"
+                                  className="font-display font-black text-[#37784E] shrink-0 tabular-nums"
+                                >
+                                  {endlessChallenge.progress.toLocaleString(
+                                    lang === 'tr' ? 'tr-TR' : 'en-US'
+                                  )}
+                                  /
+                                  {endlessChallenge.target.toLocaleString(
+                                    lang === 'tr' ? 'tr-TR' : 'en-US'
+                                  )}{' '}
+                                  <span className="text-[#9E6B24]">
+                                    (+{endlessChallenge.bonusPoints})
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 w-full rounded-full bg-[#EFE4D4] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-[#E6B24C] to-[#C88424] transition-all duration-300"
+                                  style={{
+                                    width: `${Math.min(
+                                      100,
+                                      Math.round(
+                                        (endlessChallenge.progress /
+                                          Math.max(1, endlessChallenge.target)) *
+                                          100
+                                      )
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                            {endlessObstacleCounts && endlessObstacleCounts.total > 0 && (
                               <span
-                                data-testid="streak-badge"
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE69D] to-[#F0BA45] border border-[#8F5A12] text-[9px] font-display font-black text-[#4E2C04] tabular-nums"
+                                data-testid="endless-active-obstacles"
+                                className="px-1.5 py-0.5 rounded-lg bg-[#F5ECE0] border border-[#CEB696] text-[9.5px] font-black text-[#5C4128] shrink-0 tabular-nums"
+                                title={t.endlessObstaclesCleared}
                               >
-                                <Flame className="w-2.5 h-2.5 fill-[#D96B27] text-[#7A340B]" />
-                                {streakMultiplier}×
+                                ◆ {endlessObstacleCounts.total}
                               </span>
                             )}
+                            <button
+                              type="button"
+                              data-testid="endless-challenge-skip-btn"
+                              aria-label={t.endlessChallengeSkipLabel}
+                              title={t.endlessChallengeSkipLabel}
+                              onClick={handleCycleEndlessChallenge}
+                              className="w-6 h-6 rounded-lg bg-[#EFE4D4] hover:bg-[#E2D1B8] border border-[#B79A76] text-[#5C3D24] flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                            </button>
                           </div>
-                        </div>
-
-                        {/* Right: Finish & View Summary Button */}
-                        <button
-                          type="button"
-                          data-testid="endless-finish-btn"
-                          onClick={() => {
-                            gameAudio.playUiToggle();
-                            setHammerActive(false);
-                            setPaintbrushActive(false);
-                            setActiveModal({ type: 'endlessSummary' });
-                          }}
-                          className="h-[52px] px-3 rounded-2xl bg-gradient-to-b from-[#EAF3EC] to-[#D4E6D9] hover:brightness-98 border-[2px] border-[#37784E] shadow-[0_3px_0_#245235,inset_0_1.5px_0_rgba(255,255,255,0.85)] flex flex-col items-center justify-center shrink-0 cursor-pointer active:translate-y-[1px]"
-                        >
-                          <InfinityIcon className="w-4 h-4 text-[#245235] stroke-[2.5]" />
-                          <span className="font-display text-[11px] font-black text-[#245235] leading-tight mt-0.5">
-                            {t.endlessFinishBtn}
-                          </span>
-                        </button>
+                        )}
                       </div>
                     ) : (
                     <div className="ts-hud-card relative w-full rounded-[22px] sm:rounded-[24px] px-[clamp(8px,2.8vw,12px)] pt-[clamp(14px,2dvh,16px)] pb-[clamp(8px,1.2dvh,10px)] flex items-center gap-[clamp(6px,2vw,10px)]">
@@ -2533,12 +3022,18 @@ export default function App() {
                       chargedElements={chargedElements}
                       onChargedElementsChange={setChargedElements}
                       onFusionChestBurst={handleFusionChestBurst}
-                      onGridChange={setGrid}
+                      onGridChange={(nextGrid) => {
+                        gridRef.current = nextGrid;
+                        setGrid(nextGrid);
+                      }}
                       onCratesChange={(nextCrates) => {
                         cratesRef.current = nextCrates;
                         setCrates(nextCrates);
                       }}
-                      onStonesChange={setStones}
+                      onStonesChange={(nextStones) => {
+                        stonesRef.current = nextStones;
+                        setStones(nextStones);
+                      }}
                       onFrostChange={(nextFrost) => {
                         frostGridRef.current = nextFrost;
                         setFrostGrid(nextFrost);
@@ -3381,10 +3876,21 @@ export default function App() {
             runScore={levelScore}
             bestScore={progress.endlessBestScore}
             isNewRecord={endlessIsNewRecord}
+            isNewPhaseRecord={endlessIsNewPhaseRecord}
+            isNewComboRecord={endlessIsNewComboRecord}
             runBestCombo={endlessRunBestCombo}
             allTimeBestCombo={progress.endlessBestCombo}
             runCount={progress.endlessRunCount}
-            tierLabel={t[endlessTier.labelKey]}
+            tierLabel={t[endlessPhaseInfo.labelKey]}
+            runPhase={endlessPhaseInfo.phase}
+            highestPhase={progress.endlessStats?.highestPhase ?? endlessPhaseInfo.phase}
+            runObstaclesCleared={endlessRunObstacles}
+            runChallengesCompleted={endlessRunChallenges}
+            runSpecialsCreated={endlessRunSpecials}
+            runSpecialCombos={endlessRunSpecialCombos}
+            runMoves={endlessRunMoves}
+            longestRunMoves={progress.endlessStats?.longestRunMoves ?? endlessRunMoves}
+            earnedBadgeLabels={endlessEarnedBadgeLabels}
             onPlayAgain={() => launchEndlessRun()}
             onContinue={() => setActiveModal({ type: 'none' })}
             onGoMenu={() => {

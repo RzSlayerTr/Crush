@@ -99,6 +99,8 @@ export interface WaveStatsDelta {
   chainsBroken?: number;
   cratesOpened?: number;
   specialsCreated?: number;
+  tilesCleared?: number;
+  comboDepth?: number;
   colorCounts?: Partial<Record<GemColor, number>>;
 }
 
@@ -606,6 +608,15 @@ export function PuzzleBoard({
           openedCount++;
           gameAudio.playCrateOpen();
           spawnParticlesForCells(new Set([cellKey(crate.row, crate.col)]), '#E8B84E');
+          if (gameMode === 'endless') {
+            spawnFloatingText(
+              { row: crate.row, col: crate.col },
+              `${t.endlessCrateBonusToast} +350`,
+              '#8F5718',
+              true
+            );
+            return { ...crate, hp: 0, opened: true };
+          }
           if (rect) {
             const cw = rect.width / level.cols;
             const ch = rect.height / level.rows;
@@ -670,6 +681,7 @@ export function PuzzleBoard({
       };
     },
     [
+      gameMode,
       lang,
       level.cols,
       level.rows,
@@ -1041,6 +1053,8 @@ export function PuzzleBoard({
           chainsBroken: haz.chainsBrokenCount,
           cratesOpened: haz.openedCount,
           specialsCreated: spawns.length,
+          tilesCleared: clearedKeys.size,
+          comboDepth,
           colorCounts,
         });
 
@@ -1080,9 +1094,14 @@ export function PuzzleBoard({
 
       const finalBlocked = buildBlockedSet(holeSet, workingStones);
 
-      // Botanical Ivy spreads to 1 adjacent playable cell if untouched this turn
+      // Botanical Ivy spreads gently to 1 adjacent playable cell if untouched this turn
+      // (Endless Mode spreads only every 2nd untouched turn and obeys a tight 5-cell cap.)
+      const allowEndlessIvySpread =
+        gameMode === 'endless' &&
+        turnsUsedRef.current % 2 === 0 &&
+        countIvyCells(workingIvy) < 5;
       if (
-        usesMoveLimit &&
+        (usesMoveLimit || allowEndlessIvySpread) &&
         matchedThisTurn &&
         clearedIvyThisTurn === 0 &&
         countIvyCells(workingIvy) > 0
@@ -1288,6 +1307,7 @@ export function PuzzleBoard({
           stonesCleared: haz.stonesClearedCount,
           chainsBroken: haz.chainsBrokenCount,
           cratesOpened: haz.openedCount,
+          tilesCleared: expanded.clearedKeys.size,
           colorCounts,
         });
 
@@ -1609,6 +1629,7 @@ export function PuzzleBoard({
             stonesCleared: haz.stonesClearedCount,
             chainsBroken: haz.chainsBrokenCount,
             cratesOpened: haz.openedCount,
+            tilesCleared: specialBlast.clearedKeys.size,
             colorCounts,
           });
 

@@ -1487,10 +1487,21 @@ interface EndlessSummaryModalProps {
   runScore: number;
   bestScore: number;
   isNewRecord: boolean;
+  isNewPhaseRecord?: boolean;
+  isNewComboRecord?: boolean;
   runBestCombo: number;
   allTimeBestCombo: number;
   runCount: number;
   tierLabel: string;
+  runPhase?: number;
+  highestPhase?: number;
+  runObstaclesCleared?: number;
+  runChallengesCompleted?: number;
+  runSpecialsCreated?: number;
+  runSpecialCombos?: number;
+  runMoves?: number;
+  longestRunMoves?: number;
+  earnedBadgeLabels?: string[];
   onPlayAgain: () => void;
   onGoMenu: () => void;
   onContinue?: () => void;
@@ -1501,47 +1512,76 @@ export function EndlessSummaryModal({
   runScore,
   bestScore,
   isNewRecord,
+  isNewPhaseRecord = false,
+  isNewComboRecord = false,
   runBestCombo,
   allTimeBestCombo,
   runCount,
   tierLabel,
+  runPhase = 1,
+  highestPhase = 1,
+  runObstaclesCleared = 0,
+  runChallengesCompleted = 0,
+  runSpecialsCreated = 0,
+  runSpecialCombos = 0,
+  runMoves = 0,
+  longestRunMoves = 0,
+  earnedBadgeLabels = [],
   onPlayAgain,
   onGoMenu,
   onContinue,
 }: EndlessSummaryModalProps) {
   const t = getT(lang);
   const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
+  const anyNewRecord = isNewRecord || isNewPhaseRecord || isNewComboRecord;
+  const ptsToRecord = Math.max(0, bestScore - runScore);
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#2E2219]/60 safe-modal-pad overflow-y-auto anim-backdrop-in">
-      {isNewRecord && <ConfettiOverlay />}
+      {anyNewRecord && <ConfettiOverlay />}
       <div
         role="dialog"
         data-testid="endless-summary-modal"
         aria-label={t.endlessSummaryTitle}
-        className="relative z-10 w-full max-w-[344px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 sm:p-6 text-center casa-panel anim-modal-pop"
+        className="relative z-10 w-full max-w-[356px] max-h-full overflow-y-auto rounded-[28px] bg-[#FFFDF8] p-5 text-center casa-panel anim-modal-pop"
       >
-        <div className="mx-auto mb-3 w-14 h-14 rounded-2xl bg-gradient-to-b from-[#6FA88B] to-[#3D7A5C] border-[2px] border-[#264E3B] text-white flex items-center justify-center shadow-[0_4px_0_#1E4030]">
+        <div className="mx-auto mb-2.5 w-13 h-13 rounded-2xl bg-gradient-to-b from-[#6FA88B] to-[#3D7A5C] border-[2px] border-[#264E3B] text-white flex items-center justify-center shadow-[0_4px_0_#1E4030]">
           <InfinityIcon className="w-7 h-7 stroke-[2.5]" />
         </div>
 
-        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26]">
+        <h2 className="font-display text-2xl font-extrabold text-[#3A2F26] leading-tight">
           {t.endlessSummaryTitle}
         </h2>
-        <p className="text-xs font-bold text-[#4C7A63] mt-0.5">{tierLabel}</p>
+        <p className="text-xs font-bold text-[#4C7A63] mt-0.5">
+          {formatStr(t.endlessPhaseLabel, { n: runPhase })} · {tierLabel}
+        </p>
 
-        {isNewRecord && (
-          <div
-            data-testid="endless-new-record-badge"
-            className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-b from-[#FFE89F] to-[#F2BC45] border-[1.8px] border-[#8F5A12] text-[#4E2C04] font-display text-xs font-black shadow-[0_2px_0_#7A4B0C]"
-          >
-            <Trophy className="w-3.5 h-3.5 fill-[#FFF6C2] text-[#7A4B0C]" />
-            {t.endlessNewRecord}
+        {anyNewRecord && (
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+            {isNewRecord && (
+              <span
+                data-testid="endless-new-record-badge"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE89F] to-[#F2BC45] border-[1.6px] border-[#8F5A12] text-[#4E2C04] font-display text-[10.5px] font-black shadow-[0_1.5px_0_#7A4B0C]"
+              >
+                <Trophy className="w-3 h-3 fill-[#FFF6C2] text-[#7A4B0C]" />
+                {t.endlessNewRecord}
+              </span>
+            )}
+            {isNewPhaseRecord && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCEFE3] border border-[#3D7A5C] text-[#1F4A35] font-display text-[10px] font-black">
+                {t.endlessNewPhaseRecord}
+              </span>
+            )}
+            {isNewComboRecord && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FCE6CE] border border-[#C26E24] text-[#6E3608] font-display text-[10px] font-black">
+                {t.endlessNewComboRecord}
+              </span>
+            )}
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 my-4">
-          <div className="rounded-2xl bg-[#F5EFE4] border-[1.8px] border-[#DED1BE] px-3 py-2.5">
+        <div className="grid grid-cols-2 gap-2 mt-3.5 mb-2.5">
+          <div className="rounded-2xl bg-[#F5EFE4] border-[1.8px] border-[#DED1BE] px-3 py-2">
             <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
               {t.score}
             </div>
@@ -1552,7 +1592,7 @@ export function EndlessSummaryModal({
               {runScore.toLocaleString(locale)}
             </div>
           </div>
-          <div className="rounded-2xl bg-[#FCF2DC] border-[1.8px] border-[#D99F42] px-3 py-2.5">
+          <div className="rounded-2xl bg-[#FCF2DC] border-[1.8px] border-[#D99F42] px-3 py-2">
             <div className="text-[10px] uppercase tracking-wider text-[#8C5B18] font-extrabold">
               {t.endlessBest}
             </div>
@@ -1563,37 +1603,110 @@ export function EndlessSummaryModal({
               {bestScore.toLocaleString(locale)}
             </div>
           </div>
-          <div className="rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE] px-3 py-2">
-            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+        </div>
+
+        {(isNewRecord || bestScore > 0) && (
+          <p className="text-[10.5px] font-bold text-[#6E5641] mb-2.5 tabular-nums">
+            {isNewRecord
+              ? t.endlessRecordVsBest
+              : formatStr(t.endlessPointsToRecord, { n: ptsToRecord.toLocaleString(locale) })}
+          </p>
+        )}
+
+        <div className="grid grid-cols-3 gap-1.5 mb-3">
+          <div className="rounded-xl bg-[#F5EFE4] border border-[#DED1BE] px-2 py-1.5">
+            <div className="text-[9px] uppercase tracking-wide text-[#7A6756] font-extrabold truncate">
+              {t.endlessHighestPhase}
+            </div>
+            <div className="font-display text-sm font-black text-[#3D7A55] tabular-nums">
+              {Math.max(runPhase, highestPhase)}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#F5EFE4] border border-[#DED1BE] px-2 py-1.5">
+            <div className="text-[9px] uppercase tracking-wide text-[#7A6756] font-extrabold truncate">
               {t.endlessBestCombo}
             </div>
-            <div className="font-display text-base font-extrabold text-[#3D7A55] tabular-nums">
-              {Math.max(runBestCombo, allTimeBestCombo)}×
-              {runBestCombo > 0 && runBestCombo < allTimeBestCombo ? (
-                <span className="text-[10px] font-bold text-[#7A6756] ml-1">
-                  ({runBestCombo}×)
+            <div className="font-display text-sm font-black text-[#9E5410] tabular-nums">
+              {runBestCombo}×
+              {allTimeBestCombo > runBestCombo ? (
+                <span className="text-[9px] font-bold text-[#7A6756] ml-0.5">
+                  /{allTimeBestCombo}×
                 </span>
               ) : null}
             </div>
           </div>
-          <div className="rounded-2xl bg-[#F5EFE4] border-[1.5px] border-[#DED1BE] px-3 py-2">
-            <div className="text-[10px] uppercase tracking-wider text-[#7A6756] font-extrabold">
+          <div className="rounded-xl bg-[#F5EFE4] border border-[#DED1BE] px-2 py-1.5">
+            <div className="text-[9px] uppercase tracking-wide text-[#7A6756] font-extrabold truncate">
+              {t.endlessChallengesDone}
+            </div>
+            <div className="font-display text-sm font-black text-[#4B6B8A] tabular-nums">
+              {runChallengesCompleted}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#F5EFE4] border border-[#DED1BE] px-2 py-1.5">
+            <div className="text-[9px] uppercase tracking-wide text-[#7A6756] font-extrabold truncate">
+              {t.endlessObstaclesCleared}
+            </div>
+            <div className="font-display text-sm font-black text-[#594638] tabular-nums">
+              {runObstaclesCleared}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#F5EFE4] border border-[#DED1BE] px-2 py-1.5">
+            <div className="text-[9px] uppercase tracking-wide text-[#7A6756] font-extrabold truncate">
+              {t.endlessSpecialsCreated}
+            </div>
+            <div className="font-display text-sm font-black text-[#7B4B8A] tabular-nums">
+              {runSpecialsCreated}
+              {runSpecialCombos > 0 ? (
+                <span className="text-[9px] font-bold text-[#7A6756] ml-0.5">
+                  ({runSpecialCombos}×)
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#F5EFE4] border border-[#DED1BE] px-2 py-1.5">
+            <div className="text-[9px] uppercase tracking-wide text-[#7A6756] font-extrabold truncate">
               {t.endlessRuns}
             </div>
-            <div className="font-display text-base font-extrabold text-[#594638] tabular-nums">
+            <div className="font-display text-sm font-black text-[#594638] tabular-nums">
               {runCount}
             </div>
           </div>
         </div>
 
-        <p className="text-[11px] font-semibold text-[#75614F] mb-3.5">{t.endlessNoFurniture}</p>
+        {(runMoves > 0 || longestRunMoves > 0) && (
+          <div className="mb-2.5 text-[10.5px] font-bold text-[#6E5641] tabular-nums">
+            {runMoves} {t.endlessMovesUnit} · {t.endlessLongestRun}:{' '}
+            {Math.max(runMoves, longestRunMoves)} {t.endlessMovesUnit}
+          </div>
+        )}
+
+        {earnedBadgeLabels.length > 0 && (
+          <div className="mb-3 rounded-xl bg-[#FBF4E5] border border-[#E2CDA6] px-2.5 py-2">
+            <div className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#8C5B18] mb-1">
+              {t.endlessBadgesLabel}
+            </div>
+            <div className="flex flex-wrap justify-center gap-1">
+              {earnedBadgeLabels.map((label) => (
+                <span
+                  key={label}
+                  className="px-2 py-0.5 rounded-full bg-[#FFFDF8] border border-[#D4B47A] text-[10px] font-bold text-[#5A3D17]"
+                >
+                  ★ {label}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <p className="text-[10.5px] font-semibold text-[#75614F] mb-3">{t.endlessNoFurniture}</p>
 
         <div className="flex flex-col gap-2">
           <button
             type="button"
             data-testid="endless-play-again-btn"
             onClick={onPlayAgain}
-            className="w-full h-12 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
+            className="w-full h-11 px-4 rounded-[18px] text-[#FFFDF8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer casa-btn-sage"
           >
             <RotateCcw className="w-4 h-4" />
             {t.endlessPlayAgain}

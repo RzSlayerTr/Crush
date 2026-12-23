@@ -5,6 +5,7 @@ import { calculateStars } from './matchEngine';
 import { FLOOR_FINISHES, WALL_FINISHES } from './surfaces';
 import {
   DailyChallengeState,
+  EndlessStats,
   GameMode,
   LifetimeStats,
   ModeProgressState,
@@ -130,6 +131,17 @@ export function createDefaultLifetimeStats(): LifetimeStats {
   };
 }
 
+export function createDefaultEndlessStats(): EndlessStats {
+  return {
+    highestPhase: 1,
+    totalObstaclesCleared: 0,
+    totalChallengesCompleted: 0,
+    totalSpecialsCreated: 0,
+    totalSpecialCombos: 0,
+    longestRunMoves: 0,
+  };
+}
+
 export function createDefaultProgress(): PersistedProgress {
   return {
     version: CURRENT_SCHEMA_VERSION,
@@ -154,6 +166,7 @@ export function createDefaultProgress(): PersistedProgress {
     endlessBestScore: 0,
     endlessRunCount: 0,
     endlessBestCombo: 0,
+    endlessStats: createDefaultEndlessStats(),
     dailyChallenge: createDefaultDailyChallenge(),
     weeklyChallenge: createDefaultWeeklyChallenge(),
     loginCalendar: createDefaultLoginCalendar(),
@@ -233,6 +246,60 @@ export function updateEndlessRecord(
     ...progress,
     endlessBestScore: nextBestScore,
     endlessBestCombo: nextBestCombo,
+  };
+}
+
+/**
+ * Safely accumulates Endless Mode 3.0 lifetime stats and monotonically raises
+ * personal records (highestPhase, longestRunMoves). Returns same ref if unchanged.
+ */
+export function updateEndlessStats(
+  progress: PersistedProgress,
+  patch: {
+    phase?: number;
+    obstaclesClearedDelta?: number;
+    challengesCompletedDelta?: number;
+    specialsCreatedDelta?: number;
+    specialCombosDelta?: number;
+    runMoves?: number;
+  }
+): PersistedProgress {
+  const prev = progress.endlessStats ?? createDefaultEndlessStats();
+  const safePhase =
+    typeof patch.phase === 'number' && Number.isFinite(patch.phase)
+      ? Math.max(1, Math.round(patch.phase))
+      : 1;
+  const safeMoves =
+    typeof patch.runMoves === 'number' && Number.isFinite(patch.runMoves)
+      ? Math.max(0, Math.round(patch.runMoves))
+      : 0;
+  const addPos = (v: number | undefined) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+
+  const next: EndlessStats = {
+    highestPhase: Math.max(prev.highestPhase, safePhase),
+    totalObstaclesCleared: prev.totalObstaclesCleared + addPos(patch.obstaclesClearedDelta),
+    totalChallengesCompleted:
+      prev.totalChallengesCompleted + addPos(patch.challengesCompletedDelta),
+    totalSpecialsCreated: prev.totalSpecialsCreated + addPos(patch.specialsCreatedDelta),
+    totalSpecialCombos: prev.totalSpecialCombos + addPos(patch.specialCombosDelta),
+    longestRunMoves: Math.max(prev.longestRunMoves, safeMoves),
+  };
+
+  if (
+    next.highestPhase === prev.highestPhase &&
+    next.totalObstaclesCleared === prev.totalObstaclesCleared &&
+    next.totalChallengesCompleted === prev.totalChallengesCompleted &&
+    next.totalSpecialsCreated === prev.totalSpecialsCreated &&
+    next.totalSpecialCombos === prev.totalSpecialCombos &&
+    next.longestRunMoves === prev.longestRunMoves
+  ) {
+    return progress;
+  }
+
+  return {
+    ...progress,
+    endlessStats: next,
   };
 }
 
@@ -830,6 +897,21 @@ export function migrateProgress(raw: unknown): PersistedProgress {
       typeof parsed.endlessBestCombo === 'number' && Number.isFinite(parsed.endlessBestCombo)
         ? Math.max(0, Math.round(parsed.endlessBestCombo))
         : 0,
+    endlessStats: (() => {
+      const rawStats = (parsed as { endlessStats?: unknown }).endlessStats;
+      if (!rawStats || typeof rawStats !== 'object') return createDefaultEndlessStats();
+      const s = rawStats as Partial<EndlessStats>;
+      const num = (v: unknown, min = 0) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.round(v)) : min;
+      return {
+        highestPhase: num(s.highestPhase, 1),
+        totalObstaclesCleared: num(s.totalObstaclesCleared, 0),
+        totalChallengesCompleted: num(s.totalChallengesCompleted, 0),
+        totalSpecialsCreated: num(s.totalSpecialsCreated, 0),
+        totalSpecialCombos: num(s.totalSpecialCombos, 0),
+        longestRunMoves: num(s.longestRunMoves, 0),
+      };
+    })(),
     dailyChallenge: (() => {
       const rawDaily = parsed.dailyChallenge;
       if (!rawDaily || typeof rawDaily !== 'object') return createDefaultDailyChallenge();

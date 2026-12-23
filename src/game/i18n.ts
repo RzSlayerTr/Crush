@@ -155,6 +155,44 @@ export interface Translations {
   endlessTier3: string;
   endlessTier4: string;
   endlessTier5: string;
+  endlessPhaseLabel: string;
+  endlessPhaseUpToast: string;
+  endlessNewObstacleToast: string;
+  endlessChallengeTitle: string;
+  endlessChallengeDoneToast: string;
+  endlessChallengeSkipLabel: string;
+  endlessChalClearTiles: string;
+  endlessChalCreateSpecials: string;
+  endlessChalTriggerCombo: string;
+  endlessChalSpecialCombo: string;
+  endlessChalScoreBurst: string;
+  endlessChalClearObstacles: string;
+  endlessChalClearObstacleMix: string;
+  endlessObsFrost: string;
+  endlessObsCrate: string;
+  endlessObsChain: string;
+  endlessObsStone: string;
+  endlessObsIvy: string;
+  endlessObsConveyor: string;
+  endlessCrateBonusToast: string;
+  endlessHighestPhase: string;
+  endlessObstaclesCleared: string;
+  endlessChallengesDone: string;
+  endlessSpecialsCreated: string;
+  endlessSpecialCombosLabel: string;
+  endlessLongestRun: string;
+  endlessMovesUnit: string;
+  endlessNewPhaseRecord: string;
+  endlessNewComboRecord: string;
+  endlessBadgesLabel: string;
+  endlessBadgePhase3: string;
+  endlessBadgePhase5: string;
+  endlessBadgeBeyond: string;
+  endlessBadgeHunter: string;
+  endlessBadgeChallenger: string;
+  endlessBadgeCombo: string;
+  endlessRecordVsBest: string;
+  endlessPointsToRecord: string;
   frostLabel: string;
   deliveryLabel: string;
   bombLabel: string;
@@ -410,6 +448,44 @@ const EN: Translations = {
   endlessTier3: 'Golden Rhythm',
   endlessTier4: 'Master Calm',
   endlessTier5: 'Studio Legend',
+  endlessPhaseLabel: 'Phase {n}',
+  endlessPhaseUpToast: 'Phase {n} · {name}!',
+  endlessNewObstacleToast: 'New obstacle: {name}',
+  endlessChallengeTitle: 'Challenge',
+  endlessChallengeDoneToast: 'Challenge Complete! +{pts}',
+  endlessChallengeSkipLabel: 'New challenge',
+  endlessChalClearTiles: 'Clear {n} tiles',
+  endlessChalCreateSpecials: 'Create {n} specials',
+  endlessChalTriggerCombo: 'Trigger {n} combos',
+  endlessChalSpecialCombo: 'Combine specials {n}×',
+  endlessChalScoreBurst: 'Earn {n} pts',
+  endlessChalClearObstacles: 'Clear {n} obstacles',
+  endlessChalClearObstacleMix: 'Clear {n} obstacle types',
+  endlessObsFrost: 'Glaze Ice',
+  endlessObsCrate: 'Bonus Crate',
+  endlessObsChain: 'Chain Lock',
+  endlessObsStone: 'Stone',
+  endlessObsIvy: 'Ivy Vine',
+  endlessObsConveyor: 'Conveyor Belt',
+  endlessCrateBonusToast: 'Bonus Crate!',
+  endlessHighestPhase: 'Top Phase',
+  endlessObstaclesCleared: 'Obstacles',
+  endlessChallengesDone: 'Challenges',
+  endlessSpecialsCreated: 'Specials',
+  endlessSpecialCombosLabel: 'Combos (2×)',
+  endlessLongestRun: 'Longest Run',
+  endlessMovesUnit: 'moves',
+  endlessNewPhaseRecord: 'New Phase Record!',
+  endlessNewComboRecord: 'New Combo Record!',
+  endlessBadgesLabel: 'Badges',
+  endlessBadgePhase3: 'Phase 3',
+  endlessBadgePhase5: 'Phase 5',
+  endlessBadgeBeyond: 'Beyond V',
+  endlessBadgeHunter: '50 Cleared',
+  endlessBadgeChallenger: '10 Goals',
+  endlessBadgeCombo: '6× Combo',
+  endlessRecordVsBest: 'Personal best beaten!',
+  endlessPointsToRecord: '{n} pts to record',
   frostLabel: 'Glaze Ice',
   deliveryLabel: 'Blueprints',
   bombLabel: '3×3 Bomb',
@@ -680,6 +756,44 @@ const TR: Translations = {
   endlessTier3: 'Altın Ritim',
   endlessTier4: 'Usta Denge',
   endlessTier5: 'Stüdyo Efsanesi',
+  endlessPhaseLabel: 'Aşama {n}',
+  endlessPhaseUpToast: 'Aşama {n} · {name}!',
+  endlessNewObstacleToast: 'Yeni engel: {name}',
+  endlessChallengeTitle: 'Görev',
+  endlessChallengeDoneToast: 'Görev Tamam! +{pts}',
+  endlessChallengeSkipLabel: 'Yeni görev',
+  endlessChalClearTiles: '{n} taş temizle',
+  endlessChalCreateSpecials: '{n} özel taş üret',
+  endlessChalTriggerCombo: '{n} kombo yap',
+  endlessChalSpecialCombo: '{n} özel taş birleştir',
+  endlessChalScoreBurst: '{n} puan topla',
+  endlessChalClearObstacles: '{n} engel temizle',
+  endlessChalClearObstacleMix: '{n} farklı engel temizle',
+  endlessObsFrost: 'Seramik Buz',
+  endlessObsCrate: 'Bonus Sandık',
+  endlessObsChain: 'Zincir Kilidi',
+  endlessObsStone: 'Taş Blok',
+  endlessObsIvy: 'Sarmaşık',
+  endlessObsConveyor: 'Kayar Bant',
+  endlessCrateBonusToast: 'Bonus Sandık!',
+  endlessHighestPhase: 'Rekor Aşama',
+  endlessObstaclesCleared: 'Engeller',
+  endlessChallengesDone: 'Görevler',
+  endlessSpecialsCreated: 'Özel Taşlar',
+  endlessSpecialCombosLabel: 'Özel Birleşim',
+  endlessLongestRun: 'En Uzun Tur',
+  endlessMovesUnit: 'hamle',
+  endlessNewPhaseRecord: 'Yeni Aşama Rekoru!',
+  endlessNewComboRecord: 'Yeni Kombo Rekoru!',
+  endlessBadgesLabel: 'Rozetler',
+  endlessBadgePhase3: 'Aşama 3',
+  endlessBadgePhase5: 'Aşama 5',
+  endlessBadgeBeyond: '5+ Usta',
+  endlessBadgeHunter: '50 Engel',
+  endlessBadgeChallenger: '10 Görev',
+  endlessBadgeCombo: '6× Kombo',
+  endlessRecordVsBest: 'Kişisel rekor geçildi!',
+  endlessPointsToRecord: 'Rekora {n} puan kaldı',
   frostLabel: 'Seramik Buz',
   deliveryLabel: 'Plan Rulosu',
   bombLabel: '3×3 Bomba',
