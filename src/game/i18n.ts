@@ -8,6 +8,14 @@ export interface Translations {
   mapNav: string;
   homeMenu: string;
   myHome: string;
+  freeDesignBtn: string;
+  freeDesignTitle: string;
+  freeDesignBack: string;
+  freeDesignUnsupportedNote: string;
+  freeDesignUnsavedTitle: string;
+  freeDesignUnsavedKeep: string;
+  freeDesignUnsavedDiscard: string;
+  freeDesignDismissNotice: string;
   shop: string;
   settings: string;
   puzzle: string;
@@ -566,6 +574,14 @@ const EN: Translations = {
   surfaceUnlockedToast: 'New finish unlocked: {name}',
   styleMasteryBadge: 'Styled!',
   objectiveDoneToast: 'Goal Complete!',
+  freeDesignBtn: 'Free Design',
+  freeDesignTitle: 'Free Home Design',
+  freeDesignBack: 'My Home',
+  freeDesignUnsupportedNote: '{n} other rooms not yet supported',
+  freeDesignUnsavedTitle: 'Unsaved placement changes will be lost.',
+  freeDesignUnsavedKeep: 'Keep Editing',
+  freeDesignUnsavedDiscard: 'Discard & Leave',
+  freeDesignDismissNotice: 'Dismiss',
   archetypes: {
     tutorial: 'Guide',
     score_rush: 'Score Rush',
@@ -609,6 +625,14 @@ const TR: Translations = {
   mapNav: 'Harita',
   homeMenu: 'Ana Menü',
   myHome: 'Evim',
+  freeDesignBtn: 'Serbest Tasarım',
+  freeDesignTitle: 'Serbest Ev Tasarımı',
+  freeDesignBack: 'Evim',
+  freeDesignUnsupportedNote: '{n} diğer oda henüz desteklenmiyor',
+  freeDesignUnsavedTitle: 'Kaydedilmemiş yerleşim değişiklikleri kaybolacak.',
+  freeDesignUnsavedKeep: 'Düzenlemeye Dön',
+  freeDesignUnsavedDiscard: 'Vazgeç ve Çık',
+  freeDesignDismissNotice: 'Kapat',
   shop: 'Dükkan',
   settings: 'Ayarlar',
   puzzle: 'Oyna',

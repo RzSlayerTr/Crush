@@ -9,6 +9,7 @@ import {
   Hammer,
   Home,
   Infinity as InfinityIcon,
+  LayoutGrid,
   Leaf,
   Link2,
   Lock,
@@ -125,6 +126,24 @@ import {
   getEndlessPhaseInfo,
 } from './game/endlessMode';
 import {
+  createDefaultLayoutForMappedRoom,
+  getLockedSupportedFreeRoomInfos,
+  getSupportedFreeRoomMappings,
+  getUnsupportedFreeRoomInfos,
+  resolveInitialFreeRoomId,
+  toEditorRoomPresets,
+  type FreeRoomMappingEntry,
+} from './game/freePlacementIntegration';
+import {
+  buildFreeDesignUnlockNotification,
+  detectProgressionUnlockTransition,
+} from './game/freePlacementNotifications';
+import { createEmptyEditorRoom } from './game/freePlacementEditor';
+import {
+  deriveUnlockedKenneyAssets,
+  type NewlyUnlockedFurnitureItem,
+} from './game/freePlacementUnlocks';
+import {
   ActiveSessionMode,
   AppScreen,
   BoosterInventory,
@@ -186,6 +205,9 @@ const StyleDrawer = lazy(() =>
 const SurfaceDrawer = lazy(() =>
   import('./components/SurfaceDrawer').then((m) => ({ default: m.SurfaceDrawer }))
 );
+const FreeRoomEditor = lazy(() =>
+  import('./components/FreeRoomEditor').then((m) => ({ default: m.FreeRoomEditor }))
+);
 
 interface FlyingBlueprint {
   id: number;
@@ -236,6 +258,7 @@ export default function App() {
 
   const [screen, setScreen] = useState<AppScreen>(shouldAutostart ? 'playing' : 'title');
   const [viewMode, setViewMode] = useState<ViewMode>('puzzle');
+  const [freeDesignInitialRoomId, setFreeDesignInitialRoomId] = useState<string>('free_h1_living');
   const [activeLevelIdx, setActiveLevelIdx] = useState<number>(() =>
     Math.max(0, getModeProgress(initialProgress, initialProgress.preferredMode).currentLevel - 1)
   );
@@ -477,10 +500,29 @@ export default function App() {
   const [recentlyPlacedId, setRecentlyPlacedId] = useState<string | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>({ type: 'none' });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingUnlockNotice, setPendingUnlockNotice] = useState<{
+    id: string;
+    newlyUnlockedFurniture: NewlyUnlockedFurnitureItem[];
+    newlyUnlockedRooms: FreeRoomMappingEntry[];
+  } | null>(null);
   const [flyingTokens, setFlyingTokens] = useState<FlyingBlueprint[]>([]);
 
   const homeBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const unlockNoticeShowTimerRef = useRef<number | null>(null);
+  const unlockNoticeDismissTimerRef = useRef<number | null>(null);
+  const unlockNoticeCounterRef = useRef<number>(1);
+  const prevProgressForUnlockRef = useRef<PersistedProgress | null>(null);
+  const notifiedFurnitureIdsRef = useRef<Set<string>>(
+    new Set(deriveUnlockedKenneyAssets(initialProgress).unlockedIds)
+  );
+  const notifiedFreeRoomIdsRef = useRef<Set<string>>(
+    new Set(
+      getSupportedFreeRoomMappings(initialProgress.placedStyles)
+        .map((m) => m.freeRoomId)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
   const timeBannerTimerRef = useRef<number | null>(null);
   const lastAudioVolumesRef = useRef<{ music: number; sfx: number }>({
     music: progress.musicVolume > 0 ? progress.musicVolume : 100,
@@ -539,6 +581,12 @@ export default function App() {
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (unlockNoticeShowTimerRef.current !== null) {
+        window.clearTimeout(unlockNoticeShowTimerRef.current);
+      }
+      if (unlockNoticeDismissTimerRef.current !== null) {
+        window.clearTimeout(unlockNoticeDismissTimerRef.current);
+      }
       if (timeBannerTimerRef.current !== null) window.clearTimeout(timeBannerTimerRef.current);
       if (tutorialSuccessTimerRef.current !== null) window.clearTimeout(tutorialSuccessTimerRef.current);
       for (const id of timers) window.clearTimeout(id);
@@ -624,6 +672,81 @@ export default function App() {
       timers.delete(timerId);
     };
   }, [progress, lang, showToast, t.extraMoves, t.hammer, t.paintbrush, t.shuffle, t.tokens]);
+
+  const dismissUnlockNotice = useCallback(() => {
+    if (unlockNoticeShowTimerRef.current !== null) {
+      window.clearTimeout(unlockNoticeShowTimerRef.current);
+      unlockNoticeShowTimerRef.current = null;
+    }
+    if (unlockNoticeDismissTimerRef.current !== null) {
+      window.clearTimeout(unlockNoticeDismissTimerRef.current);
+      unlockNoticeDismissTimerRef.current = null;
+    }
+    setPendingUnlockNotice(null);
+  }, []);
+
+  // Detect genuine progression unlocks for Free Design furniture and rooms.
+  // Skips initial hydration (`prev === null`) and deduplicates against seen IDs.
+  useEffect(() => {
+    const prev = prevProgressForUnlockRef.current;
+    prevProgressForUnlockRef.current = progress;
+    if (!prev) return;
+
+    const transition = detectProgressionUnlockTransition(
+      prev,
+      progress,
+      notifiedFurnitureIdsRef.current,
+      notifiedFreeRoomIdsRef.current
+    );
+    if (!transition.hasNewUnlocks) return;
+
+    for (const item of transition.newlyUnlockedFurniture) {
+      notifiedFurnitureIdsRef.current.add(item.assetId);
+    }
+    for (const room of transition.newlyUnlockedRooms) {
+      if (room.freeRoomId) notifiedFreeRoomIdsRef.current.add(room.freeRoomId);
+    }
+
+    const nextId = `fd-unlock-${unlockNoticeCounterRef.current++}`;
+    if (unlockNoticeShowTimerRef.current !== null) {
+      window.clearTimeout(unlockNoticeShowTimerRef.current);
+    }
+    unlockNoticeShowTimerRef.current = window.setTimeout(() => {
+      unlockNoticeShowTimerRef.current = null;
+      setPendingUnlockNotice((current) => {
+        if (!current) {
+          return {
+            id: nextId,
+            newlyUnlockedFurniture: transition.newlyUnlockedFurniture,
+            newlyUnlockedRooms: transition.newlyUnlockedRooms,
+          };
+        }
+        const mergedFurnMap = new Map<string, NewlyUnlockedFurnitureItem>();
+        for (const f of current.newlyUnlockedFurniture) mergedFurnMap.set(f.assetId, f);
+        for (const f of transition.newlyUnlockedFurniture) mergedFurnMap.set(f.assetId, f);
+        const mergedRoomMap = new Map<string, FreeRoomMappingEntry>();
+        for (const r of current.newlyUnlockedRooms) {
+          if (r.freeRoomId) mergedRoomMap.set(r.freeRoomId, r);
+        }
+        for (const r of transition.newlyUnlockedRooms) {
+          if (r.freeRoomId) mergedRoomMap.set(r.freeRoomId, r);
+        }
+        return {
+          id: nextId,
+          newlyUnlockedFurniture: Array.from(mergedFurnMap.values()),
+          newlyUnlockedRooms: Array.from(mergedRoomMap.values()),
+        };
+      });
+
+      if (unlockNoticeDismissTimerRef.current !== null) {
+        window.clearTimeout(unlockNoticeDismissTimerRef.current);
+      }
+      unlockNoticeDismissTimerRef.current = window.setTimeout(() => {
+        unlockNoticeDismissTimerRef.current = null;
+        setPendingUnlockNotice(null);
+      }, 7200);
+    }, 140);
+  }, [progress]);
 
   const toggleLanguage = useCallback(() => {
     gameAudio.playUiToggle();
@@ -875,6 +998,7 @@ export default function App() {
 
   const handleClaimMilestone = useCallback(
     (milestone: StarMilestoneDef) => {
+      if (progressRef.current.claimedMilestoneIds.includes(milestone.id)) return;
       gameAudio.playMilestoneClaim();
       setProgress((prev) =>
         claimMilestoneReward(
@@ -1255,7 +1379,12 @@ export default function App() {
           activeModal.type === 'beforeAfter'
         ) {
           setActiveModal({ type: 'none' });
-        } else if (screen === 'playing' && activeModal.type === 'none' && outcome === 'playing') {
+        } else if (
+          screen === 'playing' &&
+          viewMode !== 'free_design' &&
+          activeModal.type === 'none' &&
+          outcome === 'playing'
+        ) {
           setActiveModal({ type: 'settings' });
         }
       }
@@ -1264,6 +1393,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     screen,
+    viewMode,
     handleStartFromMenu,
     activeTutorialId,
     dismissTutorial,
@@ -2056,6 +2186,22 @@ export default function App() {
     setEndlessRunSpecials(0);
     setEndlessRunSpecialCombos(0);
     setEndlessRunMoves(0);
+    if (unlockNoticeShowTimerRef.current !== null) {
+      window.clearTimeout(unlockNoticeShowTimerRef.current);
+      unlockNoticeShowTimerRef.current = null;
+    }
+    if (unlockNoticeDismissTimerRef.current !== null) {
+      window.clearTimeout(unlockNoticeDismissTimerRef.current);
+      unlockNoticeDismissTimerRef.current = null;
+    }
+    setPendingUnlockNotice(null);
+    prevProgressForUnlockRef.current = fresh;
+    notifiedFurnitureIdsRef.current = new Set(deriveUnlockedKenneyAssets(fresh).unlockedIds);
+    notifiedFreeRoomIdsRef.current = new Set(
+      getSupportedFreeRoomMappings(fresh.placedStyles)
+        .map((m) => m.freeRoomId)
+        .filter((id): id is string => Boolean(id))
+    );
     setProgress(fresh);
     setActiveHouseIdx(0);
     setActiveRoomId(HOUSES[0].roomIds[0]);
@@ -2345,9 +2491,68 @@ export default function App() {
   const primaryGoalCrate = crates.find((c) => !c.opened) ?? crates[0];
   const primaryGoalFurn = primaryGoalCrate ? getFurnitureById(primaryGoalCrate.furnitureId) : null;
 
+  const freeDesignRooms = useMemo(
+    () => toEditorRoomPresets(lang, progress.placedStyles),
+    [lang, progress.placedStyles]
+  );
+  const freeDesignLockedRooms = useMemo(
+    () => getLockedSupportedFreeRoomInfos(lang, progress.placedStyles),
+    [lang, progress.placedStyles]
+  );
+  const freeDesignUnsupportedRooms = useMemo(
+    () => getUnsupportedFreeRoomInfos(lang),
+    [lang]
+  );
+  const freeDesignUnlockedIds = useMemo(
+    () => deriveUnlockedKenneyAssets(progress).unlockedIds,
+    [progress]
+  );
+  const freeDesignUnlockNotice = useMemo(
+    () =>
+      pendingUnlockNotice
+        ? buildFreeDesignUnlockNotification({
+            id: pendingUnlockNotice.id,
+            newlyUnlockedFurniture: pendingUnlockNotice.newlyUnlockedFurniture,
+            newlyUnlockedRooms: pendingUnlockNotice.newlyUnlockedRooms,
+            lang,
+          })
+        : null,
+    [lang, pendingUnlockNotice]
+  );
+  const freeDesignDefaultFactory = useCallback(
+    (roomId: string) =>
+      createDefaultLayoutForMappedRoom(roomId, Date.now()) ??
+      createEmptyEditorRoom(roomId, 6, 6, Date.now()),
+    []
+  );
+  const handleOpenFreeDesign = useCallback(() => {
+    gameAudio.playUiToggle();
+    setSelectedSlot(null);
+    setSurfaceDrawerOpen(false);
+    setPhotoMode(false);
+    setHammerActive(false);
+    setPaintbrushActive(false);
+    setFreeDesignInitialRoomId(
+      resolveInitialFreeRoomId(activeRoomId, progressRef.current.placedStyles)
+    );
+    setViewMode('free_design');
+  }, [activeRoomId]);
+  const handleExitFreeDesign = useCallback(() => {
+    gameAudio.playUiToggle();
+    setViewMode('home');
+  }, []);
+
+  const isFreeDesignOpen = screen === 'playing' && viewMode === 'free_design';
+
   return (
     <div className="app-shell-viewport flex items-center justify-center bg-gradient-to-br from-[#DED2BF] via-[#ECE3D5] to-[#D9CBB5] sm:p-4">
-      <main className="relative w-full h-full sm:max-w-[440px] sm:h-[min(868px,96dvh)] sm:rounded-[34px] overflow-hidden overflow-x-clip flex flex-col bg-[#F5EDE1] sm:shadow-[0_28px_68px_rgba(58,42,28,0.28),0_0_0_3px_#5A4636]">
+      <main
+        className={`relative w-full h-full overflow-hidden overflow-x-clip flex flex-col bg-[#F5EDE1] transition-[max-width] duration-200 sm:shadow-[0_28px_68px_rgba(58,42,28,0.28),0_0_0_3px_#5A4636] ${
+          isFreeDesignOpen
+            ? 'sm:max-w-[min(1280px,96vw)] sm:h-[min(868px,94dvh)] sm:rounded-[28px]'
+            : 'sm:max-w-[440px] sm:h-[min(868px,96dvh)] sm:rounded-[34px]'
+        }`}
+      >
         {screen === 'title' ? (
           <TitleScreen
             lang={lang}
@@ -3109,6 +3314,29 @@ export default function App() {
                             : t.boardHint}
                   </p>
                 </div>
+              ) : viewMode === 'free_design' ? (
+                <div
+                  key="view-free-design"
+                  className="w-full h-full flex flex-col overflow-hidden anim-view-enter"
+                >
+                  <LazyBoundary
+                    lang={lang}
+                    inline
+                    onClose={handleExitFreeDesign}
+                  >
+                    <FreeRoomEditor
+                      rooms={freeDesignRooms}
+                      initialRoomId={freeDesignInitialRoomId}
+                      defaultLayoutFactory={freeDesignDefaultFactory}
+                      lockedRooms={freeDesignLockedRooms}
+                      unsupportedRooms={freeDesignUnsupportedRooms}
+                      placedStyles={progress.placedStyles}
+                      lang={lang}
+                      unlockedAssetIds={freeDesignUnlockedIds}
+                      onExit={handleExitFreeDesign}
+                    />
+                  </LazyBoundary>
+                </div>
               ) : (
                 <div
                   key="view-home"
@@ -3302,6 +3530,19 @@ export default function App() {
                               );
                             })}
                           </div>
+
+                          {/* Entry point to integrated Free Home Design editor */}
+                          <div className="flex items-center justify-center">
+                            <button
+                              type="button"
+                              data-testid="home-free-design-btn"
+                              onClick={handleOpenFreeDesign}
+                              className="h-8 px-3.5 rounded-full bg-[#EAF4ED] hover:bg-[#DCECE1] border-[1.8px] border-[#5D9470] text-[#24573A] font-display text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs active:translate-y-[1px] transition-all whitespace-nowrap"
+                            >
+                              <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{t.freeDesignBtn}</span>
+                            </button>
+                          </div>
                         </div>
 
                         <div className="flex-1 min-h-0 flex items-center justify-center">
@@ -3395,6 +3636,51 @@ export default function App() {
                 </div>
               )}
 
+              {freeDesignUnlockNotice && screen === 'playing' && (
+                <div
+                  className={`pointer-events-none absolute inset-x-3 z-[60] flex justify-center ${
+                    viewMode === 'free_design'
+                      ? 'bottom-4'
+                      : 'bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))]'
+                  }`}
+                >
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-testid="free-design-unlock-notice"
+                    data-unlock-kind={freeDesignUnlockNotice.kind}
+                    className="pointer-events-auto flex w-full max-w-[400px] items-start gap-2.5 rounded-2xl border-[2px] border-[#3D7A55] bg-[#FFFDF8] px-3.5 py-2.5 text-[#3A2E25] shadow-[0_12px_28px_rgba(42,30,18,0.22)] anim-modal-pop"
+                  >
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#EAF4ED] text-[#2B6441]">
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        data-testid="free-design-unlock-notice-title"
+                        className="font-display text-xs font-extrabold leading-tight text-[#24573A]"
+                      >
+                        {freeDesignUnlockNotice.title}
+                      </p>
+                      <p
+                        data-testid="free-design-unlock-notice-body"
+                        className="mt-0.5 text-[11px] font-semibold leading-snug text-[#5C4634]"
+                      >
+                        {freeDesignUnlockNotice.body}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="free-design-unlock-notice-close"
+                      aria-label={t.freeDesignDismissNotice}
+                      onClick={dismissUnlockNotice}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#75614F] transition hover:bg-[#F3E8D8] hover:text-[#3A2E25] cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {selectedSlot && (
                 <LazyBoundary
                   lang={lang}
@@ -3415,8 +3701,8 @@ export default function App() {
 
             </section>
 
-            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock (hidden in Photo Mode) */}
-            {!(viewMode === 'home' && photoMode) && (
+            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock (hidden in Photo Mode & Free Home Design) */}
+            {!(viewMode === 'home' && photoMode) && viewMode !== 'free_design' && (
             <BottomNavBar
               ariaLabel={t.puzzle}
               items={[

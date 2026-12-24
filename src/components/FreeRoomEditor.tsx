@@ -1,0 +1,1455 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Grid,
+  Lock,
+  Package,
+  RotateCcw,
+  Save,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  KENNEY_CALIBRATION_PRESET,
+  KENNEY_CALIBRATION_TIERS,
+} from '../game/freePlacementCalibration';
+import {
+  createCompactDemoScene,
+  createShowcaseDemoScene,
+} from '../game/freePlacementDemoScene';
+import {
+  DEFAULT_WALL_HEIGHT_TILES,
+  screenToWorldFloor,
+  type FreeIsoViewportConfig,
+} from '../game/freePlacementEngine';
+import {
+  EDITOR_ROOM_PRESETS,
+  canPlaceNewAsset,
+  commitPlacementPreview,
+  computeDragPreview,
+  createEmptyEditorRoom,
+  getAttachedChildren,
+  getOwnershipStats,
+  loadEditorRoom,
+  persistEditorRoom,
+  pickInstanceAtScreenPoint,
+  removeSelectedInstance,
+  resetEditorRoomToDefault,
+  resolvePointerCandidate,
+  rotateSelectedInstance,
+  type ActivePlacementPreview,
+  type EditorRoomPreset,
+  type HitTestableRenderEntry,
+  type SaveStatus,
+} from '../game/freePlacementEditor';
+import {
+  checkFreeRoomAccess,
+  shouldConfirmEditorExit,
+  type LockedFreeRoomInfo,
+  type UnsupportedFreeRoomInfo,
+} from '../game/freePlacementIntegration';
+import type { RoomLayoutState } from '../game/freePlacementTypes';
+import { getFurnitureUnlockEntry } from '../game/freePlacementUnlocks';
+import type { Language } from '../game/types';
+import { getKenneyAssetById } from '../game/kenneyCatalog';
+import { FreeRoomCanvas, type MissingAssetEvent } from './FreeRoomCanvas';
+import { FurnitureInventoryDrawer } from './FurnitureInventoryDrawer';
+import { PlacementActionBar } from './PlacementActionBar';
+
+function getDefaultLayoutForRoom(roomId: string): RoomLayoutState {
+  if (roomId === 'preview_showcase_6x6') return createShowcaseDemoScene();
+  if (roomId === 'preview_compact_5x4') return createCompactDemoScene();
+  return createEmptyEditorRoom(roomId, 6, 6, Date.now());
+}
+
+interface ActiveDragState {
+  mode: 'new' | 'move';
+  assetId: string;
+  pointerId: number;
+  instanceId?: string;
+  startClientX: number;
+  startClientY: number;
+  grabOffsetX: number;
+  grabOffsetZ: number;
+  hasMovedPastThreshold: boolean;
+}
+
+interface FeedbackNotice {
+  kind: 'info' | 'success' | 'warning' | 'error';
+  message: string;
+}
+
+export interface FreeRoomEditorProps {
+  /** Optional header switch slot when embedded inside the isolated preview shell. */
+  modeSwitchSlot?: React.ReactNode;
+  /** Optional custom list of supported rooms (defaults to standalone `EDITOR_ROOM_PRESETS`). */
+  rooms?: readonly EditorRoomPreset[];
+  /** Optional starting room ID when entering from the main application. */
+  initialRoomId?: string;
+  /** Optional factory producing the default layout for a given room ID. */
+  defaultLayoutFactory?: (roomId: string) => RoomLayoutState;
+  /** Optional locked supported rooms shown as disabled options with progression requirements. */
+  lockedRooms?: readonly LockedFreeRoomInfo[];
+  /** Optional unsupported rooms displayed transparently as disabled options in the selector. */
+  unsupportedRooms?: readonly UnsupportedFreeRoomInfo[];
+  /** Optional legacy placed styles used to enforce house progression room locks at every entry point. */
+  placedStyles?: Record<string, number>;
+  /** Optional UI language override for integration chrome (defaults to `'en'`). */
+  lang?: Language;
+  /** Optional progression-derived ownership set (omitted only in standalone preview sandbox). */
+  unlockedAssetIds?: ReadonlySet<string>;
+  /** Optional exit handler displaying a Back button when embedded inside the main app. */
+  onExit?: () => void;
+  /** Optional callback fired after switching rooms successfully. */
+  onRoomChange?: (roomId: string) => void;
+  /** Optional callback notifying parent shell of unsaved or active-placement state. */
+  onDirtyStateChange?: (state: {
+    hasUnsavedChanges: boolean;
+    isPlacingOrDragging: boolean;
+    saveStatus: SaveStatus;
+  }) => void;
+}
+
+type PendingGuardAction =
+  | { kind: 'exit' }
+  | { kind: 'switch'; nextRoomId: string };
+
+export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
+  modeSwitchSlot,
+  rooms,
+  initialRoomId,
+  defaultLayoutFactory,
+  lockedRooms,
+  unsupportedRooms,
+  placedStyles,
+  lang = 'en',
+  unlockedAssetIds,
+  onExit,
+  onRoomChange,
+  onDirtyStateChange,
+}) => {
+  const roomOptions = rooms && rooms.length > 0 ? rooms : EDITOR_ROOM_PRESETS;
+  const isRoomOptionAllowed = useCallback(
+    (targetRoomId: string): boolean => {
+      if (!roomOptions.some((r) => r.roomId === targetRoomId)) return false;
+      if (placedStyles) {
+        return checkFreeRoomAccess(targetRoomId, placedStyles, lang).allowed;
+      }
+      return true;
+    },
+    [lang, placedStyles, roomOptions]
+  );
+  const resolvedInitialRoomId =
+    initialRoomId &&
+    roomOptions.some((r) => r.roomId === initialRoomId) &&
+    (!placedStyles || checkFreeRoomAccess(initialRoomId, placedStyles, lang).allowed)
+      ? initialRoomId
+      : roomOptions[0].roomId;
+  const resolveDefaultLayout = useCallback(
+    (id: string): RoomLayoutState =>
+      defaultLayoutFactory ? defaultLayoutFactory(id) : getDefaultLayoutForRoom(id),
+    [defaultLayoutFactory]
+  );
+
+  const [roomId, setRoomId] = useState<string>(resolvedInitialRoomId);
+
+  const initialLoad = useMemo(
+    () =>
+      loadEditorRoom(resolvedInitialRoomId, () =>
+        defaultLayoutFactory
+          ? defaultLayoutFactory(resolvedInitialRoomId)
+          : getDefaultLayoutForRoom(resolvedInitialRoomId)
+      ),
+    // Initialize once per mount so editing state never resets on parent re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [layout, setLayout] = useState<RoomLayoutState>(initialLoad.layout);
+  const [canPersist, setCanPersist] = useState<boolean>(initialLoad.canPersist);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(initialLoad.saveStatus);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
+  const [pendingAction, setPendingAction] = useState<PendingGuardAction | null>(null);
+  const [storageErrorText, setStorageErrorText] = useState<string | null>(
+    initialLoad.error?.message ?? null
+  );
+
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
+  const [placingAssetId, setPlacingAssetId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ActivePlacementPreview | null>(null);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [showGuides, setShowGuides] = useState<boolean>(false);
+  const [mobileInventoryOpen, setMobileInventoryOpen] = useState<boolean>(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState<boolean>(false);
+  const [roomAccessPanelOpen, setRoomAccessPanelOpen] = useState<boolean>(false);
+  const [missingAssetCount, setMissingAssetCount] = useState<number>(0);
+  const [notice, setNotice] = useState<FeedbackNotice | null>(
+    initialLoad.error
+      ? {
+          kind: 'error',
+          message: `Saved data could not be loaded (${initialLoad.error.code}). Editing in safe read-only preview mode.`,
+        }
+      : null
+  );
+
+  // Refs mirror active state so global pointer listeners stay stable and never miss frames.
+  const layoutRef = useRef<RoomLayoutState>(layout);
+  const canPersistRef = useRef<boolean>(canPersist);
+  const previewRef = useRef<ActivePlacementPreview | null>(preview);
+  const unlockedAssetIdsRef = useRef<ReadonlySet<string> | undefined>(unlockedAssetIds);
+  const placedStylesRef = useRef<Record<string, number> | undefined>(placedStyles);
+  const dragRef = useRef<ActiveDragState | null>(null);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<FreeIsoViewportConfig | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
+
+  useEffect(() => {
+    canPersistRef.current = canPersist;
+  }, [canPersist]);
+
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+
+  useEffect(() => {
+    unlockedAssetIdsRef.current = unlockedAssetIds;
+  }, [unlockedAssetIds]);
+
+  useEffect(() => {
+    placedStylesRef.current = placedStyles;
+  }, [placedStyles]);
+
+  const effectivePlacingAssetId =
+    placingAssetId && (!unlockedAssetIds || unlockedAssetIds.has(placingAssetId))
+      ? placingAssetId
+      : null;
+
+  const showNotice = useCallback((next: FeedbackNotice, durationMs = 3600) => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setNotice(next);
+    if (durationMs > 0) {
+      noticeTimerRef.current = window.setTimeout(() => {
+        setNotice((cur) => (cur === next ? null : cur));
+        noticeTimerRef.current = null;
+      }, durationMs);
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const isPlacingOrDragging = isDragging || effectivePlacingAssetId !== null || preview !== null;
+
+  useEffect(() => {
+    onDirtyStateChange?.({ hasUnsavedChanges, isPlacingOrDragging, saveStatus });
+  }, [hasUnsavedChanges, isPlacingOrDragging, saveStatus, onDirtyStateChange]);
+
+  // Warn before closing the browser tab when unpersisted in-memory edits exist.
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+      ev.preventDefault();
+      ev.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const saveLayoutIfAllowed = useCallback((nextLayout: RoomLayoutState) => {
+    const res = persistEditorRoom(nextLayout, canPersistRef.current);
+    setSaveStatus(res.saveStatus);
+    if (!res.ok) {
+      setHasUnsavedChanges(true);
+      setStorageErrorText(res.message ?? 'Save failed');
+      showNotice(
+        {
+          kind: 'error',
+          message: res.message ?? 'Could not save room layout.',
+        },
+        0
+      );
+      return false;
+    }
+    setHasUnsavedChanges(false);
+    setStorageErrorText(null);
+    return true;
+  }, [showNotice]);
+
+  const performRoomSwitch = useCallback(
+    (nextRoomId: string) => {
+      if (placedStylesRef.current) {
+        const access = checkFreeRoomAccess(nextRoomId, placedStylesRef.current, lang);
+        if (!access.allowed) {
+          setPendingAction(null);
+          showNotice(
+            {
+              kind: 'warning',
+              message:
+                access.message ??
+                (lang === 'tr'
+                  ? 'Bu oda henüz açılamıyor.'
+                  : 'This room is not currently accessible.'),
+            },
+            3400
+          );
+          return;
+        }
+      } else if (!isRoomOptionAllowed(nextRoomId)) {
+        setPendingAction(null);
+        showNotice(
+          {
+            kind: 'warning',
+            message:
+              lang === 'tr'
+                ? 'Bu oda henüz kullanılamıyor.'
+                : 'This room is not currently available.',
+          },
+          3200
+        );
+        return;
+      }
+
+      dragRef.current = null;
+      setIsDragging(false);
+      setPreview(null);
+      setSelectedInstanceId(null);
+      setPlacingAssetId(null);
+      setConfirmResetOpen(false);
+      setRoomAccessPanelOpen(false);
+      setPendingAction(null);
+      setHasUnsavedChanges(false);
+      setMissingAssetCount(0);
+
+      const loaded = loadEditorRoom(nextRoomId, () => resolveDefaultLayout(nextRoomId));
+      setRoomId(nextRoomId);
+      setLayout(loaded.layout);
+      setCanPersist(loaded.canPersist);
+      setSaveStatus(loaded.saveStatus);
+      setStorageErrorText(loaded.error?.message ?? null);
+      onRoomChange?.(nextRoomId);
+
+      if (loaded.error) {
+        showNotice(
+          {
+            kind: 'error',
+            message: `Saved data could not be loaded (${loaded.error.code}). Original save preserved.`,
+          },
+          0
+        );
+      } else {
+        showNotice(
+          {
+            kind: 'info',
+            message:
+              loaded.source === 'saved'
+                ? lang === 'tr'
+                  ? 'Kaydedilmiş oda düzeni yüklendi.'
+                  : 'Loaded your saved room layout.'
+                : lang === 'tr'
+                  ? 'Varsayılan oda düzeni açıldı.'
+                  : 'Opened default room layout.',
+          },
+          2200
+        );
+      }
+    },
+    [isRoomOptionAllowed, lang, onRoomChange, resolveDefaultLayout, showNotice]
+  );
+
+  const handleRoomSwitch = useCallback(
+    (nextRoomId: string) => {
+      if (nextRoomId === roomId) return;
+      if (placedStylesRef.current) {
+        const access = checkFreeRoomAccess(nextRoomId, placedStylesRef.current, lang);
+        if (!access.allowed) {
+          showNotice(
+            {
+              kind: 'warning',
+              message:
+                access.message ??
+                (lang === 'tr'
+                  ? 'Bu oda henüz açılamıyor.'
+                  : 'This room is not currently accessible.'),
+            },
+            3400
+          );
+          return;
+        }
+      } else if (!isRoomOptionAllowed(nextRoomId)) {
+        return;
+      }
+      if (shouldConfirmEditorExit({ hasUnsavedChanges, isPlacingOrDragging })) {
+        setPendingAction({ kind: 'switch', nextRoomId });
+        return;
+      }
+      performRoomSwitch(nextRoomId);
+    },
+    [hasUnsavedChanges, isPlacingOrDragging, isRoomOptionAllowed, lang, performRoomSwitch, roomId, showNotice]
+  );
+
+  const handleRequestExit = useCallback(() => {
+    if (!onExit) return;
+    if (shouldConfirmEditorExit({ hasUnsavedChanges, isPlacingOrDragging })) {
+      setPendingAction({ kind: 'exit' });
+      return;
+    }
+    onExit();
+  }, [hasUnsavedChanges, isPlacingOrDragging, onExit]);
+
+  const handleConfirmPendingAction = useCallback(() => {
+    const action = pendingAction;
+    if (!action) return;
+    if (action.kind === 'switch' && placedStylesRef.current) {
+      const access = checkFreeRoomAccess(action.nextRoomId, placedStylesRef.current, lang);
+      if (!access.allowed) {
+        setPendingAction(null);
+        showNotice(
+          {
+            kind: 'warning',
+            message:
+              access.message ??
+              (lang === 'tr'
+                ? 'Bu oda henüz açılamıyor.'
+                : 'This room is not currently accessible.'),
+          },
+          3400
+        );
+        return;
+      }
+    }
+    dragRef.current = null;
+    setIsDragging(false);
+    setPreview(null);
+    setPlacingAssetId(null);
+    setPendingAction(null);
+    setHasUnsavedChanges(false);
+    if (action.kind === 'exit') {
+      onExit?.();
+    } else {
+      performRoomSwitch(action.nextRoomId);
+    }
+  }, [lang, onExit, pendingAction, performRoomSwitch, showNotice]);
+
+  const updatePreviewForClientPoint = useCallback(
+    (drag: ActiveDragState, clientX: number, clientY: number): ActivePlacementPreview | null => {
+      const host = canvasHostRef.current;
+      const vp = viewportRef.current;
+      if (!host || !vp) return null;
+
+      const rect = host.getBoundingClientRect();
+      const insideCanvas =
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom;
+
+      if (!insideCanvas && drag.mode === 'new') {
+        setPreview(null);
+        return null;
+      }
+
+      const asset = getKenneyAssetById(drag.assetId);
+      if (!asset) return null;
+
+      const world = screenToWorldFloor(
+        { x: clientX - rect.left, y: clientY - rect.top },
+        vp
+      );
+      const existing =
+        drag.mode === 'move' && drag.instanceId
+          ? layoutRef.current.items.find((it) => it.instanceId === drag.instanceId)
+          : undefined;
+
+      const candidate = resolvePointerCandidate({
+        layout: layoutRef.current,
+        asset,
+        worldX: world.x + drag.grabOffsetX,
+        worldZ: world.z + drag.grabOffsetZ,
+        mode: drag.mode,
+        existingInstance: existing,
+        wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+        now: Date.now(),
+      });
+
+      const nextPreview = computeDragPreview(layoutRef.current, candidate, drag.mode, {
+        wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+        unlockedAssetIds: unlockedAssetIdsRef.current,
+        lang,
+      });
+      setPreview(nextPreview);
+      return nextPreview;
+    },
+    [lang]
+  );
+
+  const finishDrag = useCallback(
+    (cancelled: boolean) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const activePreview = previewRef.current;
+      dragRef.current = null;
+      setIsDragging(false);
+
+      if (cancelled || !activePreview) {
+        setPreview(null);
+        if (cancelled) {
+          showNotice({ kind: 'info', message: 'Placement cancelled.' }, 1800);
+        }
+        return;
+      }
+
+      // A tiny pointer gesture on an existing item is treated as selection, not movement.
+      if (drag.mode === 'move' && !drag.hasMovedPastThreshold) {
+        setPreview(null);
+        if (drag.instanceId) {
+          setSelectedInstanceId(drag.instanceId);
+          setPlacingAssetId(null);
+        }
+        return;
+      }
+
+      const commit = commitPlacementPreview(layoutRef.current, activePreview, Date.now(), {
+        wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+        unlockedAssetIds: unlockedAssetIdsRef.current,
+        lang,
+      });
+
+      setPreview(null);
+
+      if (!commit.ok) {
+        showNotice(
+          {
+            kind: 'warning',
+            message:
+              drag.mode === 'move'
+                ? `${commit.feedbackMessage}. Restored previous position.`
+                : commit.feedbackMessage,
+          },
+          3200
+        );
+        return;
+      }
+
+      setLayout(commit.layout);
+      if (commit.committed) {
+        setSelectedInstanceId(commit.committed.instanceId);
+      }
+      if (drag.mode === 'new') {
+        setPlacingAssetId(null);
+        setMobileInventoryOpen(false);
+      }
+      const saved = saveLayoutIfAllowed(commit.layout);
+      if (saved) {
+        showNotice({ kind: 'success', message: commit.feedbackMessage }, 2400);
+      }
+    },
+    [lang, saveLayoutIfAllowed, showNotice]
+  );
+
+  // Global pointer tracking during active drags so dragging from the drawer or off-canvas stays rock solid.
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const onMove = (ev: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || ev.pointerId !== drag.pointerId) return;
+      if (!drag.hasMovedPastThreshold) {
+        if (Math.hypot(ev.clientX - drag.startClientX, ev.clientY - drag.startClientY) < 6) {
+          return;
+        }
+        drag.hasMovedPastThreshold = true;
+      }
+      ev.preventDefault();
+      updatePreviewForClientPoint(drag, ev.clientX, ev.clientY);
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || ev.pointerId !== drag.pointerId) return;
+      if (drag.hasMovedPastThreshold) {
+        updatePreviewForClientPoint(drag, ev.clientX, ev.clientY);
+      }
+      finishDrag(false);
+    };
+
+    const onCancel = (ev: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || ev.pointerId !== drag.pointerId) return;
+      finishDrag(true);
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, [isDragging, updatePreviewForClientPoint, finishDrag]);
+
+  const handleStartInventoryDrag = useCallback(
+    (assetId: string, clientX: number, clientY: number, pointerId: number) => {
+      const eligibility = canPlaceNewAsset(assetId, unlockedAssetIdsRef.current, lang);
+      if (!eligibility.allowed) {
+        showNotice(
+          {
+            kind: 'warning',
+            message: eligibility.issue?.message ?? 'This furniture item is locked.',
+          },
+          3200
+        );
+        return;
+      }
+      setSelectedInstanceId(null);
+      setPlacingAssetId(null);
+      setMobileInventoryOpen(false);
+      const drag: ActiveDragState = {
+        mode: 'new',
+        assetId,
+        pointerId,
+        startClientX: clientX,
+        startClientY: clientY,
+        grabOffsetX: 0,
+        grabOffsetZ: 0,
+        hasMovedPastThreshold: true,
+      };
+      dragRef.current = drag;
+      setIsDragging(true);
+      updatePreviewForClientPoint(drag, clientX, clientY);
+    },
+    [lang, showNotice, updatePreviewForClientPoint]
+  );
+
+  const handleSelectInventoryItem = useCallback(
+    (assetId: string) => {
+      const eligibility = canPlaceNewAsset(assetId, unlockedAssetIdsRef.current, lang);
+      if (!eligibility.allowed) {
+        setPlacingAssetId(null);
+        setPreview(null);
+        showNotice(
+          {
+            kind: 'warning',
+            message: eligibility.issue?.message ?? 'This furniture item is locked.',
+          },
+          3200
+        );
+        return;
+      }
+      if (placingAssetId === assetId) {
+        setPlacingAssetId(null);
+        setPreview(null);
+        return;
+      }
+      setSelectedInstanceId(null);
+      setPlacingAssetId(assetId);
+      setPreview(null);
+      setMobileInventoryOpen(false);
+      const asset = getKenneyAssetById(assetId);
+      if (asset) {
+        showNotice(
+          {
+            kind: 'info',
+            message:
+              lang === 'tr'
+                ? `${asset.name.tr} yerleştirmek için odanın üzerine gelip tıklayın.`
+                : `Move over the room and click to place ${asset.name.en}.`,
+          },
+          2800
+        );
+      }
+    },
+    [lang, placingAssetId, showNotice]
+  );
+
+  const handleCanvasPointerDown = useCallback(
+    (
+      ev: React.PointerEvent<HTMLDivElement>,
+      info: {
+        viewport: FreeIsoViewportConfig;
+        containerRect: DOMRect;
+        hitEntries: HitTestableRenderEntry[];
+      }
+    ) => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+
+      // Tap-to-place mode: clicking canvas commits the preview at the tapped world coordinate.
+      if (placingAssetId) {
+        const eligibility = canPlaceNewAsset(placingAssetId, unlockedAssetIdsRef.current, lang);
+        if (!eligibility.allowed) {
+          setPlacingAssetId(null);
+          setPreview(null);
+          showNotice(
+            {
+              kind: 'warning',
+              message: eligibility.issue?.message ?? 'This furniture item is locked.',
+            },
+            3200
+          );
+          return;
+        }
+        const asset = getKenneyAssetById(placingAssetId);
+        if (!asset) return;
+        const world = screenToWorldFloor(
+          { x: ev.clientX - info.containerRect.left, y: ev.clientY - info.containerRect.top },
+          info.viewport
+        );
+        const candidate = resolvePointerCandidate({
+          layout: layoutRef.current,
+          asset,
+          worldX: world.x,
+          worldZ: world.z,
+          mode: 'new',
+          wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+          now: Date.now(),
+        });
+        const nextPreview = computeDragPreview(layoutRef.current, candidate, 'new', {
+          wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+          unlockedAssetIds: unlockedAssetIdsRef.current,
+          lang,
+        });
+        if (!nextPreview.valid) {
+          setPreview(nextPreview);
+          showNotice({ kind: 'warning', message: nextPreview.feedbackMessage }, 3000);
+          return;
+        }
+        const commit = commitPlacementPreview(layoutRef.current, nextPreview, Date.now(), {
+          wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+          unlockedAssetIds: unlockedAssetIdsRef.current,
+          lang,
+        });
+        if (commit.ok) {
+          setLayout(commit.layout);
+          setPreview(null);
+          setPlacingAssetId(null);
+          setSelectedInstanceId(commit.committed?.instanceId ?? null);
+          const saved = saveLayoutIfAllowed(commit.layout);
+          if (saved) {
+            showNotice({ kind: 'success', message: commit.feedbackMessage }, 2400);
+          }
+        } else {
+          showNotice({ kind: 'warning', message: commit.feedbackMessage }, 3000);
+        }
+        return;
+      }
+
+      // Hit-test existing sprites (reverse painter order with touch slop on touch input).
+      const localPt = {
+        x: ev.clientX - info.containerRect.left,
+        y: ev.clientY - info.containerRect.top,
+      };
+      const slopPx = ev.pointerType === 'touch' ? 8 : 0;
+      const picked = pickInstanceAtScreenPoint(info.hitEntries, localPt, slopPx);
+
+      if (!picked) {
+        setSelectedInstanceId(null);
+        setPreview(null);
+        return;
+      }
+
+      setSelectedInstanceId(picked.instanceId);
+      const world = screenToWorldFloor(localPt, info.viewport);
+      const drag: ActiveDragState = {
+        mode: 'move',
+        assetId: picked.assetId,
+        pointerId: ev.pointerId,
+        instanceId: picked.instanceId,
+        startClientX: ev.clientX,
+        startClientY: ev.clientY,
+        grabOffsetX: picked.x - world.x,
+        grabOffsetZ: picked.z - world.z,
+        hasMovedPastThreshold: false,
+      };
+      dragRef.current = drag;
+      setIsDragging(true);
+    },
+    [lang, placingAssetId, saveLayoutIfAllowed, showNotice]
+  );
+
+  const handleCanvasPointerMove = useCallback(
+    (
+      ev: React.PointerEvent<HTMLDivElement>,
+      info: { viewport: FreeIsoViewportConfig; containerRect: DOMRect }
+    ) => {
+      if (dragRef.current || !placingAssetId) return;
+      const asset = getKenneyAssetById(placingAssetId);
+      if (!asset) return;
+      const world = screenToWorldFloor(
+        { x: ev.clientX - info.containerRect.left, y: ev.clientY - info.containerRect.top },
+        info.viewport
+      );
+      const candidate = resolvePointerCandidate({
+        layout: layoutRef.current,
+        asset,
+        worldX: world.x,
+        worldZ: world.z,
+        mode: 'new',
+        wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+        now: Date.now(),
+      });
+      setPreview(
+        computeDragPreview(layoutRef.current, candidate, 'new', {
+          wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES,
+          unlockedAssetIds: unlockedAssetIdsRef.current,
+          lang,
+        })
+      );
+    },
+    [lang, placingAssetId]
+  );
+
+  const handleRotate = useCallback(
+    (turn: 'cw' | 'ccw') => {
+      if (!selectedInstanceId) return;
+      const res = rotateSelectedInstance(
+        layoutRef.current,
+        selectedInstanceId,
+        turn,
+        Date.now(),
+        { wallHeightTiles: DEFAULT_WALL_HEIGHT_TILES }
+      );
+      if (!res.ok) {
+        showNotice({ kind: 'warning', message: res.feedbackMessage }, 3000);
+        return;
+      }
+      setLayout(res.layout);
+      const saved = saveLayoutIfAllowed(res.layout);
+      if (saved) {
+        showNotice({ kind: 'success', message: res.feedbackMessage }, 2400);
+      }
+    },
+    [selectedInstanceId, saveLayoutIfAllowed, showNotice]
+  );
+
+  const handleRemove = useCallback(() => {
+    if (!selectedInstanceId) return;
+    const res = removeSelectedInstance(layoutRef.current, selectedInstanceId, Date.now());
+    if (!res.ok) {
+      showNotice({ kind: 'warning', message: res.feedbackMessage }, 2400);
+      return;
+    }
+    setLayout(res.layout);
+    setSelectedInstanceId(null);
+    setPreview(null);
+    const saved = saveLayoutIfAllowed(res.layout);
+    if (saved) {
+      showNotice({ kind: 'success', message: res.feedbackMessage }, 3200);
+    }
+  }, [selectedInstanceId, saveLayoutIfAllowed, showNotice]);
+
+  const handleConfirmReset = useCallback(() => {
+    if (placedStylesRef.current) {
+      const access = checkFreeRoomAccess(roomId, placedStylesRef.current, lang);
+      if (!access.allowed) {
+        setConfirmResetOpen(false);
+        showNotice(
+          {
+            kind: 'warning',
+            message:
+              access.message ??
+              (lang === 'tr'
+                ? 'Bu oda henüz açılamıyor.'
+                : 'This room is not currently accessible.'),
+          },
+          3200
+        );
+        return;
+      }
+    }
+    const defaultLayout = resolveDefaultLayout(roomId);
+    const res = resetEditorRoomToDefault(roomId, defaultLayout, canPersistRef.current);
+    setLayout(res.layout);
+    setSaveStatus(res.saveStatus);
+    setSelectedInstanceId(null);
+    setPlacingAssetId(null);
+    setPreview(null);
+    setConfirmResetOpen(false);
+    setHasUnsavedChanges(res.saveStatus === 'error');
+    if (res.error) {
+      showNotice({ kind: 'error', message: res.error.message }, 0);
+    } else {
+      showNotice({ kind: 'info', message: 'Room reset to its default layout.' }, 2600);
+    }
+  }, [lang, resolveDefaultLayout, roomId, showNotice]);
+
+  // Keyboard shortcuts for desktop ergonomics
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      if (ev.key === 'Escape') {
+        if (pendingAction) {
+          setPendingAction(null);
+        } else if (dragRef.current) {
+          finishDrag(true);
+        } else if (placingAssetId) {
+          setPlacingAssetId(null);
+          setPreview(null);
+        } else if (selectedInstanceId) {
+          setSelectedInstanceId(null);
+        } else if (confirmResetOpen) {
+          setConfirmResetOpen(false);
+        }
+        return;
+      }
+      if (pendingAction || !selectedInstanceId || isDragging || placingAssetId) return;
+      if (ev.key === 'r' || ev.key === 'R') {
+        ev.preventDefault();
+        handleRotate(ev.shiftKey ? 'ccw' : 'cw');
+      } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+        ev.preventDefault();
+        handleRemove();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    pendingAction,
+    selectedInstanceId,
+    isDragging,
+    placingAssetId,
+    confirmResetOpen,
+    finishDrag,
+    handleRotate,
+    handleRemove,
+  ]);
+
+  const handleViewportChange = useCallback((vp: FreeIsoViewportConfig | null) => {
+    viewportRef.current = vp;
+  }, []);
+
+  const handleMissingAsset = useCallback((_ev: MissingAssetEvent) => {
+    setMissingAssetCount((c) => c + 1);
+  }, []);
+
+  const selectedInstance = useMemo(
+    () => (selectedInstanceId ? layout.items.find((it) => it.instanceId === selectedInstanceId) ?? null : null),
+    [selectedInstanceId, layout.items]
+  );
+  const selectedAsset = useMemo(
+    () => (selectedInstance ? getKenneyAssetById(selectedInstance.assetId) ?? null : null),
+    [selectedInstance]
+  );
+  const selectedChildCount = useMemo(
+    () => (selectedInstance ? getAttachedChildren(layout, selectedInstance.instanceId).length : 0),
+    [layout, selectedInstance]
+  );
+  const placingAsset = useMemo(
+    () => (effectivePlacingAssetId ? getKenneyAssetById(effectivePlacingAssetId) ?? null : null),
+    [effectivePlacingAssetId]
+  );
+  const ownershipStats = useMemo(
+    () => getOwnershipStats(unlockedAssetIds),
+    [unlockedAssetIds]
+  );
+  const selectedIsGrandfatheredLocked = useMemo(
+    () => Boolean(selectedInstance && unlockedAssetIds && !unlockedAssetIds.has(selectedInstance.assetId)),
+    [selectedInstance, unlockedAssetIds]
+  );
+  const selectedUnlockHint = useMemo(() => {
+    if (!selectedInstance || !selectedIsGrandfatheredLocked) return undefined;
+    return getFurnitureUnlockEntry(selectedInstance.assetId)?.unlockHint[lang];
+  }, [lang, selectedInstance, selectedIsGrandfatheredLocked]);
+
+  const saveLabel =
+    saveStatus === 'saved'
+      ? lang === 'tr'
+        ? 'Kaydedildi'
+        : 'Saved'
+      : saveStatus === 'saving'
+        ? lang === 'tr'
+          ? 'Kaydediliyor'
+          : 'Saving'
+        : saveStatus === 'error'
+          ? lang === 'tr'
+            ? 'Kayıt sorunu'
+            : 'Save issue'
+          : lang === 'tr'
+            ? 'Varsayılan'
+            : 'Default';
+
+  const statusTone =
+    preview && !preview.valid
+      ? 'border-[#b83b2a] bg-[#fdf1ef] text-[#8f2d1f]'
+      : preview && preview.valid
+        ? 'border-[#2f6e49] bg-[#ebf6ef] text-[#1f5133]'
+        : notice?.kind === 'error'
+          ? 'border-[#b83b2a] bg-[#fdf1ef] text-[#8f2d1f]'
+          : notice?.kind === 'warning'
+            ? 'border-[#b87b1f] bg-[#fdf6e8] text-[#70490d]'
+            : notice?.kind === 'success'
+              ? 'border-[#2f6e49] bg-[#ebf6ef] text-[#1f5133]'
+              : 'border-[#c7b090] bg-[#fffdf8] text-[#432712]';
+
+  const liveBannerText = preview ? preview.feedbackMessage : notice?.message ?? null;
+
+  return (
+    <div
+      data-testid="free-room-editor"
+      className={`flex h-full w-full flex-col overflow-hidden bg-[#e7dccb] text-[#432712] ${
+        isDragging ? 'touch-none select-none' : ''
+      }`}
+    >
+      {/* Compact single-row workspace toolbar */}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cbb699] bg-[#faf4ea] px-3 py-2 sm:px-4">
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:gap-3">
+          {onExit && (
+            <button
+              type="button"
+              data-testid="free-editor-back-btn"
+              onClick={handleRequestExit}
+              aria-label={lang === 'tr' ? 'Evim ekranına dön' : 'Back to My Home'}
+              className="flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-bold text-[#432712] transition hover:bg-[#f2e6d4] cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{lang === 'tr' ? 'Evim' : 'My Home'}</span>
+            </button>
+          )}
+          <h1 className="min-w-0 shrink-0 truncate font-display text-[13px] font-bold tracking-tight text-[#432712] sm:text-base">
+            {lang === 'tr' ? 'Serbest Tasarım' : 'Free Home Design'}
+          </h1>
+          <label className="sr-only" htmlFor="editor-room-select">
+            {lang === 'tr' ? 'Oda seç' : 'Select room'}
+          </label>
+          <select
+            id="editor-room-select"
+            data-testid="editor-room-select"
+            value={roomId}
+            onChange={(e) => handleRoomSwitch(e.target.value)}
+            className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-semibold text-[#432712] focus:border-[#3d7a55] focus:outline-none focus:ring-2 focus:ring-[#3d7a55]/25 sm:flex-none sm:max-w-[260px]"
+          >
+            {(lockedRooms && lockedRooms.length > 0) ||
+            (unsupportedRooms && unsupportedRooms.length > 0) ? (
+              <>
+                <optgroup label={lang === 'tr' ? 'Açık Odalar' : 'Available Rooms'}>
+                  {roomOptions.map((preset) => (
+                    <option key={preset.roomId} value={preset.roomId}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </optgroup>
+                {lockedRooms && lockedRooms.length > 0 && (
+                  <optgroup label={lang === 'tr' ? 'Kilitli Odalar' : 'Locked Rooms'}>
+                    {lockedRooms.map((info) => (
+                      <option
+                        key={info.freeRoomId}
+                        value={info.freeRoomId}
+                        disabled
+                        data-room-state="locked"
+                      >
+                        {info.label} — {info.reason}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {unsupportedRooms && unsupportedRooms.length > 0 && (
+                  <optgroup
+                    label={
+                      lang === 'tr'
+                        ? 'Henüz Desteklenmeyenler'
+                        : 'Not Yet Supported'
+                    }
+                  >
+                    {unsupportedRooms.map((info) => (
+                      <option
+                        key={info.legacyRoomId}
+                        value={info.legacyRoomId}
+                        disabled
+                        data-room-state="unsupported"
+                      >
+                        {info.label} — {lang === 'tr' ? 'yakında' : 'unsupported'}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </>
+            ) : (
+              roomOptions.map((preset) => (
+                <option key={preset.roomId} value={preset.roomId}>
+                  {preset.label}
+                </option>
+              ))
+            )}
+          </select>
+          {((lockedRooms && lockedRooms.length > 0) ||
+            (unsupportedRooms && unsupportedRooms.length > 0)) && (
+            <button
+              type="button"
+              data-testid="room-access-info-btn"
+              aria-expanded={roomAccessPanelOpen}
+              aria-label={
+                lang === 'tr'
+                  ? 'Kilitli ve desteklenmeyen odaları göster'
+                  : 'View locked and unsupported rooms'
+              }
+              title={
+                lang === 'tr'
+                  ? 'Kilitli ve desteklenmeyen odalar'
+                  : 'Locked and unsupported rooms'
+              }
+              onClick={() => setRoomAccessPanelOpen((v) => !v)}
+              className={`flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-xs font-semibold transition cursor-pointer ${
+                roomAccessPanelOpen
+                  ? 'border-[#8f5e16] bg-[#fdf1da] text-[#5e3d0a]'
+                  : 'border-[#c7b090] bg-[#fffdf8] text-[#5c3d24] hover:bg-[#f2e6d4]'
+              }`}
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tabular-nums">
+                {(lockedRooms?.length ?? 0) + (unsupportedRooms?.length ?? 0)}
+              </span>
+            </button>
+          )}
+          <span
+            className="hidden items-center gap-1 whitespace-nowrap text-xs font-medium text-[#5c3d24] tabular-nums sm:inline-flex"
+            aria-label={
+              lang === 'tr' ? `Kayıt durumu: ${saveLabel}` : `Save status: ${saveLabel}`
+            }
+            title={storageErrorText ?? undefined}
+          >
+            {saveStatus === 'error' ? (
+              <AlertCircle className="h-3.5 w-3.5 text-[#b83b2a]" aria-hidden="true" />
+            ) : saveStatus === 'saved' ? (
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#2f6e49]" aria-hidden="true" />
+            ) : (
+              <Save className="h-3.5 w-3.5 text-[#7c5f43]" aria-hidden="true" />
+            )}
+            <span>{saveLabel}</span>
+            <span aria-hidden="true" className="text-[#a58c71]">
+              ·
+            </span>
+            <span>
+              {lang === 'tr' ? `${layout.items.length} öğe` : `${layout.items.length} placed`}
+            </span>
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {modeSwitchSlot}
+
+          <button
+            type="button"
+            onClick={() => setShowGuides((v) => !v)}
+            aria-pressed={showGuides}
+            className={`flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition ${
+              showGuides
+                ? 'border-[#285238] bg-[#3d7a55] text-[#fffdf8]'
+                : 'border-[#c7b090] bg-[#fffdf8] text-[#432712] hover:bg-[#f2e6d4]'
+            }`}
+          >
+            <Grid className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'tr' ? 'Kılavuz' : 'Guides'}</span>
+          </button>
+
+          {confirmResetOpen ? (
+            <div className="flex items-center gap-1 rounded-lg border border-[#b83b2a] bg-[#fdf1ef] px-2 py-1">
+              <span className="whitespace-nowrap text-xs font-semibold text-[#8f2d1f]">
+                {lang === 'tr' ? 'Oda sıfırlansın mı?' : 'Reset room?'}
+              </span>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="min-h-[30px] rounded bg-[#c85b47] px-2.5 text-xs font-semibold text-[#fffdf8] hover:bg-[#b54d3b]"
+              >
+                {lang === 'tr' ? 'Sıfırla' : 'Reset'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(false)}
+                className="min-h-[30px] rounded border border-[#c7b090] bg-[#fffdf8] px-2 text-xs font-medium text-[#432712]"
+              >
+                {lang === 'tr' ? 'İptal' : 'Cancel'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmResetOpen(true)}
+              aria-label={lang === 'tr' ? 'Oda düzenini sıfırla' : 'Reset room layout'}
+              className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-semibold text-[#432712] transition hover:bg-[#f2e6d4]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{lang === 'tr' ? 'Sıfırla' : 'Reset'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setMobileInventoryOpen((v) => !v)}
+            aria-expanded={mobileInventoryOpen}
+            className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#285238] bg-[#3d7a55] px-3 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#326746] lg:hidden"
+          >
+            <Package className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'tr' ? 'Katalog' : 'Catalog'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Inline confirmation guard when leaving or switching with unsaved edits or active placement */}
+      {pendingAction && (
+        <div
+          role="alertdialog"
+          aria-live="assertive"
+          data-testid="free-editor-exit-guard"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#b87b1f] bg-[#fdf6e8] px-3 py-2 text-xs text-[#5e3d0a] sm:px-4"
+        >
+          <span className="flex items-center gap-1.5 font-semibold">
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#b87b1f]" aria-hidden="true" />
+            <span>
+              {lang === 'tr'
+                ? hasUnsavedChanges
+                  ? 'Kaydedilmemiş yerleşim değişiklikleri kaybolacak.'
+                  : 'Devam eden mobilya yerleşimi iptal edilecek.'
+                : hasUnsavedChanges
+                  ? 'Unsaved placement changes will be lost.'
+                  : 'Your active furniture placement will be cancelled.'}
+            </span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="free-editor-guard-keep"
+              onClick={() => setPendingAction(null)}
+              className="min-h-[34px] rounded-lg border border-[#c7b090] bg-[#fffdf8] px-3 font-semibold text-[#432712] hover:bg-[#f2e6d4] cursor-pointer"
+            >
+              {lang === 'tr' ? 'Düzenlemeye Dön' : 'Keep Editing'}
+            </button>
+            <button
+              type="button"
+              data-testid="free-editor-guard-discard"
+              onClick={handleConfirmPendingAction}
+              className="min-h-[34px] rounded-lg bg-[#c85b47] px-3 font-semibold text-[#fffdf8] hover:bg-[#b54d3b] cursor-pointer"
+            >
+              {lang === 'tr' ? 'Vazgeç ve Çık' : 'Discard & Leave'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Accessible room access explanation panel (shows locked & unsupported room reasons clearly on desktop and mobile) */}
+      {roomAccessPanelOpen &&
+        ((lockedRooms && lockedRooms.length > 0) ||
+          (unsupportedRooms && unsupportedRooms.length > 0)) && (
+          <div
+            data-testid="room-access-panel"
+            className="max-h-[42dvh] overflow-y-auto border-b border-[#cbb699] bg-[#fffdf8] px-3 py-2.5 text-xs text-[#432712] shadow-sm sm:px-4"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="font-display text-xs font-bold text-[#432712]">
+                {lang === 'tr' ? 'Oda Erişim Durumu' : 'Room Access Status'}
+              </span>
+              <button
+                type="button"
+                aria-label={lang === 'tr' ? 'Paneli kapat' : 'Close panel'}
+                onClick={() => setRoomAccessPanelOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-[#d6c3a8] bg-[#faf4ea] text-[#5c3d24] hover:bg-[#f0e3cf] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {lockedRooms && lockedRooms.length > 0 && (
+                <div className="space-y-1.5" data-testid="room-access-locked-list">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#8f5e16]">
+                    {lang === 'tr'
+                      ? `Kilitli Odalar (${lockedRooms.length})`
+                      : `Locked Rooms (${lockedRooms.length})`}
+                  </div>
+                  {lockedRooms.map((info) => (
+                    <div
+                      key={info.freeRoomId}
+                      data-testid={`locked-room-info-${info.freeRoomId}`}
+                      className="rounded-lg border border-dashed border-[#c99b4f] bg-[#fdf6e8] px-2.5 py-1.5"
+                    >
+                      <div className="flex items-center gap-1.5 font-semibold text-[#5e3d0a]">
+                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{info.label}</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[#70490d]">{info.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {unsupportedRooms && unsupportedRooms.length > 0 && (
+                <div className="space-y-1.5" data-testid="room-access-unsupported-list">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#75614f]">
+                    {lang === 'tr'
+                      ? `Henüz Desteklenmeyen (${unsupportedRooms.length})`
+                      : `Not Yet Supported (${unsupportedRooms.length})`}
+                  </div>
+                  {unsupportedRooms.map((info) => (
+                    <div
+                      key={info.legacyRoomId}
+                      data-testid={`unsupported-room-info-${info.legacyRoomId}`}
+                      className="rounded-lg border border-[#dfd1bc] bg-[#f7f0e4] px-2.5 py-1.5"
+                    >
+                      <div className="truncate font-semibold text-[#5c4836]">{info.label}</div>
+                      <p className="mt-0.5 text-[11px] text-[#75614f]">{info.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+      {/* Main Editor Body: dominant room canvas + docked inventory drawer (desktop) / slide-up sheet (mobile) */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Room Canvas Stage */}
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#efe9df]">
+          {/* Compact mobile save line */}
+          <div className="flex items-center justify-between border-b border-[#dfd1bc] bg-[#f7f0e4]/90 px-3 py-1 text-[11px] text-[#5c3d24] tabular-nums sm:hidden">
+            <span>
+              {saveLabel} ·{' '}
+              {lang === 'tr' ? `${layout.items.length} öğe` : `${layout.items.length} placed`}
+            </span>
+            {missingAssetCount > 0 && (
+              <span>
+                {lang === 'tr'
+                  ? `${missingAssetCount} eksik görsel`
+                  : `${missingAssetCount} missing asset(s)`}
+              </span>
+            )}
+          </div>
+
+          <div
+            ref={canvasHostRef}
+            className={`relative min-h-0 flex-1 ${isDragging ? 'touch-none' : ''}`}
+          >
+            {/* Subtle validation / status banner overlaid cleanly at top-center of the canvas area */}
+            {liveBannerText && (
+              <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex justify-center">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="editor-feedback-banner"
+                  className={`flex max-w-full items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-sm ${statusTone}`}
+                >
+                  {preview && !preview.valid ? (
+                    <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : preview && preview.valid ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : notice?.kind === 'error' ? (
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : notice?.kind === 'success' ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : null}
+                  <span className="truncate">{liveBannerText}</span>
+                </div>
+              </div>
+            )}
+            <FreeRoomCanvas
+              layout={layout}
+              paddingRatio={0.09}
+              calibration={KENNEY_CALIBRATION_PRESET}
+              showDebugGuides={showGuides}
+              selectedInstanceId={selectedInstanceId}
+              preview={preview}
+              isDragging={isDragging}
+              onMissingAsset={handleMissingAsset}
+              onViewportChange={handleViewportChange}
+              onCanvasPointerDown={handleCanvasPointerDown}
+              onCanvasPointerMove={handleCanvasPointerMove}
+              onCanvasPointerCancel={() => finishDrag(true)}
+            />
+          </div>
+
+          {/* Contextual Action Bar anchored cleanly at bottom-center of canvas */}
+          {(selectedInstance || placingAsset) && (
+            <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex justify-center">
+              <div className="pointer-events-auto w-full max-w-lg">
+                <PlacementActionBar
+                  selectedInstance={selectedInstance}
+                  selectedAsset={selectedAsset}
+                  selectedCalibrationTier={
+                    selectedAsset ? (KENNEY_CALIBRATION_TIERS[selectedAsset.id] ?? 'provisional') : undefined
+                  }
+                  attachedChildCount={selectedChildCount}
+                  isGrandfatheredLocked={selectedIsGrandfatheredLocked}
+                  unlockHintText={selectedUnlockHint}
+                  lang={lang}
+                  placingAsset={placingAsset}
+                  showDebugInfo={showGuides}
+                  onRotateCCW={() => handleRotate('ccw')}
+                  onRotateCW={() => handleRotate('cw')}
+                  onRemove={handleRemove}
+                  onDeselect={() => setSelectedInstanceId(null)}
+                  onCancelPlacement={() => {
+                    setPlacingAssetId(null);
+                    setPreview(null);
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Subtle mobile bottom drawer hint when nothing selected & catalog closed */}
+          {!selectedInstance && !placingAsset && !mobileInventoryOpen && (
+            <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex justify-center lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileInventoryOpen(true)}
+                className="pointer-events-auto flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-[#285238] bg-[#3d7a55] px-5 text-xs font-semibold text-[#fffdf8] shadow-md"
+              >
+                <Package className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {unlockedAssetIds
+                    ? lang === 'tr'
+                      ? `Mobilya Ekle (${ownershipStats.unlockedCount}/${ownershipStats.totalCount})`
+                      : `Add Furniture (${ownershipStats.unlockedCount}/${ownershipStats.totalCount})`
+                    : `Add Furniture (${ownershipStats.totalCount})`}
+                </span>
+              </button>
+            </div>
+          )}
+        </main>
+
+        {/* Desktop docked inventory drawer */}
+        <FurnitureInventoryDrawer
+          layout={layout}
+          activePlacementAssetId={effectivePlacingAssetId}
+          showDebugInfo={showGuides}
+          unlockedAssetIds={unlockedAssetIds}
+          lang={lang}
+          onSelectForPlacement={handleSelectInventoryItem}
+          onStartDrag={handleStartInventoryDrag}
+          className="hidden w-[336px] shrink-0 border-l lg:flex"
+        />
+
+        {/* Mobile bottom-sheet inventory drawer (leaves top portion of room visible) */}
+        {mobileInventoryOpen && (
+          <div className="absolute inset-x-0 bottom-0 z-30 flex h-[56%] flex-col overflow-hidden rounded-t-2xl border-t-2 border-[#5c3d24] bg-[#faf4ea] shadow-2xl lg:hidden">
+            <FurnitureInventoryDrawer
+              layout={layout}
+              activePlacementAssetId={effectivePlacingAssetId}
+              showDebugInfo={showGuides}
+              unlockedAssetIds={unlockedAssetIds}
+              lang={lang}
+              onSelectForPlacement={handleSelectInventoryItem}
+              onStartDrag={handleStartInventoryDrag}
+              onCloseMobile={() => setMobileInventoryOpen(false)}
+              className="h-full border-0"
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
