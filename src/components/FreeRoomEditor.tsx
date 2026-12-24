@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   Grid,
   Lock,
   Package,
   RotateCcw,
   Save,
+  Sparkles,
   X,
   XCircle,
 } from 'lucide-react';
@@ -88,6 +90,8 @@ export interface FreeRoomEditorProps {
   rooms?: readonly EditorRoomPreset[];
   /** Optional starting room ID when entering from the main application. */
   initialRoomId?: string;
+  /** Explicit monotonic revision bumped by full-game reset so live editor state resyncs cleanly. */
+  resetRevision?: number;
   /** Optional factory producing the default layout for a given room ID. */
   defaultLayoutFactory?: (roomId: string) => RoomLayoutState;
   /** Optional locked supported rooms shown as disabled options with progression requirements. */
@@ -102,6 +106,8 @@ export interface FreeRoomEditorProps {
   unlockedAssetIds?: ReadonlySet<string>;
   /** Optional exit handler displaying a Back button when embedded inside the main app. */
   onExit?: () => void;
+  /** Optional secondary navigation handler opening the preserved Classic Decoration mode. */
+  onOpenClassicDecoration?: () => void;
   /** Optional callback fired after switching rooms successfully. */
   onRoomChange?: (roomId: string) => void;
   /** Optional callback notifying parent shell of unsaved or active-placement state. */
@@ -114,12 +120,14 @@ export interface FreeRoomEditorProps {
 
 type PendingGuardAction =
   | { kind: 'exit' }
+  | { kind: 'classic' }
   | { kind: 'switch'; nextRoomId: string };
 
 export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
   modeSwitchSlot,
   rooms,
   initialRoomId,
+  resetRevision = 0,
   defaultLayoutFactory,
   lockedRooms,
   unsupportedRooms,
@@ -127,6 +135,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
   lang = 'en',
   unlockedAssetIds,
   onExit,
+  onOpenClassicDecoration,
   onRoomChange,
   onDirtyStateChange,
 }) => {
@@ -204,6 +213,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<FreeIsoViewportConfig | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const lastResetRevisionRef = useRef<number>(resetRevision);
 
   useEffect(() => {
     layoutRef.current = layout;
@@ -252,6 +262,47 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     },
     []
   );
+
+  // Explicit full-game reset synchronization when parent bumps `resetRevision`.
+  useEffect(() => {
+    if (resetRevision === lastResetRevisionRef.current) return;
+    lastResetRevisionRef.current = resetRevision;
+
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+
+    dragRef.current = null;
+    setIsDragging(false);
+    setPreview(null);
+    setSelectedInstanceId(null);
+    setPlacingAssetId(null);
+    setPendingAction(null);
+    setConfirmResetOpen(false);
+    setRoomAccessPanelOpen(false);
+    setMobileInventoryOpen(false);
+    setHasUnsavedChanges(false);
+    setMissingAssetCount(0);
+
+    const freshLoaded = loadEditorRoom(resolvedInitialRoomId, () =>
+      resolveDefaultLayout(resolvedInitialRoomId)
+    );
+    setRoomId(resolvedInitialRoomId);
+    setLayout(freshLoaded.layout);
+    setCanPersist(freshLoaded.canPersist);
+    setSaveStatus(freshLoaded.saveStatus);
+    setStorageErrorText(freshLoaded.error?.message ?? null);
+    setNotice(
+      freshLoaded.error
+        ? {
+            kind: 'error',
+            message: `Saved data could not be loaded (${freshLoaded.error.code}). Editing in safe read-only preview mode.`,
+          }
+        : null
+    );
+    onRoomChange?.(resolvedInitialRoomId);
+  }, [resetRevision, resolvedInitialRoomId, resolveDefaultLayout, onRoomChange]);
 
   const isPlacingOrDragging = isDragging || effectivePlacingAssetId !== null || preview !== null;
 
@@ -411,6 +462,15 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     onExit();
   }, [hasUnsavedChanges, isPlacingOrDragging, onExit]);
 
+  const handleRequestOpenClassic = useCallback(() => {
+    if (!onOpenClassicDecoration) return;
+    if (shouldConfirmEditorExit({ hasUnsavedChanges, isPlacingOrDragging })) {
+      setPendingAction({ kind: 'classic' });
+      return;
+    }
+    onOpenClassicDecoration();
+  }, [hasUnsavedChanges, isPlacingOrDragging, onOpenClassicDecoration]);
+
   const handleConfirmPendingAction = useCallback(() => {
     const action = pendingAction;
     if (!action) return;
@@ -440,10 +500,12 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     setHasUnsavedChanges(false);
     if (action.kind === 'exit') {
       onExit?.();
+    } else if (action.kind === 'classic') {
+      onOpenClassicDecoration?.();
     } else {
       performRoomSwitch(action.nextRoomId);
     }
-  }, [lang, onExit, pendingAction, performRoomSwitch, showNotice]);
+  }, [lang, onExit, onOpenClassicDecoration, pendingAction, performRoomSwitch, showNotice]);
 
   const updatePreviewForClientPoint = useCallback(
     (drag: ActiveDragState, clientX: number, clientY: number): ActivePlacementPreview | null => {
@@ -906,6 +968,10 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
           setSelectedInstanceId(null);
         } else if (confirmResetOpen) {
           setConfirmResetOpen(false);
+        } else if (roomAccessPanelOpen) {
+          setRoomAccessPanelOpen(false);
+        } else if (mobileInventoryOpen) {
+          setMobileInventoryOpen(false);
         }
         return;
       }
@@ -926,6 +992,8 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     isDragging,
     placingAssetId,
     confirmResetOpen,
+    roomAccessPanelOpen,
+    mobileInventoryOpen,
     finishDrag,
     handleRotate,
     handleRemove,
@@ -1003,26 +1071,26 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
   return (
     <div
       data-testid="free-room-editor"
-      className={`flex h-full w-full flex-col overflow-hidden bg-[#e7dccb] text-[#432712] ${
+      className={`flex h-full w-full flex-col overflow-hidden bg-[#ebe0cf] text-[#432712] ${
         isDragging ? 'touch-none select-none' : ''
       }`}
     >
-      {/* Compact single-row workspace toolbar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cbb699] bg-[#faf4ea] px-3 py-2 sm:px-4">
-        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:gap-3">
+      {/* Compact Scandinavian workspace toolbar: 2 crisp rows on mobile, 1 unified row on desktop */}
+      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#cbb699] bg-gradient-to-b from-[#fffdf8] to-[#f7ecdc] px-3 py-2 shadow-[0_2px_10px_rgba(67,39,18,0.06)] sm:px-4">
+        <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto sm:gap-2.5">
           {onExit && (
             <button
               type="button"
               data-testid="free-editor-back-btn"
               onClick={handleRequestExit}
               aria-label={lang === 'tr' ? 'Evim ekranına dön' : 'Back to My Home'}
-              className="flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-bold text-[#432712] transition hover:bg-[#f2e6d4] cursor-pointer"
+              className="flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-bold text-[#432712] transition hover:bg-[#f2e6d4] cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">{lang === 'tr' ? 'Evim' : 'My Home'}</span>
             </button>
           )}
-          <h1 className="min-w-0 shrink-0 truncate font-display text-[13px] font-bold tracking-tight text-[#432712] sm:text-base">
+          <h1 className="sr-only md:not-sr-only md:shrink-0 md:font-display md:text-base md:font-extrabold md:tracking-tight md:text-[#432712]">
             {lang === 'tr' ? 'Serbest Tasarım' : 'Free Home Design'}
           </h1>
           <label className="sr-only" htmlFor="editor-room-select">
@@ -1033,7 +1101,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
             data-testid="editor-room-select"
             value={roomId}
             onChange={(e) => handleRoomSwitch(e.target.value)}
-            className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-semibold text-[#432712] focus:border-[#3d7a55] focus:outline-none focus:ring-2 focus:ring-[#3d7a55]/25 sm:flex-none sm:max-w-[260px]"
+            className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-[#bfa786] bg-[#fffdf8] px-2.5 text-xs font-bold text-[#432712] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] focus:border-[#3d7a55] focus:outline-none focus:ring-2 focus:ring-[#3d7a55]/25 sm:flex-none sm:max-w-[272px]"
           >
             {(lockedRooms && lockedRooms.length > 0) ||
             (unsupportedRooms && unsupportedRooms.length > 0) ? (
@@ -1096,18 +1164,18 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
               aria-expanded={roomAccessPanelOpen}
               aria-label={
                 lang === 'tr'
-                  ? 'Kilitli ve desteklenmeyen odaları göster'
-                  : 'View locked and unsupported rooms'
+                  ? 'Oda erişim durumunu ve kilitli odaları göster'
+                  : 'View room access and locked rooms'
               }
               title={
                 lang === 'tr'
-                  ? 'Kilitli ve desteklenmeyen odalar'
-                  : 'Locked and unsupported rooms'
+                  ? 'Odalar ve kilit durumu'
+                  : 'Rooms & lock status'
               }
               onClick={() => setRoomAccessPanelOpen((v) => !v)}
-              className={`flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-xs font-semibold transition cursor-pointer ${
+              className={`flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-xs font-bold transition cursor-pointer ${
                 roomAccessPanelOpen
-                  ? 'border-[#8f5e16] bg-[#fdf1da] text-[#5e3d0a]'
+                  ? 'border-[#8f5e16] bg-[#fdf1da] text-[#5e3d0a] shadow-xs'
                   : 'border-[#c7b090] bg-[#fffdf8] text-[#5c3d24] hover:bg-[#f2e6d4]'
               }`}
             >
@@ -1118,7 +1186,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
             </button>
           )}
           <span
-            className="hidden items-center gap-1 whitespace-nowrap text-xs font-medium text-[#5c3d24] tabular-nums sm:inline-flex"
+            className="hidden items-center gap-1 whitespace-nowrap rounded-lg border border-[#dfd1bc] bg-[#fffdf8]/80 px-2.5 py-1.5 text-xs font-semibold text-[#5c3d24] tabular-nums sm:inline-flex"
             aria-label={
               lang === 'tr' ? `Kayıt durumu: ${saveLabel}` : `Save status: ${saveLabel}`
             }
@@ -1141,64 +1209,100 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {modeSwitchSlot}
+        <div className="flex w-full flex-wrap items-center justify-between gap-1 sm:w-auto sm:justify-end sm:gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            {modeSwitchSlot}
 
-          <button
-            type="button"
-            onClick={() => setShowGuides((v) => !v)}
-            aria-pressed={showGuides}
-            className={`flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition ${
-              showGuides
-                ? 'border-[#285238] bg-[#3d7a55] text-[#fffdf8]'
-                : 'border-[#c7b090] bg-[#fffdf8] text-[#432712] hover:bg-[#f2e6d4]'
-            }`}
-          >
-            <Grid className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{lang === 'tr' ? 'Kılavuz' : 'Guides'}</span>
-          </button>
-
-          {confirmResetOpen ? (
-            <div className="flex items-center gap-1 rounded-lg border border-[#b83b2a] bg-[#fdf1ef] px-2 py-1">
-              <span className="whitespace-nowrap text-xs font-semibold text-[#8f2d1f]">
-                {lang === 'tr' ? 'Oda sıfırlansın mı?' : 'Reset room?'}
-              </span>
+            {onOpenClassicDecoration && (
               <button
                 type="button"
-                onClick={handleConfirmReset}
-                className="min-h-[30px] rounded bg-[#c85b47] px-2.5 text-xs font-semibold text-[#fffdf8] hover:bg-[#b54d3b]"
+                data-testid="free-editor-classic-btn"
+                onClick={handleRequestOpenClassic}
+                aria-label={
+                  lang === 'tr'
+                    ? 'Klasik Dekorasyon görünümüne geç'
+                    : 'Switch to Classic Decoration'
+                }
+                title={lang === 'tr' ? 'Klasik Dekorasyon' : 'Classic Decoration'}
+                className="flex min-h-[34px] sm:min-h-[38px] shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-[#c7b090] bg-[#fffdf8] px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold text-[#5c3d24] transition hover:bg-[#f2e6d4] cursor-pointer"
               >
-                {lang === 'tr' ? 'Sıfırla' : 'Reset'}
+                <Sparkles className="h-3.5 w-3.5 text-[#8a5d29]" aria-hidden="true" />
+                <span className="sm:hidden">{lang === 'tr' ? 'Klasik' : 'Classic'}</span>
+                <span className="hidden sm:inline">
+                  {lang === 'tr' ? 'Klasik Dekorasyon' : 'Classic Decoration'}
+                </span>
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmResetOpen(false)}
-                className="min-h-[30px] rounded border border-[#c7b090] bg-[#fffdf8] px-2 text-xs font-medium text-[#432712]"
-              >
-                {lang === 'tr' ? 'İptal' : 'Cancel'}
-              </button>
-            </div>
-          ) : (
+            )}
+
             <button
               type="button"
-              onClick={() => setConfirmResetOpen(true)}
-              aria-label={lang === 'tr' ? 'Oda düzenini sıfırla' : 'Reset room layout'}
-              className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2.5 text-xs font-semibold text-[#432712] transition hover:bg-[#f2e6d4]"
+              onClick={() => setShowGuides((v) => !v)}
+              aria-pressed={showGuides}
+              className={`flex min-h-[34px] sm:min-h-[38px] shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+                showGuides
+                  ? 'border-[#285238] bg-[#3d7a55] text-[#fffdf8]'
+                  : 'border-[#c7b090] bg-[#fffdf8] text-[#432712] hover:bg-[#f2e6d4]'
+              }`}
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{lang === 'tr' ? 'Sıfırla' : 'Reset'}</span>
+              <Grid className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{lang === 'tr' ? 'Kılavuz' : 'Guides'}</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setMobileInventoryOpen((v) => !v)}
-            aria-expanded={mobileInventoryOpen}
-            className="flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#285238] bg-[#3d7a55] px-3 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#326746] lg:hidden"
+            {confirmResetOpen ? (
+              <div className="flex items-center gap-1 rounded-xl border border-[#b83b2a] bg-[#fdf1ef] px-2 py-1">
+                <span className="whitespace-nowrap text-[11px] font-bold text-[#8f2d1f]">
+                  {lang === 'tr' ? 'Oda sıfırlansın mı?' : 'Reset room?'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleConfirmReset}
+                  className="min-h-[28px] rounded-lg bg-[#c85b47] px-2 text-[11px] font-bold text-[#fffdf8] hover:bg-[#b54d3b] cursor-pointer"
+                >
+                  {lang === 'tr' ? 'Sıfırla' : 'Reset'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetOpen(false)}
+                  className="min-h-[28px] rounded-lg border border-[#c7b090] bg-[#fffdf8] px-2 text-[11px] font-semibold text-[#432712] cursor-pointer"
+                >
+                  {lang === 'tr' ? 'İptal' : 'Cancel'}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                aria-label={lang === 'tr' ? 'Oda düzenini sıfırla' : 'Reset room layout'}
+                title={lang === 'tr' ? 'Oda düzenini sıfırla' : 'Reset room layout'}
+                className="flex min-h-[34px] sm:min-h-[38px] shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-[#c7b090] bg-[#fffdf8] px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold text-[#432712] transition hover:bg-[#f2e6d4] cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{lang === 'tr' ? 'Sıfırla' : 'Reset'}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Compact mobile save + placed count status chip (fits cleanly on Row 2) */}
+          <span
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#dfd1bc] bg-[#fffdf8]/85 px-1.5 py-1 text-[10.5px] font-semibold text-[#5c3d24] tabular-nums sm:hidden"
+            aria-label={
+              lang === 'tr' ? `Kayıt durumu: ${saveLabel}` : `Save status: ${saveLabel}`
+            }
+            title={storageErrorText ?? undefined}
           >
-            <Package className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{lang === 'tr' ? 'Katalog' : 'Catalog'}</span>
-          </button>
+            {saveStatus === 'error' ? (
+              <AlertCircle className="h-3 w-3 text-[#b83b2a]" aria-hidden="true" />
+            ) : saveStatus === 'saved' ? (
+              <CheckCircle2 className="h-3 w-3 text-[#2f6e49]" aria-hidden="true" />
+            ) : (
+              <Save className="h-3 w-3 text-[#7c5f43]" aria-hidden="true" />
+            )}
+            <span>{saveLabel}</span>
+            <span aria-hidden="true" className="text-[#a58c71]">
+              ·
+            </span>
+            <span>{layout.items.length}</span>
+          </span>
         </div>
       </header>
 
@@ -1227,7 +1331,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
               type="button"
               data-testid="free-editor-guard-keep"
               onClick={() => setPendingAction(null)}
-              className="min-h-[34px] rounded-lg border border-[#c7b090] bg-[#fffdf8] px-3 font-semibold text-[#432712] hover:bg-[#f2e6d4] cursor-pointer"
+              className="min-h-[34px] rounded-xl border border-[#c7b090] bg-[#fffdf8] px-3 font-bold text-[#432712] hover:bg-[#f2e6d4] cursor-pointer"
             >
               {lang === 'tr' ? 'Düzenlemeye Dön' : 'Keep Editing'}
             </button>
@@ -1235,7 +1339,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
               type="button"
               data-testid="free-editor-guard-discard"
               onClick={handleConfirmPendingAction}
-              className="min-h-[34px] rounded-lg bg-[#c85b47] px-3 font-semibold text-[#fffdf8] hover:bg-[#b54d3b] cursor-pointer"
+              className="min-h-[34px] rounded-xl bg-[#c85b47] px-3 font-bold text-[#fffdf8] hover:bg-[#b54d3b] cursor-pointer"
             >
               {lang === 'tr' ? 'Vazgeç ve Çık' : 'Discard & Leave'}
             </button>
@@ -1243,28 +1347,59 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
         </div>
       )}
 
-      {/* Accessible room access explanation panel (shows locked & unsupported room reasons clearly on desktop and mobile) */}
+      {/* Accessible room access explanation panel (quick switch unlocked + locked progress + unsupported reasons) */}
       {roomAccessPanelOpen &&
         ((lockedRooms && lockedRooms.length > 0) ||
           (unsupportedRooms && unsupportedRooms.length > 0)) && (
           <div
             data-testid="room-access-panel"
-            className="max-h-[42dvh] overflow-y-auto border-b border-[#cbb699] bg-[#fffdf8] px-3 py-2.5 text-xs text-[#432712] shadow-sm sm:px-4"
+            className="max-h-[46dvh] overflow-y-auto border-b border-[#cbb699] bg-[#fffdf8] px-3 py-3 text-xs text-[#432712] shadow-md sm:px-4"
           >
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="font-display text-xs font-bold text-[#432712]">
-                {lang === 'tr' ? 'Oda Erişim Durumu' : 'Room Access Status'}
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="font-display text-xs font-extrabold text-[#432712]">
+                {lang === 'tr' ? 'Odalar ve Erişim Durumu' : 'Rooms & Access Status'}
               </span>
               <button
                 type="button"
                 aria-label={lang === 'tr' ? 'Paneli kapat' : 'Close panel'}
                 onClick={() => setRoomAccessPanelOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-[#d6c3a8] bg-[#faf4ea] text-[#5c3d24] hover:bg-[#f0e3cf] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#d6c3a8] bg-[#faf4ea] text-[#5c3d24] hover:bg-[#f0e3cf] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
+
+            {roomOptions.length > 0 && (
+              <div className="mb-3 space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#245235]">
+                  {lang === 'tr'
+                    ? `Açık Odalar (${roomOptions.length})`
+                    : `Available Rooms (${roomOptions.length})`}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {roomOptions.map((preset) => {
+                    const isCurrent = preset.roomId === roomId;
+                    return (
+                      <button
+                        key={preset.roomId}
+                        type="button"
+                        onClick={() => handleRoomSwitch(preset.roomId)}
+                        className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isCurrent
+                            ? 'border-[#285238] bg-[#e9f4ec] text-[#245235] shadow-xs'
+                            : 'border-[#d6c3a8] bg-[#faf4ea] text-[#432712] hover:bg-[#f2e6d4]'
+                        }`}
+                      >
+                        {isCurrent && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
               {lockedRooms && lockedRooms.length > 0 && (
                 <div className="space-y-1.5" data-testid="room-access-locked-list">
                   <div className="text-[11px] font-bold uppercase tracking-wide text-[#8f5e16]">
@@ -1272,19 +1407,41 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
                       ? `Kilitli Odalar (${lockedRooms.length})`
                       : `Locked Rooms (${lockedRooms.length})`}
                   </div>
-                  {lockedRooms.map((info) => (
-                    <div
-                      key={info.freeRoomId}
-                      data-testid={`locked-room-info-${info.freeRoomId}`}
-                      className="rounded-lg border border-dashed border-[#c99b4f] bg-[#fdf6e8] px-2.5 py-1.5"
-                    >
-                      <div className="flex items-center gap-1.5 font-semibold text-[#5e3d0a]">
-                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{info.label}</span>
+                  {lockedRooms.map((info) => {
+                    const pct =
+                      info.totalSlots > 0
+                        ? Math.round((info.completedSlots / info.totalSlots) * 100)
+                        : 0;
+                    return (
+                      <div
+                        key={info.freeRoomId}
+                        data-testid={`locked-room-info-${info.freeRoomId}`}
+                        className="rounded-xl border border-dashed border-[#c99b4f] bg-[#fdf6e8] px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 font-bold text-[#5e3d0a]">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{info.label}</span>
+                          </span>
+                          <span className="shrink-0 text-[10px] font-extrabold text-[#8f5e16] tabular-nums">
+                            {info.completedSlots}/{info.totalSlots}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#70490d]">{info.reason}</p>
+                        {info.totalSlots > 0 && (
+                          <div
+                            className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#ecd9b8]"
+                            aria-hidden="true"
+                          >
+                            <div
+                              className="h-full rounded-full bg-[#c98b2c] transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        )}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[#70490d]">{info.reason}</p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {unsupportedRooms && unsupportedRooms.length > 0 && (
@@ -1298,9 +1455,9 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
                     <div
                       key={info.legacyRoomId}
                       data-testid={`unsupported-room-info-${info.legacyRoomId}`}
-                      className="rounded-lg border border-[#dfd1bc] bg-[#f7f0e4] px-2.5 py-1.5"
+                      className="rounded-xl border border-[#dfd1bc] bg-[#f7f0e4] px-3 py-2"
                     >
-                      <div className="truncate font-semibold text-[#5c4836]">{info.label}</div>
+                      <div className="truncate font-bold text-[#5c4836]">{info.label}</div>
                       <p className="mt-0.5 text-[11px] text-[#75614f]">{info.reason}</p>
                     </div>
                   ))}
@@ -1310,29 +1467,23 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
           </div>
         )}
 
-      {/* Main Editor Body: dominant room canvas + docked inventory drawer (desktop) / slide-up sheet (mobile) */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      {/* Main Editor Body: dominant room canvas + docked inventory drawer (desktop) / split bottom sheet (mobile) */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Room Canvas Stage */}
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#efe9df]">
-          {/* Compact mobile save line */}
-          <div className="flex items-center justify-between border-b border-[#dfd1bc] bg-[#f7f0e4]/90 px-3 py-1 text-[11px] text-[#5c3d24] tabular-nums sm:hidden">
-            <span>
-              {saveLabel} ·{' '}
-              {lang === 'tr' ? `${layout.items.length} öğe` : `${layout.items.length} placed`}
-            </span>
-            {missingAssetCount > 0 && (
-              <span>
-                {lang === 'tr'
-                  ? `${missingAssetCount} eksik görsel`
-                  : `${missingAssetCount} missing asset(s)`}
-              </span>
-            )}
-          </div>
-
           <div
             ref={canvasHostRef}
             className={`relative min-h-0 flex-1 ${isDragging ? 'touch-none' : ''}`}
           >
+            {/* Missing asset quiet warning chip when applicable */}
+            {missingAssetCount > 0 && (
+              <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-lg border border-[#b87b1f] bg-[#fdf6e8] px-2.5 py-1 text-[11px] font-semibold text-[#70490d] shadow-xs tabular-nums">
+                {lang === 'tr'
+                  ? `${missingAssetCount} eksik görsel`
+                  : `${missingAssetCount} missing asset(s)`}
+              </div>
+            )}
+
             {/* Subtle validation / status banner overlaid cleanly at top-center of the canvas area */}
             {liveBannerText && (
               <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex justify-center">
@@ -1340,7 +1491,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
                   role="status"
                   aria-live="polite"
                   data-testid="editor-feedback-banner"
-                  className={`flex max-w-full items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-sm ${statusTone}`}
+                  className={`flex max-w-full items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-sm ${statusTone}`}
                 >
                   {preview && !preview.valid ? (
                     <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1355,6 +1506,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
                 </div>
               </div>
             )}
+
             <FreeRoomCanvas
               layout={layout}
               paddingRatio={0.09}
@@ -1371,10 +1523,24 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
             />
           </div>
 
+          {/* Quiet desktop interaction guide when canvas is idle */}
+          {!selectedInstance &&
+            !placingAsset &&
+            !preview &&
+            !roomAccessPanelOpen && (
+              <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 hidden justify-center lg:flex">
+                <div className="rounded-xl border border-[#cbb699]/80 bg-[#fffdf8]/88 px-3.5 py-1.5 text-[11px] font-semibold text-[#6c4f37] shadow-xs backdrop-blur-xs">
+                  {lang === 'tr'
+                    ? 'Taşımak veya döndürmek için odadaki mobilyaya dokunun · Eklemek için sağdaki katalogdan seçin'
+                    : 'Click any item in the room to move or rotate · Pick furniture from the catalog to add'}
+                </div>
+              </div>
+            )}
+
           {/* Contextual Action Bar anchored cleanly at bottom-center of canvas */}
           {(selectedInstance || placingAsset) && (
             <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex justify-center">
-              <div className="pointer-events-auto w-full max-w-lg">
+              <div className="pointer-events-auto w-full max-w-xl">
                 <PlacementActionBar
                   selectedInstance={selectedInstance}
                   selectedAsset={selectedAsset}
@@ -1400,13 +1566,14 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
             </div>
           )}
 
-          {/* Subtle mobile bottom drawer hint when nothing selected & catalog closed */}
+          {/* Mobile bottom thumb-zone catalog launcher when nothing selected & catalog closed */}
           {!selectedInstance && !placingAsset && !mobileInventoryOpen && (
             <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex justify-center lg:hidden">
               <button
                 type="button"
+                data-testid="mobile-catalog-open-btn"
                 onClick={() => setMobileInventoryOpen(true)}
-                className="pointer-events-auto flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-[#285238] bg-[#3d7a55] px-5 text-xs font-semibold text-[#fffdf8] shadow-md"
+                className="pointer-events-auto casa-btn-sage flex min-h-[44px] items-center gap-2 rounded-2xl px-5 text-xs font-extrabold text-[#fffdf8] cursor-pointer"
               >
                 <Package className="h-4 w-4" aria-hidden="true" />
                 <span>
@@ -1430,12 +1597,12 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
           lang={lang}
           onSelectForPlacement={handleSelectInventoryItem}
           onStartDrag={handleStartInventoryDrag}
-          className="hidden w-[336px] shrink-0 border-l lg:flex"
+          className="hidden w-[348px] shrink-0 border-l lg:flex"
         />
 
-        {/* Mobile bottom-sheet inventory drawer (leaves top portion of room visible) */}
+        {/* Mobile split bottom-sheet inventory drawer (canvas shrinks proportionally above so room remains clearly visible) */}
         {mobileInventoryOpen && (
-          <div className="absolute inset-x-0 bottom-0 z-30 flex h-[56%] flex-col overflow-hidden rounded-t-2xl border-t-2 border-[#5c3d24] bg-[#faf4ea] shadow-2xl lg:hidden">
+          <div className="z-30 flex h-[47dvh] max-h-[390px] shrink-0 flex-col overflow-hidden rounded-t-[22px] border-t-2 border-[#5c3d24] bg-[#faf4ea] shadow-[0_-10px_28px_rgba(67,39,18,0.18)] lg:hidden anim-drawer-up">
             <FurnitureInventoryDrawer
               layout={layout}
               activePlacementAssetId={effectivePlacingAssetId}

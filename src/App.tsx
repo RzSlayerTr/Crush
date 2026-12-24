@@ -1,5 +1,6 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   Camera,
   Check,
@@ -96,7 +97,6 @@ import {
 import {
   claimMilestoneReward,
   clampAudioVolume,
-  clearProgress,
   getModeProgress,
   loadProgress,
   markTutorialCompleted,
@@ -130,10 +130,17 @@ import {
   getLockedSupportedFreeRoomInfos,
   getSupportedFreeRoomMappings,
   getUnsupportedFreeRoomInfos,
-  resolveInitialFreeRoomId,
   toEditorRoomPresets,
+  type EditorExitGuardState,
   type FreeRoomMappingEntry,
 } from './game/freePlacementIntegration';
+import {
+  canLeaveFreeDesignDirectly,
+  computeOpenClassicDecorationState,
+  computeOpenFreeDesignState,
+  isBottomNavVisible,
+  isHomeTabHighlighted,
+} from './game/freePlacementNavigation';
 import {
   buildFreeDesignUnlockNotification,
   detectProgressionUnlockTransition,
@@ -143,6 +150,7 @@ import {
   deriveUnlockedKenneyAssets,
   type NewlyUnlockedFurnitureItem,
 } from './game/freePlacementUnlocks';
+import { executeFullGameReset } from './game/gameReset';
 import {
   ActiveSessionMode,
   AppScreen,
@@ -259,6 +267,7 @@ export default function App() {
   const [screen, setScreen] = useState<AppScreen>(shouldAutostart ? 'playing' : 'title');
   const [viewMode, setViewMode] = useState<ViewMode>('puzzle');
   const [freeDesignInitialRoomId, setFreeDesignInitialRoomId] = useState<string>('free_h1_living');
+  const [freeDesignResetRevision, setFreeDesignResetRevision] = useState<number>(0);
   const [activeLevelIdx, setActiveLevelIdx] = useState<number>(() =>
     Math.max(0, getModeProgress(initialProgress, initialProgress.preferredMode).currentLevel - 1)
   );
@@ -506,7 +515,13 @@ export default function App() {
     newlyUnlockedRooms: FreeRoomMappingEntry[];
   } | null>(null);
   const [flyingTokens, setFlyingTokens] = useState<FlyingBlueprint[]>([]);
+  const [pendingFreeDesignLeaveOpen, setPendingFreeDesignLeaveOpen] = useState<boolean>(false);
 
+  const freeDesignDirtyRef = useRef<EditorExitGuardState>({
+    hasUnsavedChanges: false,
+    isPlacingOrDragging: false,
+  });
+  const pendingFreeDesignLeaveActionRef = useRef<(() => void) | null>(null);
   const homeBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const unlockNoticeShowTimerRef = useRef<number | null>(null);
@@ -628,6 +643,47 @@ export default function App() {
       screen === 'playing' && outcome === 'playing' && (viewMode === 'puzzle' || turnsTaken > 0);
     document.body.dataset.sessionActive = isSessionActive ? '1' : '0';
   }, [screen, activeModal.type, outcome, viewMode, turnsTaken]);
+
+  useEffect(() => {
+    if (screen !== 'playing' || viewMode !== 'free_design') {
+      freeDesignDirtyRef.current = { hasUnsavedChanges: false, isPlacingOrDragging: false };
+    }
+  }, [screen, viewMode]);
+
+  const handleFreeDesignDirtyStateChange = useCallback(
+    (state: { hasUnsavedChanges: boolean; isPlacingOrDragging: boolean }) => {
+      freeDesignDirtyRef.current = {
+        hasUnsavedChanges: state.hasUnsavedChanges,
+        isPlacingOrDragging: state.isPlacingOrDragging,
+      };
+    },
+    []
+  );
+
+  const runWithFreeDesignGuard = useCallback(
+    (proceed: () => void) => {
+      if (canLeaveFreeDesignDirectly(screen, viewMode, freeDesignDirtyRef.current)) {
+        proceed();
+        return;
+      }
+      pendingFreeDesignLeaveActionRef.current = proceed;
+      setPendingFreeDesignLeaveOpen(true);
+    },
+    [screen, viewMode]
+  );
+
+  const handleCancelFreeDesignLeave = useCallback(() => {
+    pendingFreeDesignLeaveActionRef.current = null;
+    setPendingFreeDesignLeaveOpen(false);
+  }, []);
+
+  const handleConfirmFreeDesignLeave = useCallback(() => {
+    const action = pendingFreeDesignLeaveActionRef.current;
+    pendingFreeDesignLeaveActionRef.current = null;
+    setPendingFreeDesignLeaveOpen(false);
+    freeDesignDirtyRef.current = { hasUnsavedChanges: false, isPlacingOrDragging: false };
+    action?.();
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -1354,7 +1410,9 @@ export default function App() {
         return;
       }
       if (e.key === 'Escape') {
-        if (showMechanicGuide) {
+        if (pendingFreeDesignLeaveOpen) {
+          handleCancelFreeDesignLeave();
+        } else if (showMechanicGuide) {
           setShowMechanicGuide(false);
         } else if (activeTutorialId) {
           dismissTutorial();
@@ -1395,6 +1453,8 @@ export default function App() {
     screen,
     viewMode,
     handleStartFromMenu,
+    pendingFreeDesignLeaveOpen,
+    handleCancelFreeDesignLeave,
     activeTutorialId,
     dismissTutorial,
     showMechanicGuide,
@@ -2150,13 +2210,39 @@ export default function App() {
       if (firstLevelOfHouse >= 0) {
         launchLevel(firstLevelOfHouse);
       }
-      setViewMode('home');
+      setFreeDesignInitialRoomId(
+        computeOpenFreeDesignState(
+          {
+            screen: 'playing',
+            viewMode: 'home',
+            activeHouseIdx: nextIdx,
+            activeRoomId: nextHouse.roomIds[0],
+            freeDesignInitialRoomId,
+            hasSelectedSlot: false,
+            surfaceDrawerOpen: false,
+            photoMode: false,
+            hammerActive: false,
+            paintbrushActive: false,
+          },
+          progressRef.current.placedStyles,
+          nextHouse.roomIds[0]
+        ).next.freeDesignInitialRoomId
+      );
+      setViewMode('free_design');
       showToast(nextHouse.name[lang]);
     }
-  }, [activeModal, lang, launchLevel, showToast]);
+  }, [activeModal, freeDesignInitialRoomId, lang, launchLevel, showToast]);
 
-  const handleResetProgress = useCallback(() => {
-    const fresh = clearProgress(lang);
+  const handleResetProgress = useCallback((): { ok: boolean; errorMessage?: string } => {
+    const resetResult = executeFullGameReset({ preserveLanguage: lang });
+    if (!resetResult.ok) {
+      showToast(t.progressResetError);
+      return { ok: false, errorMessage: t.progressResetError };
+    }
+
+    const fresh = resetResult.freshProgress;
+    saveProgress(fresh);
+    progressRef.current = fresh;
     gameModeRef.current = fresh.preferredMode;
     sessionModeRef.current = fresh.preferredMode;
     setSessionMode(fresh.preferredMode);
@@ -2223,6 +2309,7 @@ export default function App() {
     setIvyGrid(initIvy0);
     setObjectiveProgress(emptyObj0);
     setMovesLeft(lvl0.moves);
+    setTurnsTaken(0);
     setSecondsLeft(dur0);
     secondsLeftRef.current = dur0;
     levelScoreRef.current = 0;
@@ -2244,10 +2331,25 @@ export default function App() {
     setSelectedSlot(null);
     setSurfaceDrawerOpen(false);
     setPhotoMode(false);
+    setRecentlyPlacedId(null);
+    setFlyingTokens([]);
+    setFreeDesignInitialRoomId('free_h1_living');
+    pendingFreeDesignLeaveActionRef.current = null;
+    setPendingFreeDesignLeaveOpen(false);
+    freeDesignDirtyRef.current = { hasUnsavedChanges: false, isPlacingOrDragging: false };
+    setFreeDesignResetRevision((rev) => rev + 1);
     setActiveModal({ type: 'none' });
-    setViewMode('puzzle');
+    setViewMode((cur) => (cur === 'free_design' || cur === 'home' ? cur : 'puzzle'));
     showToast(t.progressReset);
-  }, [baseEndlessBoardDef.numColors, lang, resetTutorialState, showToast, t.progressReset]);
+    return { ok: true };
+  }, [
+    baseEndlessBoardDef.numColors,
+    lang,
+    resetTutorialState,
+    showToast,
+    t.progressReset,
+    t.progressResetError,
+  ]);
 
   // Strict board-validated tutorial trigger for first-encounter campaign mechanics
   useEffect(() => {
@@ -2525,22 +2627,92 @@ export default function App() {
       createEmptyEditorRoom(roomId, 6, 6, Date.now()),
     []
   );
-  const handleOpenFreeDesign = useCallback(() => {
+  const handleOpenFreeDesign = useCallback(
+    (preferredLegacyRoomId?: string) => {
+      const res = computeOpenFreeDesignState(
+        {
+          screen,
+          viewMode,
+          activeHouseIdx,
+          activeRoomId,
+          freeDesignInitialRoomId,
+          hasSelectedSlot: selectedSlot !== null,
+          surfaceDrawerOpen,
+          photoMode,
+          hammerActive,
+          paintbrushActive,
+        },
+        progressRef.current.placedStyles,
+        preferredLegacyRoomId
+      );
+      setActiveModal({ type: 'none' });
+      pendingFreeDesignLeaveActionRef.current = null;
+      setPendingFreeDesignLeaveOpen(false);
+      if (!res.changed) {
+        return;
+      }
+      gameAudio.playUiToggle();
+      setSelectedSlot(null);
+      setSurfaceDrawerOpen(false);
+      setPhotoMode(false);
+      setHammerActive(false);
+      setPaintbrushActive(false);
+      setFreeDesignInitialRoomId(res.next.freeDesignInitialRoomId);
+      setScreen(res.next.screen);
+      setViewMode(res.next.viewMode);
+    },
+    [
+      activeHouseIdx,
+      activeRoomId,
+      freeDesignInitialRoomId,
+      hammerActive,
+      paintbrushActive,
+      photoMode,
+      screen,
+      selectedSlot,
+      surfaceDrawerOpen,
+      viewMode,
+    ]
+  );
+
+  const handleOpenClassicDecoration = useCallback(() => {
+    const res = computeOpenClassicDecorationState(
+      {
+        screen,
+        viewMode,
+        activeHouseIdx,
+        activeRoomId,
+        freeDesignInitialRoomId,
+        hasSelectedSlot: selectedSlot !== null,
+        surfaceDrawerOpen,
+        photoMode,
+        hammerActive,
+        paintbrushActive,
+      },
+      freeDesignDirtyRef.current
+    );
+    if (!res.allowed) {
+      return;
+    }
     gameAudio.playUiToggle();
+    freeDesignDirtyRef.current = { hasUnsavedChanges: false, isPlacingOrDragging: false };
     setSelectedSlot(null);
     setSurfaceDrawerOpen(false);
     setPhotoMode(false);
-    setHammerActive(false);
-    setPaintbrushActive(false);
-    setFreeDesignInitialRoomId(
-      resolveInitialFreeRoomId(activeRoomId, progressRef.current.placedStyles)
-    );
-    setViewMode('free_design');
-  }, [activeRoomId]);
-  const handleExitFreeDesign = useCallback(() => {
-    gameAudio.playUiToggle();
-    setViewMode('home');
-  }, []);
+    setScreen(res.next.screen);
+    setViewMode(res.next.viewMode);
+  }, [
+    activeHouseIdx,
+    activeRoomId,
+    freeDesignInitialRoomId,
+    hammerActive,
+    paintbrushActive,
+    photoMode,
+    screen,
+    selectedSlot,
+    surfaceDrawerOpen,
+    viewMode,
+  ]);
 
   const isFreeDesignOpen = screen === 'playing' && viewMode === 'free_design';
 
@@ -2586,12 +2758,7 @@ export default function App() {
               gameAudio.playUiToggle();
               setActiveModal({ type: 'map' });
             }}
-            onOpenHome={() => {
-              gameAudio.playUiToggle();
-              setActiveModal({ type: 'none' });
-              setScreen('playing');
-              setViewMode('home');
-            }}
+            onOpenHome={() => handleOpenFreeDesign()}
             onOpenShop={() => {
               gameAudio.playUiToggle();
               setActiveModal({ type: 'shop', returnTo: 'none' });
@@ -3322,18 +3489,20 @@ export default function App() {
                   <LazyBoundary
                     lang={lang}
                     inline
-                    onClose={handleExitFreeDesign}
+                    onClose={handleOpenClassicDecoration}
                   >
                     <FreeRoomEditor
                       rooms={freeDesignRooms}
                       initialRoomId={freeDesignInitialRoomId}
+                      resetRevision={freeDesignResetRevision}
                       defaultLayoutFactory={freeDesignDefaultFactory}
                       lockedRooms={freeDesignLockedRooms}
                       unsupportedRooms={freeDesignUnsupportedRooms}
                       placedStyles={progress.placedStyles}
                       lang={lang}
                       unlockedAssetIds={freeDesignUnlockedIds}
-                      onExit={handleExitFreeDesign}
+                      onOpenClassicDecoration={handleOpenClassicDecoration}
+                      onDirtyStateChange={handleFreeDesignDirtyStateChange}
                     />
                   </LazyBoundary>
                 </div>
@@ -3531,16 +3700,16 @@ export default function App() {
                             })}
                           </div>
 
-                          {/* Entry point to integrated Free Home Design editor */}
+                          {/* Return to primary Free Home Design workspace */}
                           <div className="flex items-center justify-center">
                             <button
                               type="button"
                               data-testid="home-free-design-btn"
-                              onClick={handleOpenFreeDesign}
+                              onClick={() => handleOpenFreeDesign()}
                               className="h-8 px-3.5 rounded-full bg-[#EAF4ED] hover:bg-[#DCECE1] border-[1.8px] border-[#5D9470] text-[#24573A] font-display text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs active:translate-y-[1px] transition-all whitespace-nowrap"
                             >
                               <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              <span>{t.freeDesignBtn}</span>
+                              <span>{t.backToFreeDesignBtn}</span>
                             </button>
                           </div>
                         </div>
@@ -3639,7 +3808,7 @@ export default function App() {
               {freeDesignUnlockNotice && screen === 'playing' && (
                 <div
                   className={`pointer-events-none absolute inset-x-3 z-[60] flex justify-center ${
-                    viewMode === 'free_design'
+                    viewMode === 'home' && photoMode
                       ? 'bottom-4'
                       : 'bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))]'
                   }`}
@@ -3701,8 +3870,8 @@ export default function App() {
 
             </section>
 
-            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock (hidden in Photo Mode & Free Home Design) */}
-            {!(viewMode === 'home' && photoMode) && viewMode !== 'free_design' && (
+            {/* Unified Warm Cream & Oak 5-Tab Navigation Dock (visible in Puzzle, Free Design, and Classic Decoration) */}
+            {isBottomNavVisible(viewMode, photoMode) && (
             <BottomNavBar
               ariaLabel={t.puzzle}
               items={[
@@ -3724,19 +3893,14 @@ export default function App() {
                   label: t.myHome,
                   icon: Home,
                   iconColorClass: 'text-[#3B856E]',
-                  active: viewMode === 'home',
+                  active: isHomeTabHighlighted(viewMode),
+                  ariaCurrent: isHomeTabHighlighted(viewMode) ? 'page' : undefined,
                   badge: unplacedCount,
                   badgeVariant: 'terracotta',
                   badgeTestId: 'unplaced-badge',
                   testId: 'tab-home',
                   buttonRef: homeBtnRef,
-                  onClick: () => {
-                    gameAudio.playUiToggle();
-                    setSelectedSlot(null);
-                    setHammerActive(false);
-                    setPaintbrushActive(false);
-                    setViewMode('home');
-                  },
+                  onClick: () => handleOpenFreeDesign(),
                 },
                 {
                   id: 'puzzle',
@@ -3746,27 +3910,28 @@ export default function App() {
                   fillIconWhenActive: true,
                   active: viewMode === 'puzzle',
                   testId: 'tab-puzzle',
-                  onClick: () => {
-                    gameAudio.playUiToggle();
-                    setSelectedSlot(null);
-                    setSurfaceDrawerOpen(false);
-                    setPhotoMode(false);
-                    if (outcomeRef.current === 'won' && sessionModeRef.current !== 'endless') {
-                      if (
-                        sessionModeRef.current === 'daily' ||
-                        sessionModeRef.current === 'weekly' ||
-                        sessionModeRef.current === 'bonus'
-                      ) {
-                        setViewMode('puzzle');
-                        setActiveModal({ type: 'win' });
+                  onClick: () =>
+                    runWithFreeDesignGuard(() => {
+                      gameAudio.playUiToggle();
+                      setSelectedSlot(null);
+                      setSurfaceDrawerOpen(false);
+                      setPhotoMode(false);
+                      if (outcomeRef.current === 'won' && sessionModeRef.current !== 'endless') {
+                        if (
+                          sessionModeRef.current === 'daily' ||
+                          sessionModeRef.current === 'weekly' ||
+                          sessionModeRef.current === 'bonus'
+                        ) {
+                          setViewMode('puzzle');
+                          setActiveModal({ type: 'win' });
+                          return;
+                        }
+                        const nextIdx = Math.max(0, activeModeProgress.currentLevel - 1);
+                        launchLevel(nextIdx);
                         return;
                       }
-                      const nextIdx = Math.max(0, activeModeProgress.currentLevel - 1);
-                      launchLevel(nextIdx);
-                      return;
-                    }
-                    setViewMode('puzzle');
-                  },
+                      setViewMode('puzzle');
+                    }),
                 },
                 {
                   id: 'shop',
@@ -3873,15 +4038,13 @@ export default function App() {
               onOpenChallenges={() => setActiveModal({ type: 'challenges', initialTab: 'daily' })}
               onChangeGameMode={handleChangeGameMode}
               onSelectLevel={(idx) => openLevelBrief(idx, 'map')}
-              onGoMenu={() => {
-                setActiveModal({ type: 'none' });
-                setScreen('title');
-              }}
-              onOpenHome={() => {
-                setActiveModal({ type: 'none' });
-                setScreen('playing');
-                setViewMode('home');
-              }}
+              onGoMenu={() =>
+                runWithFreeDesignGuard(() => {
+                  setActiveModal({ type: 'none' });
+                  setScreen('title');
+                })
+              }
+              onOpenHome={() => handleOpenFreeDesign()}
               onOpenShop={() => setActiveModal({ type: 'shop', returnTo: 'map' })}
               onOpenSettings={() => setActiveModal({ type: 'settings', returnTo: 'map' })}
               onClose={() => {
@@ -3911,9 +4074,15 @@ export default function App() {
               lang={lang}
               progress={progress}
               initialTab={activeModal.initialTab}
-              onStartDaily={(daily) => launchChallengeLevel({ kind: 'daily', daily })}
-              onStartWeeklyStage={(stage) => launchChallengeLevel({ kind: 'weekly', stage })}
-              onStartBonusLevel={(bonus) => launchChallengeLevel({ kind: 'bonus', bonus })}
+              onStartDaily={(daily) =>
+                runWithFreeDesignGuard(() => launchChallengeLevel({ kind: 'daily', daily }))
+              }
+              onStartWeeklyStage={(stage) =>
+                runWithFreeDesignGuard(() => launchChallengeLevel({ kind: 'weekly', stage }))
+              }
+              onStartBonusLevel={(bonus) =>
+                runWithFreeDesignGuard(() => launchChallengeLevel({ kind: 'bonus', bonus }))
+              }
               onClaimMilestone={handleClaimMilestone}
               onClose={() => {
               if (viewMode === 'puzzle' && outcomeRef.current === 'won') {
@@ -3940,7 +4109,9 @@ export default function App() {
             isReplay={activeModeProgress.completedLevels.includes(briefLevelDef.id)}
             boosters={progress.boosters}
             onChangeGameMode={handleChangeGameMode}
-            onStart={() => launchLevel(activeModal.levelIndex)}
+            onStart={() =>
+              runWithFreeDesignGuard(() => launchLevel(activeModal.levelIndex))
+            }
             onClose={() =>
               setActiveModal(activeModal.returnTo === 'map' ? { type: 'map' } : { type: 'none' })
             }
@@ -4026,7 +4197,8 @@ export default function App() {
             hasMoreLevels={!isChallengeSession && activeLevelIdx < LEVELS.length - 1}
             onDecorate={() => {
               const targetHouse = getHouseById(currentLevel.houseId);
-              if (isHouseUnlocked(targetHouse.index, progress.placedStyles)) {
+              const canSelectLevelRoom = isHouseUnlocked(targetHouse.index, progress.placedStyles);
+              if (canSelectLevelRoom) {
                 setActiveHouseIdx(targetHouse.index);
                 setActiveRoomId(currentLevel.roomId);
                 setProgress((prev) => ({
@@ -4035,8 +4207,7 @@ export default function App() {
                   currentRoomId: currentLevel.roomId,
                 }));
               }
-              setActiveModal({ type: 'none' });
-              setViewMode('home');
+              handleOpenFreeDesign(canSelectLevelRoom ? currentLevel.roomId : undefined);
             }}
             onReplay={() =>
               isChallengeSession && activeChallengeSpec
@@ -4216,10 +4387,12 @@ export default function App() {
                 };
               })
             }
-            onGoMenu={() => {
-              setActiveModal({ type: 'none' });
-              setScreen('title');
-            }}
+            onGoMenu={() =>
+              runWithFreeDesignGuard(() => {
+                setActiveModal({ type: 'none' });
+                setScreen('title');
+              })
+            }
             onOpenMechanicGuide={() => {
               setActiveModal({ type: 'none' });
               setShowMechanicGuide(true);
@@ -4264,6 +4437,45 @@ export default function App() {
             maxUnlockedLevel={progress.normal.maxUnlockedLevel}
             onClose={() => setShowMechanicGuide(false)}
           />
+        )}
+
+        {pendingFreeDesignLeaveOpen && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-live="assertive"
+            data-testid="free-design-nav-guard"
+            className="absolute inset-0 z-[65] flex items-center justify-center bg-[#2E2219]/62 p-4 anim-backdrop-in"
+          >
+            <div className="w-full max-w-[360px] rounded-2xl border-[2px] border-[#b87b1f] bg-[#FFFDF8] p-4 text-[#432712] shadow-2xl anim-modal-pop">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#b87b1f]" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-sm font-bold text-[#432712]">
+                    {t.freeDesignUnsavedTitle}
+                  </p>
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      data-testid="free-design-nav-guard-keep"
+                      onClick={handleCancelFreeDesignLeave}
+                      className="min-h-[38px] rounded-lg border border-[#c7b090] bg-[#fffdf8] px-3 text-xs font-semibold text-[#432712] hover:bg-[#f2e6d4] cursor-pointer"
+                    >
+                      {t.freeDesignUnsavedKeep}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="free-design-nav-guard-discard"
+                      onClick={handleConfirmFreeDesignLeave}
+                      className="min-h-[38px] rounded-lg bg-[#c85b47] px-3 text-xs font-semibold text-[#fffdf8] hover:bg-[#b54d3b] cursor-pointer"
+                    >
+                      {t.freeDesignUnsavedDiscard}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
       </main>
     </div>

@@ -16,6 +16,8 @@ export interface Translations {
   freeDesignUnsavedKeep: string;
   freeDesignUnsavedDiscard: string;
   freeDesignDismissNotice: string;
+  classicDecorationBtn: string;
+  backToFreeDesignBtn: string;
   shop: string;
   settings: string;
   puzzle: string;
@@ -93,6 +95,7 @@ export interface Translations {
   cancel: string;
   resetAll: string;
   progressReset: string;
+  progressResetError: string;
   noHammer: string;
   noPaintbrush: string;
   noExtraMoves: string;
@@ -386,6 +389,7 @@ const EN: Translations = {
   cancel: 'Cancel',
   resetAll: 'Reset All',
   progressReset: 'Progress reset to Level 1',
+  progressResetError: 'Reset could not complete because browser storage failed. Your existing save was kept.',
   noHammer: 'No hammers left — visit Shop or earn 3★',
   noPaintbrush: 'No brushes left — visit Shop to restock',
   noExtraMoves: 'No extra moves/time left — visit Shop',
@@ -582,6 +586,8 @@ const EN: Translations = {
   freeDesignUnsavedKeep: 'Keep Editing',
   freeDesignUnsavedDiscard: 'Discard & Leave',
   freeDesignDismissNotice: 'Dismiss',
+  classicDecorationBtn: 'Classic Decoration',
+  backToFreeDesignBtn: 'Back to Free Design',
   archetypes: {
     tutorial: 'Guide',
     score_rush: 'Score Rush',
@@ -633,6 +639,8 @@ const TR: Translations = {
   freeDesignUnsavedKeep: 'Düzenlemeye Dön',
   freeDesignUnsavedDiscard: 'Vazgeç ve Çık',
   freeDesignDismissNotice: 'Kapat',
+  classicDecorationBtn: 'Klasik Dekorasyon',
+  backToFreeDesignBtn: 'Serbest Tasarıma Dön',
   shop: 'Dükkan',
   settings: 'Ayarlar',
   puzzle: 'Oyna',
@@ -710,6 +718,7 @@ const TR: Translations = {
   cancel: 'İptal',
   resetAll: 'Sıfırla',
   progressReset: 'İlerleme 1. Bölüme sıfırlandı',
+  progressResetError: 'Tarayıcı depolaması hata verdiği için sıfırlama tamamlanamadı. Mevcut kaydın korundu.',
   noHammer: 'Çekiç kalmadı — Dükkandan al veya 3★ kazan',
   noPaintbrush: 'Fırça kalmadı — Dükkandan yenileyebilirsin',
   noExtraMoves: 'Ek hamle/süre kalmadı — Dükkana göz at',

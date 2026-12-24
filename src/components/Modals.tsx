@@ -1096,7 +1096,7 @@ interface SettingsModalProps {
   onChangeMusicVolume: (volume: number) => void;
   onGoMenu: () => void;
   onOpenMechanicGuide?: () => void;
-  onResetProgress: () => void;
+  onResetProgress: () => { ok: boolean; errorMessage?: string } | void;
   onClose: () => void;
 }
 
@@ -1117,6 +1117,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const t = getT(lang);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const lastSfxRef = useRef(sfxVolume > 0 ? sfxVolume : 100);
   const lastMusicRef = useRef(musicVolume > 0 ? musicVolume : 100);
 
@@ -1426,7 +1427,10 @@ export function SettingsModal({
           {!confirmReset ? (
             <button
               type="button"
-              onClick={() => setConfirmReset(true)}
+              onClick={() => {
+                setResetError(null);
+                setConfirmReset(true);
+              }}
               className="w-full h-10 px-4 rounded-2xl border-[1.5px] border-[#DFB0A6] bg-[#FDF1EE] hover:bg-[#F9E3DD] text-[#9E3E2E] font-bold text-xs cursor-pointer transition-colors"
             >
               {t.resetProgress}
@@ -1439,7 +1443,10 @@ export function SettingsModal({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(false)}
+                  onClick={() => {
+                    setConfirmReset(false);
+                    setResetError(null);
+                  }}
                   className="h-9 rounded-xl bg-white border border-[#D4C3B0] text-[#524133] text-xs font-bold cursor-pointer"
                 >
                   {t.cancel}
@@ -1448,14 +1455,28 @@ export function SettingsModal({
                   type="button"
                   data-testid="confirm-reset-btn"
                   onClick={() => {
+                    const result = onResetProgress();
+                    if (result && !result.ok) {
+                      setResetError(result.errorMessage ?? t.progressResetError);
+                      return;
+                    }
+                    setResetError(null);
                     setConfirmReset(false);
-                    onResetProgress();
                   }}
                   className="h-9 rounded-xl bg-[#CC5E4B] hover:bg-[#B24B39] text-white text-xs font-bold cursor-pointer"
                 >
                   {t.resetAll}
                 </button>
               </div>
+              {resetError && (
+                <p
+                  role="alert"
+                  data-testid="settings-reset-error"
+                  className="mt-2 rounded-lg border border-[#D89A8E] bg-[#FFF8F6] px-2.5 py-1.5 text-[11px] font-semibold text-[#8A3224] text-center"
+                >
+                  {resetError}
+                </p>
+              )}
             </div>
           )}
 

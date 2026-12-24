@@ -414,7 +414,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
       data-room-id={layout.roomId}
       data-selected-id={selectedInstanceId ?? ''}
       data-preview-valid={preview ? (preview.valid ? 'true' : 'false') : ''}
-      className={`relative overflow-hidden select-none bg-[#efe9df] ${
+      className={`relative overflow-hidden select-none bg-[radial-gradient(ellipse_92%_82%_at_50%_46%,#faf4ea_0%,#efe6d8_66%,#e3d5c1_100%)] ${
         isDragging ? 'cursor-grabbing touch-none' : onCanvasPointerDown ? 'cursor-pointer' : ''
       } ${className}`}
       style={{
@@ -465,7 +465,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
         width={canvasW}
         height={canvasH}
         viewBox={`0 0 ${canvasW} ${canvasH}`}
-        className="pointer-events-none absolute inset-0 block"
+        className="pointer-events-none absolute inset-0 block drop-shadow-[0_10px_20px_rgba(67,39,18,0.12)]"
         aria-hidden="true"
       >
         {/* Back-left wall (x = 0) */}

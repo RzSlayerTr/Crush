@@ -1091,20 +1091,68 @@ export function saveProgress(progress: PersistedProgress): void {
   }
 }
 
-export function clearProgress(preserveLanguage?: 'tr' | 'en'): PersistedProgress {
-  lastSavedJson = null;
-  if (typeof window !== 'undefined') {
+export interface ClearProgressStorageAdapter {
+  getItem?(key: string): string | null;
+  setItem?(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export type TryClearProgressResult =
+  | { ok: true; progress: PersistedProgress }
+  | { ok: false; error: string };
+
+export function tryClearProgress(
+  preserveLanguage?: 'tr' | 'en',
+  storageOverride?: ClearProgressStorageAdapter | null
+): TryClearProgressResult {
+  const storage: ClearProgressStorageAdapter | null | undefined =
+    storageOverride !== undefined
+      ? storageOverride
+      : typeof window !== 'undefined'
+        ? (() => {
+            try {
+              return window.localStorage ?? null;
+            } catch {
+              return null;
+            }
+          })()
+        : undefined;
+
+  if (storageOverride !== undefined && !storage) {
+    return { ok: false, error: 'Browser storage is unavailable.' };
+  }
+  if (typeof window !== 'undefined' && storageOverride === undefined && !storage) {
+    return { ok: false, error: 'Browser storage is unavailable.' };
+  }
+
+  if (storage) {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
-      window.localStorage.removeItem(CORRUPT_BACKUP_KEY);
+      storage.removeItem(STORAGE_KEY);
+      storage.removeItem(CORRUPT_BACKUP_KEY);
       for (const legacyKey of LEGACY_STORAGE_KEYS) {
-        window.localStorage.removeItem(legacyKey);
+        storage.removeItem(legacyKey);
       }
-    } catch {
-      // Ignore
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.trim().length > 0
+          ? err.message
+          : 'Failed to clear game progress from storage.';
+      return { ok: false, error: msg };
     }
   }
+
+  lastSavedJson = null;
+  const fresh = createDefaultProgress();
+  if (preserveLanguage) fresh.language = preserveLanguage;
+  return { ok: true, progress: fresh };
+}
+
+export function clearProgress(preserveLanguage?: 'tr' | 'en'): PersistedProgress {
+  const res = tryClearProgress(preserveLanguage);
+  if (res.ok) return res.progress;
+  lastSavedJson = null;
   const fresh = createDefaultProgress();
   if (preserveLanguage) fresh.language = preserveLanguage;
   return fresh;
 }
+
