@@ -23,7 +23,7 @@ import type {
   PlacedFurnitureInstance,
   RoomLayoutState,
 } from '../game/freePlacementTypes';
-import { getKenneyAssetById } from '../game/kenneyCatalog';
+import { getFreeAssetById } from '../game/freeAssetCatalog';
 import {
   getCachedKenneyAssetUrl,
   loadKenneyAssetUrl,
@@ -205,7 +205,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
       : orderedInstances;
 
     for (const inst of toLoad) {
-      const asset = getKenneyAssetById(inst.assetId);
+      const asset = getFreeAssetById(inst.assetId);
       if (!asset) {
         if (orderedInstances.includes(inst)) {
           missingRef?.({
@@ -275,7 +275,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
   const renderEntries = useMemo(() => {
     if (!viewport) return [];
     return orderedInstances.map((inst) => {
-      const asset = getKenneyAssetById(inst.assetId);
+      const asset = getFreeAssetById(inst.assetId);
       if (!asset) {
         return {
           inst,
@@ -296,7 +296,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
           : null;
 
       const parentInstance = inst.parentInstanceId ? itemsById.get(inst.parentInstanceId) : undefined;
-      const parentAsset = parentInstance ? getKenneyAssetById(parentInstance.assetId) : undefined;
+      const parentAsset = parentInstance ? getFreeAssetById(parentInstance.assetId) : undefined;
       const parentResolvedDirection =
         parentInstance && parentAsset
           ? resolveAvailableKenneyDirection(parentInstance.assetId, parentInstance.direction)
@@ -341,7 +341,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
     previewParentMap.set(preview.candidate.instanceId, preview.candidate);
 
     return previewInstances.map((inst) => {
-      const asset = getKenneyAssetById(inst.assetId);
+      const asset = getFreeAssetById(inst.assetId);
       if (!asset) return null;
       const resolvedDir = resolveAvailableKenneyDirection(inst.assetId, inst.direction) ?? null;
       if (!resolvedDir) return null;
@@ -353,7 +353,7 @@ export const FreeRoomCanvas: React.FC<FreeRoomCanvasProps> = ({
       const parentInstance = inst.parentInstanceId
         ? (previewParentMap.get(inst.parentInstanceId) ?? itemsById.get(inst.parentInstanceId))
         : undefined;
-      const parentAsset = parentInstance ? getKenneyAssetById(parentInstance.assetId) : undefined;
+      const parentAsset = parentInstance ? getFreeAssetById(parentInstance.assetId) : undefined;
       const parentResolvedDirection =
         parentInstance && parentAsset
           ? resolveAvailableKenneyDirection(parentInstance.assetId, parentInstance.direction)

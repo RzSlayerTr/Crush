@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import {
   KENNEY_CALIBRATION_PRESET,
-  KENNEY_CALIBRATION_TIERS,
+  getFreeAssetCalibrationTier,
 } from '../game/freePlacementCalibration';
 import {
   createCompactDemoScene,
@@ -52,10 +52,13 @@ import {
   type LockedFreeRoomInfo,
   type UnsupportedFreeRoomInfo,
 } from '../game/freePlacementIntegration';
-import type { RoomLayoutState } from '../game/freePlacementTypes';
+import {
+  canRotateAsset,
+  type RoomLayoutState,
+} from '../game/freePlacementTypes';
 import { getFurnitureUnlockEntry } from '../game/freePlacementUnlocks';
 import type { Language } from '../game/types';
-import { getKenneyAssetById } from '../game/kenneyCatalog';
+import { getFreeAssetById } from '../game/freeAssetCatalog';
 import { FreeRoomCanvas, type MissingAssetEvent } from './FreeRoomCanvas';
 import { FurnitureInventoryDrawer } from './FurnitureInventoryDrawer';
 import { PlacementActionBar } from './PlacementActionBar';
@@ -525,7 +528,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
         return null;
       }
 
-      const asset = getKenneyAssetById(drag.assetId);
+      const asset = getFreeAssetById(drag.assetId);
       if (!asset) return null;
 
       const world = screenToWorldFloor(
@@ -722,7 +725,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
       setPlacingAssetId(assetId);
       setPreview(null);
       setMobileInventoryOpen(false);
-      const asset = getKenneyAssetById(assetId);
+      const asset = getFreeAssetById(assetId);
       if (asset) {
         showNotice(
           {
@@ -765,7 +768,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
           );
           return;
         }
-        const asset = getKenneyAssetById(placingAssetId);
+        const asset = getFreeAssetById(placingAssetId);
         if (!asset) return;
         const world = screenToWorldFloor(
           { x: ev.clientX - info.containerRect.left, y: ev.clientY - info.containerRect.top },
@@ -849,7 +852,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
       info: { viewport: FreeIsoViewportConfig; containerRect: DOMRect }
     ) => {
       if (dragRef.current || !placingAssetId) return;
-      const asset = getKenneyAssetById(placingAssetId);
+      const asset = getFreeAssetById(placingAssetId);
       if (!asset) return;
       const world = screenToWorldFloor(
         { x: ev.clientX - info.containerRect.left, y: ev.clientY - info.containerRect.top },
@@ -978,6 +981,23 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
       if (pendingAction || !selectedInstanceId || isDragging || placingAssetId) return;
       if (ev.key === 'r' || ev.key === 'R') {
         ev.preventDefault();
+        const selectedInst = layoutRef.current.items.find(
+          (it) => it.instanceId === selectedInstanceId
+        );
+        const selectedItemAsset = selectedInst ? getFreeAssetById(selectedInst.assetId) : undefined;
+        if (selectedItemAsset && !canRotateAsset(selectedItemAsset)) {
+          showNotice(
+            {
+              kind: 'info',
+              message:
+                lang === 'tr'
+                  ? `${selectedItemAsset.name.tr} sabit yönlüdür ve döndürülemez.`
+                  : `${selectedItemAsset.name.en} has a fixed orientation and cannot rotate.`,
+            },
+            2200
+          );
+          return;
+        }
         handleRotate(ev.shiftKey ? 'ccw' : 'cw');
       } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
         ev.preventDefault();
@@ -997,6 +1017,8 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     finishDrag,
     handleRotate,
     handleRemove,
+    lang,
+    showNotice,
   ]);
 
   const handleViewportChange = useCallback((vp: FreeIsoViewportConfig | null) => {
@@ -1012,7 +1034,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     [selectedInstanceId, layout.items]
   );
   const selectedAsset = useMemo(
-    () => (selectedInstance ? getKenneyAssetById(selectedInstance.assetId) ?? null : null),
+    () => (selectedInstance ? getFreeAssetById(selectedInstance.assetId) ?? null : null),
     [selectedInstance]
   );
   const selectedChildCount = useMemo(
@@ -1020,7 +1042,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
     [layout, selectedInstance]
   );
   const placingAsset = useMemo(
-    () => (effectivePlacingAssetId ? getKenneyAssetById(effectivePlacingAssetId) ?? null : null),
+    () => (effectivePlacingAssetId ? getFreeAssetById(effectivePlacingAssetId) ?? null : null),
     [effectivePlacingAssetId]
   );
   const ownershipStats = useMemo(
@@ -1545,7 +1567,7 @@ export const FreeRoomEditor: React.FC<FreeRoomEditorProps> = ({
                   selectedInstance={selectedInstance}
                   selectedAsset={selectedAsset}
                   selectedCalibrationTier={
-                    selectedAsset ? (KENNEY_CALIBRATION_TIERS[selectedAsset.id] ?? 'provisional') : undefined
+                    selectedAsset ? getFreeAssetCalibrationTier(selectedAsset.id) : undefined
                   }
                   attachedChildCount={selectedChildCount}
                   isGrandfatheredLocked={selectedIsGrandfatheredLocked}
